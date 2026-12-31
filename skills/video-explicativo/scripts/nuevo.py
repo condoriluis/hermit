@@ -17,18 +17,18 @@ voz muda, para que la plantilla se vea en Remotion Studio antes de que llegue la
 leen la plantilla (el tamaño y dónde va cada cosa, `ZONA` en src/tema.ts) y final.py. Un video nace en un formato y
 no cambia: el otro es otro video. `--marca` es la de la línea `Marca:` (sin ella, la de siempre; ver marca.py).
 `--musica`, si el mensaje trae `Música: de fondo`: deja src/datos/musica.json, y final.py le pone música bajo la voz.
-`--imagenes`, lo de la línea `Imágenes:`: `chatgpt` o el modelo de Flow («Nano Banana 2.1»). Deja src/datos/imagenes.json,
+`--imagenes`, lo de la línea `Imágenes:`: `chatgpt`, `gemini` o el modelo de Flow («Nano Banana 2.1»). Deja src/datos/imagenes.json,
 y hacer.py genera con eso la portada, de fondo mientras hace la voz y el render (portada_ia.py de video-base). Cada
 `--adjunta` (las `Imagen adjunta:` del mensaje) se copia a fuentes/adjuntas/: la portada las toma de referencia.
 """
 
-import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from marca import aplicar
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from marca import aplicar  # noqa: E402
 
 SKILL = Path(__file__).resolve().parent.parent
 MODELOS = SKILL.parent / "modelos-3d" / "scripts" / "modelos.py"
@@ -85,18 +85,22 @@ def main() -> None:
         sys.exit(f"{destino} ya existe: usa otro nombre (puede ser de otra sesión haciendo el mismo video).")
     # El modelo de vectores de huellas.py, cargándose ya (~11 s) para cuando se busque si el tema ya se hizo.
     sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+    import hechos
+    from disco import guardar_json
     from espacio import enlazar_modulos
     from hermit import calentar_vectores
 
     # La carpeta, lo primero: el agente escribe ahí guion.md y momentos.json mientras esto sigue.
     shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__"))
+    # Un video nuevo no sale sin sus hechos con fuente (hechos.py): sin esta marca, el aviso no para.
+    hechos.preparar(destino)
     calentar_vectores()
-    (destino / "src" / "datos" / "formato.json").write_text(json.dumps({"formato": formato}) + "\n", encoding="utf-8", newline="\n")
+    guardar_json(destino / "src" / "datos" / "formato.json", {"formato": formato}, indent=None)
     if musica:
-        (destino / "src" / "datos" / "musica.json").write_text("{}\n", encoding="utf-8", newline="\n")
+        guardar_json(destino / "src" / "datos" / "musica.json", {}, indent=None)
     if imagenes:
-        con = "chatgpt" if imagenes.lower() in ("chatgpt", "codex") else imagenes
-        (destino / "src" / "datos" / "imagenes.json").write_text(json.dumps({"con": con}, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        con = {"chatgpt": "chatgpt", "codex": "chatgpt", "gemini": "gemini"}.get(imagenes.lower(), imagenes)
+        guardar_json(destino / "src" / "datos" / "imagenes.json", {"con": con}, indent=None)
     for k, a in enumerate(a for a in adjuntas if a.is_file()):
         (destino / "fuentes" / "adjuntas").mkdir(parents=True, exist_ok=True)
         shutil.copy(a, destino / "fuentes" / "adjuntas" / f"{k + 1}-{a.name}")

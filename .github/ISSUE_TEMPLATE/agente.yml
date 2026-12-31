@@ -1,0 +1,61 @@
+# Una issue que un agente puede tomar sola, sin chocar con las que corren en paralelo. Se escribe en inglés, de una sola
+# área y tamaño mediano (guía: .claude/skills/crear-issues/SKILL.md). La guardia de CI
+# (scripts/archivos-del-issue.ts) lee la sección Files para rechazar el PR que cambie algo que no esté ahí.
+name: Agent task
+description: Work an agent can take alone, with every file it touches listed.
+labels: ['needs-triage']
+body:
+  - type: input
+    id: kind
+    attributes:
+      label: Kind
+      description: fix, feature, process… All agents are senior.
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What changes for whoever uses Hermit, and why.
+    validations:
+      required: true
+  - type: textarea
+    id: read-first
+    attributes:
+      label: Read first
+      description: Files, ADRs and docs to read before touching anything.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: Each criterion can be checked (a test, a command, something visible).
+      value: |
+        - 
+        - `npm run typecheck`, `npm test` and `npm run comprobar-skills` green.
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: Every path the work touches, one per line. A path ending in / covers its folder.
+    validations:
+      required: true
+  - type: textarea
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Issues that must be merged first (also set GitHub's native blocked-by), or None.
+      value: None.
+  - type: textarea
+    id: parallel-with
+    attributes:
+      label: Parallel with
+      description: Issues that can run at the same time because they share no files, or None.
+      value: None.

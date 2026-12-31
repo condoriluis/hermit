@@ -3,7 +3,10 @@ Run from the video folder with the rvm env. Sections are added as sources land; 
 import os, sys, json
 SK = os.path.join(json.load(open('kit.json'))['skill'], 'scripts')
 sys.path.insert(0, SK)
+BASE = os.path.join(SK, '..', '..', 'video-base', 'scripts')
+sys.path.append(BASE)
 import ev1_treat as T
+from disco import guardar_json
 import cv2, numpy as np
 
 A = json.load(open('work/assets.json')) if os.path.exists('work/assets.json') else {}
@@ -24,14 +27,14 @@ E = 'work/src/editors/sites'
 if section('sites'):
     # AI editor sites, the hero area as a 16:9 page (captures are 1440x900 @2x)
     still('site_descript', f'{E}/descript-home.png', crop=(0, 0, 2880, 1620))
-    still('site_capcut', f'{E}/capcut-ai-video-editor.png', crop=(0, 120, 2880, 1560))
+    still('site_editor_web', f'{E}/editor-web-ai-video-editor.png', crop=(0, 120, 2880, 1560))
     still('site_opus', f'{E}/opus-home.png', crop=(0, 0, 2880, 1620))
     still('site_captions', f'{E}/captions-home.png', crop=(0, 0, 2880, 1620))
     still('site_submagic', f'{E}/submagic-home.png', crop=(0, 0, 2880, 1620))
     still('site_veed', f'{E}/veed-home.png', crop=(0, 0, 2880, 1620))
     still('site_veed_silence', f'{E}/veed-silence-remover.png', crop=(0, 0, 2880, 1620))
     still('site_submagic_cap', f'{E}/submagic-ai-caption.png', crop=(0, 0, 2880, 1620))
-    still('site_capcut_cap', f'{E}/capcut-auto-captions.png', crop=(0, 120, 2880, 1740))
+    still('site_editor_web_cap', f'{E}/editor-web-auto-captions.png', crop=(0, 120, 2880, 1740))
     still('site_descript_filler', f'{E}/descript-filler-words.png', crop=(0, 0, 2880, 1620))
 
 
@@ -159,5 +162,5 @@ if section('headlines'):
         ch = round(cw * 9 / 16)
         still(f'headline_{k}', im[y0:y0 + ch, x0:x0 + cw], look='natural', vig=0.78)
 
-json.dump(A, open('work/assets.json', 'w'), indent=1)
+guardar_json('work/assets.json', A, salto=False, ascii=True)
 print(len(A), 'assets')

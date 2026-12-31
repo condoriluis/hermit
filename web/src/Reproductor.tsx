@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
+import { mmss } from '../../shared/formato'
 import { Icono } from './Iconos'
-
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+import { useTextos } from './idioma'
 
 /**
  * El reproductor de Hermit: play/pausa, barra para adelantar y atrasar, y tiempo — sin los controles del navegador.
  * `src` suena desde el principio si `autoPlay`; al cambiar de `src` (o remontarlo con `key`) empieza de cero.
  */
-export function Reproductor(props: { src: string; titulo?: string; autoPlay?: boolean; className?: string; volumen?: number }) {
+export function Reproductor(props: {
+  src: string
+  titulo?: string
+  autoPlay?: boolean
+  className?: string
+  volumen?: number
+}) {
+  const textos = useTextos('marco')
   const audio = useRef<HTMLAudioElement>(null)
   const barra = useRef<HTMLDivElement>(null)
   const [sonando, setSonando] = useState(false)
@@ -57,16 +64,31 @@ export function Reproductor(props: { src: string; titulo?: string; autoPlay?: bo
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setD(e.currentTarget.duration || 0)}
       />
-      <button type="button" className="reproductor-boton" onClick={alternar} aria-label={sonando ? 'Pausar' : 'Reproducir'} title={sonando ? 'Pausar' : 'Reproducir'}>
+      <button
+        type="button"
+        className="reproductor-boton"
+        onClick={alternar}
+        aria-label={sonando ? textos.pausar : textos.reproducir}
+        title={sonando ? textos.pausar : textos.reproducir}
+      >
         <Icono de={sonando ? 'pausa' : 'play'} />
       </button>
       <div className="reproductor-cuerpo">
         {props.titulo && <span className="reproductor-titulo">{props.titulo}</span>}
-        <div ref={barra} className="reproductor-barra" role="slider" aria-label="Posición" aria-valuemin={0} aria-valuemax={d || 0} aria-valuenow={t} onClick={buscar}>
+        <div
+          ref={barra}
+          className="reproductor-barra"
+          role="slider"
+          aria-label={textos.posicion}
+          aria-valuemin={0}
+          aria-valuemax={d || 0}
+          aria-valuenow={t}
+          onClick={buscar}
+        >
           <div className="reproductor-lleno" style={{ width: `${d ? (t / d) * 100 : 0}%` }} />
         </div>
         <span className="reproductor-tiempo">
-          {fmt(t)} / {fmt(d)}
+          {mmss(t)} / {mmss(d)}
         </span>
       </div>
     </div>

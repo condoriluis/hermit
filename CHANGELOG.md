@@ -4,6 +4,33 @@ Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la ver
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta` como
 `0.8.0`, mayor que la `0.7.8` instalada.
 
+## Sin publicar
+
+### Spec 16: licencia
+
+- Hermit pasa a código abierto, con la Apache 2.0 sin la cláusula que prohibía venderla (`docs/adr/0019-licencia-apache.md`).
+  Los videos siguen siendo de quien los hace, y el nombre y el logo de Hermit no entran en la licencia.
+- Los instaladores llevan la licencia (`LICENSE`) y los avisos de lo que es de otros (`NOTICE`).
+
+### Spec 13: español latino e inglés
+
+- Hermit se puede usar en inglés: el idioma se elige en la bienvenida y en Opciones → Idioma, también en la app que se
+  vende.
+- Una instalación nueva empieza en el idioma de la computadora. Quien ya usaba Hermit sigue en español al actualizar, aunque
+  no tenga ningún hilo.
+
+## v0.8.0-alpha.2
+
+### Spec 2: red de seguridad del código
+
+- Biome (`biome.json`) para formato y lint de TypeScript, TSX y JSON, con el estilo de siempre: sin punto y coma,
+  comillas simples, 2 espacios, 120 de ancho. `npm run lint`, `npm run formato -- <archivo>` y
+  `npm run comprobar-formato`.
+- Formato por archivo: cada archivo se formatea en su propio commit antes de que un spec lo toque.
+- `ruff.toml` para Python (solo errores reales), `.editorconfig` y `cargo fmt` en el módulo nativo.
+- CI `Calidad`: bloquea el formato de lo que cambia, Python y el formato de Rust; el lint de Biome y clippy avisan.
+- Flujo de ramas: cada spec entra a `desarrollo` por PR; `main` la recibe cuando todo está terminado.
+
 ## v0.8.0-alpha.1
 
 Primer commit del repo: el código de Hermit 0.7.8, sin el historial anterior, más el spec 1.

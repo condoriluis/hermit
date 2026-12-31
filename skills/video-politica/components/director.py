@@ -25,10 +25,11 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
-sys.path.insert(0, str(AQUI))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
-from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
+from bancos import es_local  # noqa: E402
+from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
 # El titular de alerta: la medida del ASS viejo (0,52 del cuerpo de los subtítulos), centrado arriba al 4,5 %
 # del alto — el alignment 8 con su MarginV.
@@ -80,7 +81,7 @@ def imagen_public(proyecto: Path, archivo) -> str:
     return f"material/{destino.name}"
 
 
-def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int):
+def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int, hueco: str | None = None):
     """
     La `imagen` de la escena a todo cuadro: el paneo Ken Burns del estilo (zoom 1,0↔1,15 alternando por escena,
     como el `i % 2` del zoompan) y el fundido de entrada y salida de 0,18 s sobre la capa entera — la
@@ -90,8 +91,8 @@ def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int):
     src = imagen_public(proyecto, e["imagen"])
     iid = c.uid("img")
     s0, s1 = (1.0, 1.15) if k % 2 == 0 else (1.15, 1.0)
-    inner = f'<div class="pol-img"><img id="{iid}" src="{esc(src)}"></div>'
-    cid = c.clip(t0, t1, inner, 1, pieza="material")
+    inner = f'<div class="pol-img"><img id="{iid}"{marca_de(hueco)} src="{esc(src)}"></div>'
+    cid = c.clip(t0, t1, inner, 1, pieza="material", hueco=hueco)
     # El fundido de la escena: entra desde negro y se va a negro, sin mover los tiempos de nada más.
     c.at(f'tl.fromTo("#{cid}",{{opacity:{PISO}}},{{opacity:1,duration:{FUNDIDO},ease:"power1.out",immediateRender:false}},'
          f'{fr(t0):.4f});')
@@ -113,7 +114,7 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
         return
     vertical = alto > ancho
     letra = round(ancho * 0.066) if vertical else round(alto * 0.078)
-    tam = round(letra * TITULAR_DE_LETRA)
+    tam = tam_estilo = round(letra * TITULAR_DE_LETRA)
     contorno = max(round(letra * 0.07), 1)
     sombra = max(round(letra * 0.04), 1)
     margen = round(alto * TITULAR_MARGEN)
@@ -128,8 +129,10 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
             tam = max(round(tam * (util - 2 * contorno) / ancho_texto), 14)
     except Exception:
         pass
+    # Su caja (`caja`) es la misma de la medida de arriba: el marco sin sus márgenes ni el contorno, en una línea.
     inner = (f'<div class="pol-titular" style="font-size:{tam}px;top:{margen}px;'
-             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px">{esc(texto)}</div>')
+             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px"'
+             f'{caja(ancho - 120 - 2 * contorno, tam_estilo, "Archivo Black")}>{esc(texto)}</div>')
     c.clip(e["t0"], e["t1"], inner, z, pieza="titular")
 
 
@@ -140,6 +143,8 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
     Archivo Black real y pasa a otra línea lo que no cabe en el marco: el cuerpo es siempre el mismo en todos
     los subtítulos y ninguna línea se sale del cuadro. Cada palabra va coloreada por su contenido (cifra en
     amarillo, alarma en rojo, resto en blanco con contorno negro). `segmentos` es la transcripción de la voz.
+    Cada palabra va en su `<span>`, separadas por su espacio: es una pieza de texto, y una línea que el Editor
+    cambia pone cada palabra nueva en su sitio sin pegarla a la de al lado (las sin color juntas eran una sola).
     """
     if not segmentos:
         return
@@ -156,20 +161,15 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
     palabras = [(ini, fin, texto.upper()) for ini, fin, texto in palabras_tiempo(segmentos, 0.0)]
     for g in grupos_de_lineas(palabras, estilo, W, H):
         partes = []
-        for ini, fin, texto in g:
-            w = linea(texto)
-            if not w:
-                continue
-            plano = w.upper()
+        for _, _, plano in palabras_vistas(g):
             clase = clase_palabra(plano)
-            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else esc(plano))
-        if not partes:
-            continue
+            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else f'<span>{esc(plano)}</span>')
         t0, t1 = g[0][0], g[-1][1]
         if t1 - t0 < 1.0 / c.fps:
             continue
         inner = (f'<div class="pol-subs" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px">{" ".join(partes)}</div>')
+                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px"{caja(W - 120, letra, "Archivo Black")}>'
+                 f'{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
@@ -193,11 +193,18 @@ def armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
 
 def _armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, segmentos: list | None, sonido: dict | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    # `editables`: la plantilla funde lo que el Editor cambia en el titular y en cada línea de subtítulos
+    # (`public/edicion.json` → `capas`), así que la edición los declara editables.
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="pol")
+    # La foto de cada escena lleva el hueco donde el usuario puede poner la suya (`public/edicion.json` → `material`). Su
+    # `ref` es la del montaje, no el archivo que se bajó (`origen`, de hacer.py).
+    fotos = [{**e, "material": [{"foto": e.get("origen") or e["imagen"]}]} for e in escenas_t]
+    material, c.huecos = con_huecos(proyecto, fotos, lambda e: e.get("palabra") or e["t0"], es_local,
+                                    [[e["imagen"]] for e in escenas_t])
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         c.escena(f"Escena {k + 1}", t0, t1)
-        imagen(c, k, e, proyecto, ancho, alto)
+        imagen(c, k, e, proyecto, ancho, alto, hueco=material[k][0].get("hueco"))
         titular(c, k, e, ancho, alto)
     subtitulos(c, segmentos or [], ancho, alto)
     c.write("src/edicion.json", tokens="public/assets/politica/tokens.css", audio=audio,

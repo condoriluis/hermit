@@ -11,7 +11,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from comun import navegador
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import navegador  # noqa: E402
 
 if len(sys.argv) < 3:
     sys.exit(__doc__)

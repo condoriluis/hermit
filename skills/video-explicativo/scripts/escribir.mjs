@@ -7,13 +7,15 @@
 // cargarse, pero aquí no se dibuja nada) y los componentes 3D de `src/modelos` y `src/piezas` (no se llaman; lo que
 // se lee es `CAJAS`, que sale de `src/director/modelos.ts`).
 
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const raiz = process.cwd()
+// La copia de la plantilla de un video de antes no trae las capas editables, los sonidos de cada suceso ni los capítulos.
+const conCapas = existsSync(join(raiz, 'src', 'director', 'capas.ts'))
 
 /**
  * Lo que se compila: la línea de tiempo del explicativo tal como el Editor la necesita, ya en la forma de
@@ -23,6 +25,13 @@ const ENTRADA = `
 import { TRAMOS_ESCENA, SONIDOS, PASOS, conTarjeta, saleTarjeta, etiqueta } from "./src/director/guion";
 import { DURACION, FRASES, PALABRAS, cuadro } from "./src/tiempo";
 import * as tema from "./src/tema";
+${
+  conCapas
+    ? `import { ASPECTO, LETRAS_DE } from "./src/aspecto";
+import { CAPAS } from "./src/director/capas";
+import { EFECTOS } from "./src/director/sonidos";`
+    : 'const ASPECTO = null, LETRAS_DE = null, CAPAS = [], EFECTOS = [];'
+}
 import { temaEn } from "./src/capitulos";
 
 const { FPS, ANCHO, ALTO, ZONA, AZUL } = tema;
@@ -61,11 +70,12 @@ const subtitulos = FRASES.map((fr, n) => {
 const estiloSubtitulos = {
   posicionY: Math.round((ZONA.texto.centro / ALTO) * 1000) / 1000,
   tamano: SUBTAM,
-  cajaColor: AZUL,
+  cajaColor: ASPECTO && LETRAS_DE.marca !== "color" ? tema.PALETA.luz : AZUL,
 };
 
 // Los textos que el render quema: una capa de referencia por tarjeta, del cuadro en que entra al que sale.
-const textos = PASOS.filter((p) => p.tarjeta && conTarjeta(p)).map((p) => ({
+// En un video con \`aspecto\` son las capas de capas.ts, que se editan: el titular, los letreros, las tarjetas y el cierre.
+const textos = ASPECTO ? CAPAS : PASOS.filter((p) => p.tarjeta && conTarjeta(p)).map((p) => ({
   id: "txt-" + (p.i + 1),
   f0: p.desde,
   f1: saleTarjeta(p),
@@ -83,6 +93,7 @@ export const edicion = {
   subtitulos,
   estiloSubtitulos,
   clips: textos,
+  ...(ASPECTO ? { efectos: EFECTOS } : {}),
 };
 `
 

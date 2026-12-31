@@ -1,5 +1,18 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
+import {
+  chmodSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { copyFile, cp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -9,7 +22,10 @@ import type { MotorVoz as Motor, Requisito } from '../shared/types.ts'
 import { llaveEnUso } from './acceso.ts'
 import { rutas } from './almacenamiento.ts'
 import { CFT_VERSION, chromiumDelSistema, cft, nombreDe, navegadorBajado } from './chromium.ts'
-import { correr } from './version.ts'
+import { alCerrar, correr } from './comando.ts'
+import { dicho, enIdioma, textos } from './textos/index.ts'
+import { error } from './textos/opciones/error.ts'
+import type { es } from './textos/opciones/es.ts'
 
 /**
  * Lo que las skills necesitan fuera de Hermit: FFmpeg, Python y sus paquetes, el Python de Hermit y, opcional, la cuenta de
@@ -24,49 +40,139 @@ import { correr } from './version.ts'
  */
 
 /**
- * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es y las
- * skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
+ * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es (su
+ * clave en `usos`) y las skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
+ * `requisitos-paquetes.test.ts` lee los imports de cada skill y falla si aquí falta o sobra alguno. Lo que un estilo puede no
+ * tener (lo atrapa y sigue) no se apunta. Uno sin skills es solo de los proyectos de antes (la voz y las capturas del reel):
+ * ninguna card lo pide y Opciones lo instala, que es donde los scripts dicen que está.
  */
-const PAQUETES: Record<string, { pip: string; nombre: string; uso: string; skills: string[]; fueraDeWindows?: true }> = {
-  PIL: { pip: 'pillow', nombre: 'Pillow', uso: 'imágenes', skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones'] },
-  pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'PowerPoint', skills: ['presentaciones'] },
-  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'PDF', skills: ['presentaciones'] },
-  numpy: { pip: 'numpy', nombre: 'NumPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental'] },
-  cv2: { pip: 'opencv-python-headless', nombre: 'OpenCV', uso: 'el color de las imágenes', skills: ['video-documental'] },
-  soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
-  scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
-  playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
+type Paquete = { pip: string; nombre: string; usos: (keyof typeof es.usos)[]; skills: string[]; fueraDeWindows?: true }
+export const PAQUETES: Record<string, Paquete> = {
+  PIL: {
+    pip: 'pillow',
+    nombre: 'Pillow',
+    usos: ['imagenes'],
+    skills: [
+      'video-el-diff',
+      'video-explicativo',
+      'reel-collage',
+      'video-documental',
+      'presentaciones',
+      'imagenes',
+      'publicidad',
+      'video-top'
+    ]
+  },
+  pptx: { pip: 'python-pptx', nombre: 'python-pptx', usos: ['powerpoint'], skills: ['presentaciones'] },
+  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', usos: ['pdf'], skills: ['presentaciones'] },
+  numpy: {
+    pip: 'numpy',
+    nombre: 'NumPy',
+    usos: ['imagenes', 'sonido'],
+    skills: [
+      'video-el-diff',
+      'video-explicativo',
+      'reel-collage',
+      'video-documental',
+      'novela-clips',
+      'frutinovela',
+      'devnovela',
+      'video-stickman',
+      'video-propio',
+      'video-top',
+      'video-reddit',
+      'video-crimen',
+      'video-politica',
+      'historia-real',
+      'datos-animados',
+      'mapas-animados',
+      'por-dentro',
+      'publicidad'
+    ]
+  },
+  cv2: {
+    pip: 'opencv-python-headless',
+    nombre: 'OpenCV',
+    usos: ['color'],
+    skills: ['video-documental']
+  },
+  soundfile: { pip: 'soundfile', nombre: 'soundfile', usos: ['sonido'], skills: ['video-documental'] },
+  scipy: {
+    pip: 'scipy',
+    nombre: 'SciPy',
+    usos: ['sonido'],
+    skills: ['video-el-diff', 'video-explicativo', 'video-propio']
+  },
+  playwright: { pip: 'playwright', nombre: 'Playwright', usos: ['capturas'], skills: [] },
   // El Diff recorta con `recorte.py` de video-base.
-  rembg: { pip: 'rembg[cpu]', nombre: 'rembg', uso: 'recortes', skills: ['video-el-diff', 'video-explicativo', 'reel-collage'] },
-  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
+  rembg: {
+    pip: 'rembg[cpu]',
+    nombre: 'rembg',
+    usos: ['recortes'],
+    skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
+  },
+  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', usos: ['voz'], skills: [] },
   // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
-  rapidocr: { pip: 'rapidocr', nombre: 'RapidOCR', uso: 'leer texto en imágenes', skills: ['video-el-diff'], fueraDeWindows: true }
+  rapidocr: {
+    pip: 'rapidocr',
+    nombre: 'RapidOCR',
+    usos: ['leerTexto'],
+    skills: ['video-el-diff'],
+    fueraDeWindows: true
+  }
 }
+
+/** Una frase que se queda un rato en memoria: con su clave, para volver a decirla en el idioma de cada consulta. */
+type Frase = Dicho & { texto: string }
+/** Lo que no tiene clave (una versión, lo que dijo pip) sale tal cual. */
+const decir = (f: Frase | undefined) => (f && enIdioma(f.texto, f)) || undefined
+/** Lo que va al lado de su texto: `<campo>Dicho`, como manda `docs/agents/idiomas.md`. */
+const suClave = (f: Frase | undefined): Dicho | undefined => (f?.clave ? { clave: f.clave, datos: f.datos } : undefined)
 
 interface Pieza {
   id: string
-  nombre: string
-  para: string
-  aMano?: string
+  /** Sus textos en el idioma de ahora: nunca copiados, siempre leídos al contestar. */
+  textos(): { nombre: string; para: string; aMano?: string }
   /** Sin ella todo funciona, peor: no avisa como lo que falta. */
   opcional?: boolean
   /** `null` si falta; si no, lo que se encontró (la versión). */
-  mirar(app: string): Promise<string | null>
+  mirar(app: string): Promise<string | Frase | null>
   /** Se vuelve a mirar en cada consulta aunque la lista esté guardada: su `mirar` es barato (un `existsSync`). */
   siempre?: true
   /** Lo que falta, cuando no basta con decir que falta. */
-  falta?(app: string): Promise<string | undefined>
+  falta?(app: string): Promise<Frase | undefined>
   /** El comando que la instala. Sin él, se consigue a mano (`aMano`). */
   instalar?(app: string): Promise<string>
 }
 
-const version = (comando: string, patron: RegExp) => (app: string) => correr(comando, app).then((s) => patron.exec(s)?.[1] ?? '', () => null)
+const version = (comando: string, patron: RegExp) => (app: string) =>
+  correr(comando, app).then(
+    (s) => patron.exec(s)?.[1] ?? '',
+    () => null
+  )
+
+/** La versión de FFmpeg más vieja que sirve (decisión 10 de la Spec 22): lo que piden las transiciones del export. */
+export const FFMPEG_MINIMO = 6
+const versionFfmpeg = version('ffmpeg -version', /ffmpeg version n?(\d+(?:\.\d+)+)/)
+
+/** Si la versión que dijo `ffmpeg -version` sirve. Una sin número (una compilación de git, `N-…`) se da por buena. */
+export function ffmpegAlcanza(version: string): boolean {
+  const mayor = /^(\d+)\./.exec(version)
+  return !mayor || Number(mayor[1]) >= FFMPEG_MINIMO
+}
+
+/** Lo que se dice de un FFmpeg que no sirve; nada si no hay ninguno o si sirve. */
+export const faltaFfmpeg = (version: string | null): Frase | undefined =>
+  version && !ffmpegAlcanza(version) ? dicho('opciones', 'ffmpegViejo', version, FFMPEG_MINIMO) : undefined
 
 /** Los de `modulos` que faltan, sin importarlos (rembg tarda segundos en cargar). `null` si no hay Python. */
 async function modulosQueFaltan(app: string, modulos: string[]): Promise<string[] | null> {
   // Con comillas simples: las dobles las lee cmd.
   const codigo = `import importlib.util as u;print(','.join(m for m in [${modulos.map((m) => `'${m}'`)}] if not u.find_spec(m)))`
-  return correr(`python -c "${codigo}"`, app).then((s) => s.split(',').filter(Boolean), () => null)
+  return correr(`python -c "${codigo}"`, app).then(
+    (s) => s.split(',').filter(Boolean),
+    () => null
+  )
 }
 
 const WINDOWS = process.platform === 'win32'
@@ -93,7 +199,12 @@ const PYTHON_BAJADO = () => join(BAJADAS(), 'python', 'python', EXE_PY)
  * -B, el que instaló la app de YouTube (archivada) reescribe sus .pyc, aquella app cree que se dañó y vuelve a bajar 4 GB.
  */
 export function rutaPythonHermit(): string | null {
-  const id = elegirPython(existsSync(PYTHONES()) ? readdirSync(PYTHONES()).filter((id) => existsSync(join(PYTHONES(), id, 'python', EXE_PY))) : [], (id) => statSync(join(PYTHONES(), id, 'python', EXE_PY)).mtimeMs)
+  const id = elegirPython(
+    existsSync(PYTHONES())
+      ? readdirSync(PYTHONES()).filter((id) => existsSync(join(PYTHONES(), id, 'python', EXE_PY)))
+      : [],
+    (id) => statSync(join(PYTHONES(), id, 'python', EXE_PY)).mtimeMs
+  )
   return id ? join(PYTHONES(), id, 'python', EXE_PY) : null
 }
 
@@ -103,7 +214,9 @@ export function rutaPythonHermit(): string | null {
  * miraba uno y las skills usaban otro.
  */
 export function elegirPython(ids: string[], fecha: (id: string) => number): string | undefined {
-  return [...ids].sort((a, b) => Number(b.endsWith('-hermit')) - Number(a.endsWith('-hermit')) || fecha(b) - fecha(a))[0]
+  return [...ids].sort(
+    (a, b) => Number(b.endsWith('-hermit')) - Number(a.endsWith('-hermit')) || fecha(b) - fecha(a)
+  )[0]
 }
 
 /** La carpeta del Python de Hermit que se usa (`<piezas>/python/<id>`), si está entero (para borrar los otros); si no, null. */
@@ -118,7 +231,8 @@ export async function pythonHermitEntero(app: string): Promise<string | null> {
  * Con qué transcribe la voz el Python de Hermit (`MotorVoz`): sin NVIDIA, Parakeet va unas cinco veces más rápido que
  * Whisper en el procesador. Se elige al instalarlo y lo dice el nombre de su carpeta.
  */
-export const motorDe = (carpeta: string): Motor => (/-cu\d+/.test(carpeta) ? 'whisper' : /-onnx-/.test(carpeta) ? 'parakeet-solo' : 'parakeet')
+export const motorDe = (carpeta: string): Motor =>
+  /-cu\d+/.test(carpeta) ? 'whisper' : /-onnx-/.test(carpeta) ? 'parakeet-solo' : 'parakeet'
 
 /** El motor del Python de Hermit que se usa, o null si no hay. */
 export function motorHermit(): Motor | null {
@@ -127,31 +241,47 @@ export function motorHermit(): Motor | null {
 }
 
 /**
+ * Lo que contesta `check` de `modelos_transcripcion.py`: lo que falta para transcribir, lo que lo haría más rápido y el
+ * alineador del inglés, que no falta nunca (se baja con el primer video en inglés) y no viene en un motor sin torch.
+ */
+interface RevisionPython {
+  falta: string[]
+  mejora: string[]
+  ingles?: { listo: boolean; bytes: number }
+}
+
+/**
  * Lo que le falta al Python de Hermit (`falta`: módulos y modelos sin los que no transcribe) y lo que lo haría más rápido
  * (`mejora`: Parakeet, en uno sin NVIDIA que ya transcribe con Whisper), de `check()` de
  * `python/procesos/modelos_transcripcion.py`, que sabe los tamaños de los modelos. `null` si no hay Python de Hermit o no
  * se pudo mirar.
  */
-function revisarPythonHermit(app: string): Promise<{ falta: string[]; mejora: string[] } | null> {
+export function revisarPythonHermit(app: string): Promise<RevisionPython | null> {
   const python = rutaPythonHermit()
   const motor = motorHermit()
   if (!python || !motor) return Promise.resolve(null)
-  const codigo = 'import sys,json,pathlib,modelos_transcripcion as m;print(json.dumps(m.check(pathlib.Path(sys.argv[1]),sys.argv[2])))'
+  const codigo =
+    'import sys,json,pathlib,modelos_transcripcion as m;print(json.dumps(m.check(pathlib.Path(sys.argv[1]),sys.argv[2])))'
   return new Promise((ok) =>
-    execFile(python, [...BANDERAS, '-c', codigo, rutaModelos(), motor], { cwd: join(app, 'python', 'procesos'), windowsHide: true }, (error, salida) => {
-      try {
-        ok(error ? null : JSON.parse(salida.trim().split(/\r?\n/).pop()!))
-      } catch {
-        ok(null)
+    execFile(
+      python,
+      [...BANDERAS, '-c', codigo, rutaModelos(), motor],
+      { cwd: join(app, 'python', 'procesos'), windowsHide: true },
+      (error, salida) => {
+        try {
+          ok(error ? null : JSON.parse(salida.trim().split(/\r?\n/).pop()!))
+        } catch {
+          ok(null)
+        }
       }
-    })
+    )
   )
 }
 
 const faltaAlPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.falta ?? null)
 
 /** Lo que haría más rápido al Python de Hermit (vacío si nada), o null si no hay o no se pudo mirar. */
-export const mejoraDelPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.mejora ?? null)
+const mejoraDelPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.mejora ?? null)
 
 /**
  * El Python de Hermit en una computadora nueva: un Python propio (python-build-standalone, sin tocar el del sistema) en
@@ -175,7 +305,12 @@ const SISTEMA: Record<string, string> = {
 export const ARQUITECTURA = (() => {
   if (process.platform !== 'darwin' || process.arch !== 'x64') return process.arch
   try {
-    return execFileSync('sysctl', ['-n', 'sysctl.proc_translated'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === '1' ? 'arm64' : 'x64'
+    return execFileSync('sysctl', ['-n', 'sysctl.proc_translated'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim() === '1'
+      ? 'arm64'
+      : 'x64'
   } catch {
     return 'x64'
   }
@@ -216,15 +351,37 @@ export function aguantaCuda(salida: string): boolean {
   })
 }
 
-export async function instalarPythonHermit(app: string, { raiz = PYTHONES(), modelos = rutaModelos(), cuda }: { raiz?: string; modelos?: string; cuda?: boolean } = {}) {
-  cuda ??= await correr('nvidia-smi --query-gpu=compute_cap,driver_version,memory.total --format=csv,noheader,nounits', app).then(aguantaCuda, () => false)
+export async function instalarPythonHermit(
+  app: string,
+  { raiz = PYTHONES(), modelos = rutaModelos(), cuda }: { raiz?: string; modelos?: string; cuda?: boolean } = {}
+) {
+  cuda ??= await correr(
+    'nvidia-smi --query-gpu=compute_cap,driver_version,memory.total --format=csv,noheader,nounits',
+    app
+  ).then(aguantaCuda, () => false)
   const motor: Motor = cuda ? 'whisper' : SIN_TORCH ? 'parakeet-solo' : 'parakeet'
   const carpeta = join(raiz, `3.12.15-${cuda ? 'cu128' : SIN_TORCH ? 'onnx' : 'cpu'}-hermit`)
-  paso = 'Bajando Python'
+  paso = dicho('opciones', 'bajandoPython')
   const python = await pythonStandalone(carpeta, app)
-  paso = 'Preparando los paquetes'
+  paso = dicho('opciones', 'preparandoPaquetes')
   const pip = (...args: string[]) =>
-    ejecutar(python, ['-E', '-s', '-X', 'utf8', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location', ...args], app, verPaso)
+    ejecutar(
+      python,
+      [
+        '-E',
+        '-s',
+        '-X',
+        'utf8',
+        '-m',
+        'pip',
+        'install',
+        '--disable-pip-version-check',
+        '--no-warn-script-location',
+        ...args
+      ],
+      app,
+      verPaso
+    )
   if (motor === 'parakeet-solo') await pip(...PIP_SIN_TORCH)
   else {
     // En Windows y Mac, el torch de PyPI es el de CPU (en Mac, con la GPU de Apple); en Linux, el de CUDA, que pesa gigas
@@ -249,10 +406,26 @@ export async function actualizarYtDlp(app: string, libre: () => boolean) {
   if (!python || instalando || ytDlp || !libre() || (existsSync(marca) && readFileSync(marca, 'utf8') === hoy)) return
   ytDlp = true
   try {
-    await ejecutar(python, ['-E', '-s', '-X', 'utf8', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location', '--upgrade', 'yt-dlp[default]'], app)
+    await ejecutar(
+      python,
+      [
+        '-E',
+        '-s',
+        '-X',
+        'utf8',
+        '-m',
+        'pip',
+        'install',
+        '--disable-pip-version-check',
+        '--no-warn-script-location',
+        '--upgrade',
+        'yt-dlp[default]'
+      ],
+      app
+    )
     writeFileSync(marca, hoy)
   } catch (e) {
-    console.error(`No se pudo poner al día yt-dlp: ${e instanceof Error ? e.message : e}`)
+    console.error(`No se pudo poner al día yt-dlp: ${mensaje(e)}`)
   } finally {
     ytDlp = false
   }
@@ -263,20 +436,20 @@ let ytDlp = false
  * Lo que va haciendo la instalación en curso, en su fila en vez de «Descargando…»: el Python de Hermit baja gigas durante
  * muchos minutos y, sin decir qué, parece atascado.
  */
-let paso: string | undefined
+let paso: Frase | undefined
 const verPaso = (linea: string) => void (paso = pasoDePip(linea) ?? paso)
 
 /** «Bajando torch (3,4 GB)» de las líneas de pip (y de `BAJAR_MODELOS`) que dicen en qué va; `undefined` de las demás. */
-export function pasoDePip(linea: string): string | undefined {
+export function pasoDePip(linea: string): Frase | undefined {
   const bajando = /^\s*Downloading (?:\S*\/)?([A-Za-z0-9_.]+?)-\d\S*\s+\(([\d.]+) (kB|MB|GB)\)/.exec(linea)
   if (bajando) {
     const [, nombre, cuanto, unidad] = bajando
     const [n, u] = unidad === 'MB' && +cuanto >= 1000 ? [(+cuanto / 1000).toFixed(1), 'GB'] : [cuanto, unidad]
-    return `Bajando ${nombre} (${n.replace('.', ',')} ${u})`
+    return dicho('opciones', 'bajandoPaquete', nombre, n, u)
   }
-  if (/^\s*Installing collected packages/.test(linea)) return 'Instalando los paquetes'
+  if (/^\s*Installing collected packages/.test(linea)) return dicho('opciones', 'instalandoPaquetes')
   const modelo = /^Bajando (\S+)/.exec(linea)
-  if (modelo) return `Bajando el modelo ${modelo[1]}`
+  if (modelo) return dicho('opciones', 'bajandoModelo', modelo[1])
 }
 
 /**
@@ -292,7 +465,11 @@ async function pythonStandalone(carpeta: string, app: string): Promise<string> {
     await bajar(PYTHON_STANDALONE, tar)
     rmSync(aparte, { recursive: true, force: true, ...REINTENTOS })
     mkdirSync(aparte, { recursive: true })
-    await ejecutar(WINDOWS ? join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xzf', tar, '-C', aparte], app)
+    await ejecutar(
+      WINDOWS ? join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar',
+      ['-xzf', tar, '-C', aparte],
+      app
+    )
     await moverPython(join(aparte, 'python'), join(carpeta, 'python'))
   } finally {
     rmSync(tar, { force: true })
@@ -313,7 +490,11 @@ async function instalarPython(app: string) {
   const python = await pythonStandalone(join(BAJADAS(), 'python'), app)
   if (!WINDOWS) {
     mkdirSync(BAJADAS_BIN(), { recursive: true })
-    for (const [nombre, destino] of [['python', python], ['python3', python], ['pip', join(dirname(python), 'pip3')]]) {
+    for (const [nombre, destino] of [
+      ['python', python],
+      ['python3', python],
+      ['pip', join(dirname(python), 'pip3')]
+    ]) {
       rmSync(join(BAJADAS_BIN(), nombre), { force: true })
       symlinkSync(destino, join(BAJADAS_BIN(), nombre))
     }
@@ -331,14 +512,16 @@ async function ffmpegDeBtbN(plataforma: string, ext: 'zip' | 'tar.xz'): Promise<
     headers: { 'User-Agent': 'Hermit', Accept: 'application/vnd.github+json' },
     signal: AbortSignal.timeout(60_000)
   })
-  if (!r.ok) throw new Error(`No se pudo leer los envases de FFmpeg (${r.status})`)
+  if (!r.ok) throw error('sinLeerFfmpeg', r.status)
   const { assets } = (await r.json()) as { assets?: { name: string }[] }
-  const patron = new RegExp(`^ffmpeg-n(\\d+(?:\\.\\d+)*)-latest-${plataforma}-gpl-[\\d.]+\\.${ext === 'zip' ? 'zip' : 'tar\\.xz'}$`)
+  const patron = new RegExp(
+    `^ffmpeg-n(\\d+(?:\\.\\d+)*)-latest-${plataforma}-gpl-[\\d.]+\\.${ext === 'zip' ? 'zip' : 'tar\\.xz'}$`
+  )
   const candidatos = (assets ?? [])
     .map((a) => ({ nombre: a.name, v: patron.exec(a.name)?.[1] }))
     .filter((x): x is { nombre: string; v: string } => !!x.v)
     .sort((x, y) => y.v.localeCompare(x.v, undefined, { numeric: true }))
-  if (!candidatos.length) throw new Error(`La última versión de FFmpeg ya no trae build para ${plataforma}`)
+  if (!candidatos.length) throw error('sinFfmpegPara', plataforma)
   return `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/${candidatos[0].nombre}`
 }
 
@@ -360,18 +543,29 @@ async function instalarFfmpeg(app: string) {
       await bajar(await ffmpegDeBtbN(plataforma, 'zip'), zip)
       // El `tar` de Windows abre zips; el de Git, si va antes en el PATH, no.
       const tar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-      await ejecutar(tar, ['-xf', zip, '-C', aparte, '--strip-components=2', '*/bin/ffmpeg.exe', '*/bin/ffprobe.exe'], app)
+      await ejecutar(
+        tar,
+        ['-xf', zip, '-C', aparte, '--strip-components=2', '*/bin/ffmpeg.exe', '*/bin/ffprobe.exe'],
+        app
+      )
     } else if (process.platform === 'darwin') {
       for (const f of ['ffmpeg', 'ffprobe']) {
         const zip = join(aparte, `${f}.zip`)
-        await bajar(`https://ffmpeg.martin-riedl.de/redirect/latest/macos/${ARQUITECTURA === 'arm64' ? 'arm64' : 'amd64'}/release/${f}.zip`, zip)
+        await bajar(
+          `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${ARQUITECTURA === 'arm64' ? 'arm64' : 'amd64'}/release/${f}.zip`,
+          zip
+        )
         await ejecutar('unzip', ['-o', zip, '-d', aparte], app)
       }
     } else {
       const tar = join(aparte, 'ffmpeg.tar.xz')
       const plataforma = `linux${ARQUITECTURA === 'arm64' ? 'arm64' : '64'}`
       await bajar(await ffmpegDeBtbN(plataforma, 'tar.xz'), tar)
-      await ejecutar('tar', ['-xJf', tar, '-C', aparte, '--strip-components=2', '--wildcards', '*/bin/ffmpeg', '*/bin/ffprobe'], app)
+      await ejecutar(
+        'tar',
+        ['-xJf', tar, '-C', aparte, '--strip-components=2', '--wildcards', '*/bin/ffmpeg', '*/bin/ffprobe'],
+        app
+      )
     }
     for (const f of ['ffmpeg', 'ffprobe']) {
       await copyFile(join(aparte, f + exe), join(BAJADAS_BIN(), f + exe))
@@ -394,9 +588,9 @@ async function instalarNavegador(app: string) {
   mkdirSync(aparte, { recursive: true })
   try {
     const zip = join(aparte, 'chrome.zip')
-    paso = 'Bajando Chrome'
+    paso = dicho('opciones', 'bajandoChrome')
     await bajar(c.url, zip)
-    paso = 'Instalando Chrome'
+    paso = dicho('opciones', 'instalandoChrome')
     mkdirSync(c.destino, { recursive: true })
     if (WINDOWS) {
       // El `tar` de Windows abre zips; el de Git, si va antes en el PATH, no.
@@ -410,7 +604,7 @@ async function instalarNavegador(app: string) {
         await ejecutar('python3', ['-m', 'zipfile', '-e', zip, c.destino], app)
       }
     }
-    if (!existsSync(c.exe)) throw new Error('Se bajó, pero no apareció el ejecutable de Chrome')
+    if (!existsSync(c.exe)) throw error('sinEjecutableChrome')
     if (!WINDOWS) chmodSync(c.exe, 0o755)
   } finally {
     rmSync(aparte, { recursive: true, force: true, ...REINTENTOS })
@@ -444,12 +638,15 @@ export async function moverPython(de: string, a: string, espera = 500) {
 
 async function bajar(url: string, destino: string) {
   const res = await fetch(url, { signal: AbortSignal.timeout(15 * 60_000) })
-  if (!res.ok || !res.body) throw new Error(`No se pudo bajar ${url} (${res.status})`)
+  if (!res.ok || !res.body) throw error('sinBajar', url, res.status)
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(destino))
 }
 
-/** Como `correr`, sin shell: las rutas con espacios (el nombre del usuario) van tal cual. `alLeer` recibe cada línea. */
-function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: string) => void): Promise<string> {
+/**
+ * Como `correr`, sin shell: las rutas con espacios (el nombre del usuario) van tal cual. `alLeer` recibe cada línea al
+ * acabar en su salto; lo último, si no lo lleva, solo va en la salida (y en el error).
+ */
+export function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: string) => void): Promise<string> {
   return new Promise((ok, falla) => {
     const proc = spawn(exe, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let salida = ''
@@ -464,7 +661,11 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
     proc.stdout.on('data', leer)
     proc.stderr.on('data', leer)
     proc.on('error', falla)
-    proc.on('exit', (code) => (code === 0 ? ok(salida.trim()) : falla(new Error(salida.trim().slice(-600) || `${exe} salió con código ${code}`))))
+    alCerrar(proc, (code) =>
+      code === 0
+        ? ok(salida.trim())
+        : falla(salida.trim() ? new Error(salida.trim().slice(-600)) : error('salioConCodigo', exe, String(code)))
+    )
   })
 }
 
@@ -472,26 +673,28 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
 const PIEZAS: Pieza[] = [
   {
     id: 'ffmpeg',
-    nombre: 'FFmpeg',
-    para: 'Arma, mide y comprime los videos. Lo usan todos los estilos.',
-    mirar: version('ffmpeg -version', /ffmpeg version n?(\d+(?:\.\d+)+)/),
+    textos: () => textos('opciones').piezas.ffmpeg,
+    // Uno más viejo que `FFMPEG_MINIMO` cuenta como que falta: el que baja Hermit va primero en el PATH.
+    mirar: async (app) => {
+      const v = await versionFfmpeg(app)
+      return v !== null && ffmpegAlcanza(v) ? v : null
+    },
+    falta: async (app) => faltaFfmpeg(await versionFfmpeg(app)),
     instalar: instalarFfmpeg
   },
   {
     id: 'python',
-    nombre: 'Python',
-    para: 'Corre los scripts de los estilos de video.',
+    textos: () => textos('opciones').piezas.python,
     // Sin Python, `python` es el atajo de la Microsoft Store, que sale con 9009. Fuera de Windows cuenta solo el propio.
-    mirar: async (app) => (WINDOWS || existsSync(join(BAJADAS_BIN(), 'python')) ? version('python --version', /Python (3\.\S+)/)(app) : null),
+    mirar: async (app) =>
+      WINDOWS || existsSync(join(BAJADAS_BIN(), 'python')) ? version('python --version', /Python (3\.\S+)/)(app) : null,
     instalar: instalarPython
   },
   paquetes(Object.keys(PAQUETES)),
   {
     id: 'navegador',
-    nombre: 'Navegador',
-    para: 'Un Chrome propio para que el agente abra páginas y para entrar con Google (Flow, la voz y las redes) en un equipo sin Chrome ni Edge. Si ya tienes uno, no hace falta.',
+    textos: () => textos('opciones').piezas.navegador,
     opcional: true,
-    aMano: 'Instala Google Chrome o Chromium desde el centro de software o google.com/chrome.',
     // Con Chrome, Edge o cualquier Chromium del sistema ya está: el propio solo hace falta donde no hay ninguno.
     siempre: true,
     mirar: async () => {
@@ -503,30 +706,34 @@ const PIEZAS: Pieza[] = [
   },
   {
     id: 'python-hermit',
-    nombre: 'Python de Hermit',
-    para: 'El transcriptor y yt-dlp, con sus modelos: bajar y transcribir el video del tema y tu voz (con una tarjeta NVIDIA, Whisper; sin ella, Parakeet, rápido en el procesador). Se baja una vez y ocupa unos 6 GB (unos 10 con NVIDIA).',
+    textos: () => textos('opciones').piezas.pythonHermit,
     mirar: async (app) => ((await faltaAlPythonHermit(app))?.length === 0 ? '' : null),
     falta: async (app) => {
       if (!rutaPythonHermit()) return undefined
       const faltan = await faltaAlPythonHermit(app)
-      return faltan ? `Faltan ${faltan.join(', ')}` : 'No se pudo mirar qué tiene'
+      return faltan ? dicho('opciones', 'faltan', faltan) : dicho('opciones', 'sinMirar')
     },
     instalar: (app) => instalarPythonHermit(app)
   },
   {
     id: 'chatgpt',
-    nombre: 'ChatGPT (Codex)',
-    para: 'Opcional. Hace las portadas y las imágenes de los videos; sin él, salen sin imágenes generadas.',
-    aMano: 'Conecta tu cuenta de ChatGPT en Opciones → Agentes → Codex, o usa una llave de API.',
+    textos: () => textos('opciones').piezas.chatgpt,
     opcional: true,
     // `codex` lo pone en el PATH scripts/start.mjs (o `npm start`). Sale con 0 si hay sesión. Con la llave de API
     // (`server/acceso.ts`), `codex exec` la lee de CODEX_API_KEY.
-    mirar: (app) => (llaveEnUso('codex') ? Promise.resolve('con llave de API') : correr('codex login status', app).then(() => 'conectado', () => null))
+    mirar: (app) =>
+      llaveEnUso('codex')
+        ? Promise.resolve(dicho('opciones', 'conLlave'))
+        : correr('codex login status', app).then(
+            () => dicho('opciones', 'conectado'),
+            () => null
+          )
   }
 ]
 
 /** Lo que dice pip cuando un paquete no tiene rueda para este Python. */
-export const sinRueda = (error: string) => /No matching distribution found|Could not find a version|ResolutionImpossible/i.test(error)
+export const sinRueda = (error: string) =>
+  /No matching distribution found|Could not find a version|ResolutionImpossible/i.test(error)
 
 /**
  * Lo que pip no compila. Fuera de Windows, numba y llvmlite (de rembg, por pymatting): desde la 0.63 y la 0.46 no salen
@@ -537,29 +744,46 @@ export const sinRueda = (error: string) => /No matching distribution found|Could
 const SOLO_RUEDAS = WINDOWS ? ':all:' : 'numba,llvmlite'
 
 /** Los paquetes de `modulos` en una sola fila, que los baja todos con pip. */
-function paquetes(modulos: string[]): Pieza {
-  const y = (xs: string[]) => [...new Set(xs)].join(', ').replace(/, ([^,]*)$/, ' y $1')
+export function paquetes(modulos: string[]): Pieza {
   return {
     id: 'paquetes',
-    nombre: 'Paquetes de Python',
-    para: `${y(modulos.map((m) => PAQUETES[m].nombre))}: ${y(modulos.map((m) => PAQUETES[m].uso))}.`,
+    textos: () => {
+      const { piezas, usos } = textos('opciones')
+      const { nombre, para } = piezas.paquetes
+      const suyos = modulos.map((m) => PAQUETES[m])
+      return {
+        nombre,
+        para: para(
+          suyos.map((p) => p.nombre),
+          suyos.flatMap((p) => p.usos.map((u) => usos[u]))
+        )
+      }
+    },
     mirar: async (app) => ((await modulosQueFaltan(app, modulos))?.length === 0 ? '' : null),
     falta: async (app) => {
       const faltan = await modulosQueFaltan(app, modulos)
-      return faltan ? `Faltan ${faltan.map((m) => PAQUETES[m].pip).join(', ')}` : 'Antes hace falta Python'
+      if (!faltan) return dicho('opciones', 'antesPython')
+      return dicho(
+        'opciones',
+        'faltan',
+        faltan.map((m) => PAQUETES[m].pip)
+      )
     },
     instalar: async (app) => {
       const pip = async () => {
         const faltan = (await modulosQueFaltan(app, modulos)) ?? modulos
-        return correr(`python -m pip install --disable-pip-version-check --only-binary=${SOLO_RUEDAS} ${faltan.map((m) => `"${PAQUETES[m].pip}"`).join(' ')}`, app)
+        return correr(
+          `python -m pip install --disable-pip-version-check --only-binary=${SOLO_RUEDAS} ${faltan.map((m) => `"${PAQUETES[m].pip}"`).join(' ')}`,
+          app
+        )
       }
       try {
         return await pip()
       } catch (e) {
         if (!WINDOWS || existsSync(PYTHON_BAJADO()) || !sinRueda(String(e))) throw e
-        paso = 'Bajando Python'
+        paso = dicho('opciones', 'bajandoPython')
         await instalarPython(app)
-        paso = 'Instalando los paquetes'
+        paso = dicho('opciones', 'instalandoPaquetes')
         return pip()
       }
     }
@@ -573,7 +797,11 @@ function paquetes(modulos: string[]): Pieza {
 function piezas(app: string, skill?: string): Pieza[] {
   const modulos = Object.keys(PAQUETES)
     .filter((m) => !(WINDOWS && PAQUETES[m].fueraDeWindows))
-    .filter((m) => (skill ? PAQUETES[m].skills.includes(skill) : PAQUETES[m].skills.some((s) => existsSync(join(app, 'skills', s)))))
+    .filter((m) => {
+      const { skills } = PAQUETES[m]
+      if (skill) return skills.includes(skill)
+      return !skills.length || skills.some((s) => existsSync(join(app, 'skills', s)))
+    })
   return PIEZAS.flatMap((p) => (p.id !== 'paquetes' ? [p] : modulos.length ? [paquetes(modulos)] : []))
 }
 
@@ -581,55 +809,74 @@ function piezas(app: string, skill?: string): Pieza[] {
 let instalando: Pieza | null = null
 let cola: Pieza[] = []
 /** Si se está instalando algo: reiniciar el servidor cortaría una descarga o pip a la mitad. */
-export const instalandoAlgo = () => (instalando ? `Se está instalando ${instalando.nombre}. Espera a que termine.` : ytDlp ? 'Se está poniendo al día yt-dlp. Espera a que termine.' : null)
-const fallos: Record<string, string> = {}
+export const instalandoAlgo = () =>
+  instalando
+    ? textos('opciones').instalando(instalando.textos().nombre)
+    : ytDlp
+      ? textos('opciones').actualizandoYtDlp
+      : null
+/** Por qué falló la última vez cada pieza. */
+const fallos: Record<string, Frase> = {}
 /**
  * Por skill, la última vez que no había nada que bajar. Mirarlo son cinco procesos (ffmpeg, python…), y se miraba en
- * cada hilo nuevo: mientras siga así no se vuelve a mirar. Instalar y abrir Opciones (`fresco`) miran de nuevo.
+ * cada hilo nuevo: mientras siga así no se vuelve a mirar. Instalar y abrir Opciones (`fresco`) miran de nuevo. Se guarda
+ * lo hallado, no sus frases: cada consulta sale en el idioma de ese momento.
  */
-const listos = new Map<string, Requisito[]>()
+const listos = new Map<string, Estado[]>()
+
+/** Cómo está una pieza al mirarla. */
+interface Estado {
+  pieza: Pieza
+  listo: boolean
+  detalle?: Frase
+}
 
 export async function requisitos(app: string, fresco = false, skill?: string): Promise<Requisito[]> {
   const ya = listos.get(skill ?? '')
   if (ya && !fresco) {
     // Las piezas `siempre` se miran de nuevo aunque la lista esté guardada: un Chrome recién instalado se nota al momento.
-    const de = piezas(app, skill).filter((p) => p.siempre)
-    if (!de.length) return ya
-    let lista = ya
-    for (const p of de) {
-      const i = lista.findIndex((r) => r.id === p.id)
-      if (i >= 0) lista = [...lista.slice(0, i), await mirarUna(p, app), ...lista.slice(i + 1)]
-    }
-    return lista
+    return Promise.all(ya.map(async (e) => comoRequisito(e.pieza.siempre ? await mirar(e.pieza, app) : e)))
   }
-  const lista = await mirar(app, piezas(app, skill))
+  const estados: Estado[] = []
+  const lista = await Promise.all(
+    piezas(app, skill).map(async (p, i) => {
+      estados[i] = await mirar(p, app)
+      // En cuanto se mira, no al acabar todas: su instalación pudo terminar mientras tanto.
+      return comoRequisito(estados[i])
+    })
+  )
   // Lo que no se puede bajar desde aquí (el Python de Hermit) no se arregla volviendo a mirar.
-  if (lista.every((r) => (r.listo || !r.instalable) && !r.estado && !r.error)) listos.set(skill ?? '', lista)
+  if (lista.every((r) => (r.listo || !r.instalable) && !r.estado && !r.error)) listos.set(skill ?? '', estados)
   else listos.delete(skill ?? '')
   return lista
 }
 
-function mirar(app: string, de: Pieza[]): Promise<Requisito[]> {
-  return Promise.all(de.map((p) => mirarUna(p, app)))
+async function mirar(pieza: Pieza, app: string): Promise<Estado> {
+  const hallado = await pieza.mirar(app)
+  if (hallado === null)
+    return { pieza, listo: false, detalle: instalando?.id === pieza.id ? undefined : await pieza.falta?.(app) }
+  return { pieza, listo: true, detalle: typeof hallado === 'string' ? { texto: hallado } : hallado }
 }
 
-function mirarUna(p: Pieza, app: string): Promise<Requisito> {
-  return (async (): Promise<Requisito> => {
-    const hallado = await p.mirar(app)
-    return {
-      id: p.id,
-      nombre: p.nombre,
-      para: p.para,
-      listo: hallado !== null,
-      // Mientras se instala, en qué va; si no, lo que se encontró o lo que falta.
-      detalle: instalando?.id === p.id ? paso : hallado !== null ? hallado || undefined : await p.falta?.(app),
-      instalable: !!p.instalar,
-      aMano: p.aMano,
-      opcional: p.opcional,
-      estado: instalando?.id === p.id ? 'instalando' : cola.some((c) => c.id === p.id) ? 'esperando' : undefined,
-      error: fallos[p.id]
-    }
-  })()
+/** Lo que se contesta de una pieza, con sus frases en el idioma de ahora. */
+function comoRequisito({ pieza: p, listo, detalle }: Estado): Requisito {
+  const { nombre, para, aMano } = p.textos()
+  // Mientras se instala, en qué va; si no, lo que se encontró o lo que falta.
+  const frase = instalando?.id === p.id ? paso : detalle
+  return {
+    id: p.id,
+    nombre,
+    para,
+    listo,
+    detalle: decir(frase),
+    detalleDicho: suClave(frase),
+    instalable: !!p.instalar,
+    aMano,
+    opcional: p.opcional,
+    estado: instalando?.id === p.id ? 'instalando' : cola.some((c) => c.id === p.id) ? 'esperando' : undefined,
+    error: decir(fallos[p.id]),
+    ...suClave(fallos[p.id])
+  }
 }
 
 /** Pone en la cola las que faltan de `ids` (o todas) de lo que pide `skill`, y responde sin esperar. */
@@ -659,17 +906,23 @@ export function instalarMejora(app: string) {
 /** La mejora va en la cola como una pieza más (pip no puede correr dos veces en el mismo Python), con su id y sus fallos. */
 const MEJORA: Pieza = {
   id: 'mejora',
-  nombre: 'Parakeet',
-  para: 'Transcribe tu voz unas cinco veces más rápido en una computadora sin NVIDIA.',
+  textos: () => textos('opciones').piezas.mejora,
   mirar: async (app) => ((await mejoraDelPythonHermit(app))?.length === 0 ? '' : null),
   instalar: (app) => instalarPythonHermit(app)
 }
 
 /** Cómo va la instalación de una pieza: si se instala o espera, en qué paso va y por qué falló la última vez. */
 export const instalacionDe = (id: string) => ({
-  estado: instalando?.id === id ? ('instalando' as const) : cola.some((c) => c.id === id) ? ('esperando' as const) : undefined,
-  paso: instalando?.id === id ? paso : undefined,
-  error: fallos[id]
+  estado:
+    instalando?.id === id
+      ? ('instalando' as const)
+      : cola.some((c) => c.id === id)
+        ? ('esperando' as const)
+        : undefined,
+  paso: instalando?.id === id ? decir(paso) : undefined,
+  pasoDicho: instalando?.id === id ? suClave(paso) : undefined,
+  error: decir(fallos[id]),
+  ...suClave(fallos[id])
 })
 
 async function siguiente(app: string) {
@@ -680,13 +933,14 @@ async function siguiente(app: string) {
   try {
     await pieza.instalar!(app)
   } catch (e) {
-    fallos[pieza.id] = e instanceof Error ? e.message : String(e)
+    const { error: texto, ...suyo } = errorDe(e)
+    fallos[pieza.id] = { texto, ...suyo }
   }
   paso = undefined
   refrescarPath()
   // Lo que cuenta es si ahora se encuentra: un instalador puede salir con error si ya estaba (fuera del PATH de este proceso).
   if ((await pieza.mirar(app)) !== null) delete fallos[pieza.id]
-  else fallos[pieza.id] ??= 'Se instaló, pero no aparece. Cierra Hermit y vuelve a abrirlo.'
+  else fallos[pieza.id] ??= dicho('opciones', 'instaladoSinAparecer')
   await siguiente(app)
 }
 
@@ -698,7 +952,11 @@ function refrescarPath() {
   // Fuera de Windows, todo va a `BAJADAS_BIN`, que ya estaba en el PATH.
   if (!WINDOWS) return
   const leer = (de: string) =>
-    execFileSync('powershell.exe', ['-NoProfile', '-Command', `[Environment]::GetEnvironmentVariable('Path', '${de}')`], { encoding: 'utf8' }).trim()
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `[Environment]::GetEnvironmentVariable('Path', '${de}')`],
+      { encoding: 'utf8' }
+    ).trim()
   try {
     // Lo de este proceso va primero: el Python de Hermit debe seguir delante del que haya en el sistema.
     const nuevo = [process.env.PATH ?? '', leer('Machine'), leer('User')].join(';').split(';').filter(Boolean)

@@ -3,10 +3,11 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
 import { conLlave, entornoSinLlaves, llaveGuardada } from './acceso.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import { conectar, soltar, startAcp, type SaborAcp } from './acp.ts'
 import { asegurarAgente, comandoAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
+import { fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
 
 /**
  * Gemini CLI de Google (`@google/gemini-cli`), por ACP (`server/acp.ts`), con la llave de API de AI Studio de cada quien.
@@ -22,21 +23,31 @@ const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATOS = join(APP, 'data', 'gemini')
 const AJUSTES = join(DATOS, '.gemini', 'settings.json')
 const USO = 'https://aistudio.google.com/usage'
-const SIN_LLAVE = 'Pega tu llave de API de Gemini en Opciones.'
 
 /** Las credenciales de Google del entorno mandarían sobre la llave guardada, y cobrarían en otra cuenta. */
-const FUERA = /^(GEMINI_.*|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_.*|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT)$/i
+const FUERA =
+  /^(GEMINI_.*|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_.*|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT)$/i
 
 /** Sin el actualizador (la versión la fija Hermit, `server/agentes.ts`) y sin mandarle estadísticas a Google. */
 function ajustar() {
   mkdirSync(dirname(AJUSTES), { recursive: true })
-  guardar(AJUSTES, JSON.stringify({ general: { enableAutoUpdate: false, enableAutoUpdateNotification: false }, privacy: { usageStatisticsEnabled: false } }, null, 2))
+  guardar(
+    AJUSTES,
+    JSON.stringify(
+      {
+        general: { enableAutoUpdate: false, enableAutoUpdateNotification: false },
+        privacy: { usageStatisticsEnabled: false }
+      },
+      null,
+      2
+    )
+  )
 }
 
 /** Lo que Google contesta con su JSON crudo, en palabras de Hermit. */
-export function errorGemini(mensaje: string): string | undefined {
-  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(mensaje)) return 'Google no aceptó tu llave de Gemini. Cámbiala en Opciones.'
-  if (/RESOURCE_EXHAUSTED|\b429\b/.test(mensaje)) return 'Llegaste al límite de tu llave de Gemini. Espera un poco o activa la facturación en AI Studio.'
+export function errorGemini(mensaje: string): Motivo | undefined {
+  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(mensaje)) return motivo('geminiLlaveMala')
+  if (/RESOURCE_EXHAUSTED|\b429\b/.test(mensaje)) return motivo('geminiLimite')
 }
 
 const SABOR: SaborAcp = {
@@ -44,24 +55,31 @@ const SABOR: SaborAcp = {
   prefijo: 'gemini',
   lanzar() {
     const llave = llaveGuardada('gemini')
-    if (!llave) throw new Error(SIN_LLAVE)
+    if (!llave) throw fallaAgente('geminiSinLlave')
     const programa = comandoAgente('gemini')
-    if (!programa) throw new Error('Gemini CLI aún no está descargado.')
+    if (!programa) throw fallaAgente('sinDescargar', 'Gemini CLI')
     ajustar()
-    const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(entornoSinLlaves()).filter(([k]) => !FUERA.test(k)))
+    const env: NodeJS.ProcessEnv = Object.fromEntries(
+      Object.entries(entornoSinLlaves()).filter(([k]) => !FUERA.test(k))
+    )
     // Sin relanzarse: de otro modo son dos procesos de Node por hilo.
-    Object.assign(env, { GEMINI_API_KEY: llave, GEMINI_CLI_HOME: DATOS, GEMINI_CLI_TRUST_WORKSPACE: 'true', GEMINI_CLI_NO_RELAUNCH: 'true' })
+    Object.assign(env, {
+      GEMINI_API_KEY: llave,
+      GEMINI_CLI_HOME: DATOS,
+      GEMINI_CLI_TRUST_WORKSPACE: 'true',
+      GEMINI_CLI_NO_RELAUNCH: 'true'
+    })
     return { command: programa.command, args: [...programa.args, '--acp'], env }
   },
   autenticar: 'gemini-api-key',
   modo: 'yolo',
   // Comprime solo el contexto, y su ACP no tiene comando para pedirlo.
   sinCompactar: true,
-  sinCuenta: SIN_LLAVE,
+  sinCuenta: () => fallaAgente('geminiSinLlave'),
   traducir: errorGemini
 }
 
-export const startGemini = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startGemini = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** La cuenta es la llave. Google no dice cuánto queda: el uso se ve en AI Studio. */
 export function cuentaGemini(): CuentaClaude {

@@ -4,7 +4,7 @@ import { prog, useAbsoluto } from "../util";
 
 /**
  * Giro: la escena entra rotando en Y como una puerta (perspectiva incluida) y
- * sale girando al lado contrario — el «card flip» de los edits de CapCut.
+ * sale girando al lado contrario — el «card flip» de los edits de video corto.
  * Para giros más contenidos sin perspectiva rara, baja `grados`.
  */
 export const Giro: React.FC<{

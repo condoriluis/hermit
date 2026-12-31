@@ -9,20 +9,22 @@ El Diff (director.py).
     python -B -X utf8 <skill>/scripts/hacer.py --sin-voz                     el material y las escenas, mientras llega la voz
     python -B -X utf8 <skill>/scripts/hacer.py --solo-voz --studio <Voz>     solo la voz, en cuanto el guion está cerrado
     python -B -X utf8 <skill>/scripts/hacer.py                               otra vez, con la voz que ya hay
-    … --imagenes <con>                                                     la portada con IA: `chatgpt` o el modelo de Flow de la línea `Imágenes:`
+    … --imagenes <con>                                                     la portada con IA: `chatgpt`, `gemini` o el modelo de Flow de la línea `Imágenes:`
     … --otra-vez                                                           un segundo render, solo si el usuario pidió un cambio
 
 `--dura`: los minutos que pidieron. Si el guion se pasa o se queda corto más del 10 %, lo dice antes de pagar la voz.
 
 Desde la raíz del episodio. En orden, y para diciendo todo lo que hay que arreglar:
-1. Comprueba momentos.json contra guion.md (director.py): cada palabra, cada fuente, el ritmo, los rótulos, la prueba.
+1. Comprueba momentos.json contra guion.md (director.py): cada palabra, cada fuente, el ritmo, los rótulos, la prueba, de
+   quién es cada clip, imagen y meme (origen.py) y cada dato con su cita (verificar.py).
 2. A la vez: las capturas de cada cita (capturar.mjs), los recortes de las personas, el metraje y las fotos (lo que ya
    está en la carpeta del noticiero no se baja otra vez), y la voz, que solo se pide si el guion cambió.
-3. El director escribe guion.json; la línea de tiempo (adaptar.py), la música y la vista en vivo del estudio.
+3. El director escribe guion.json; los créditos para la descripción (creditos.md); la línea de tiempo (adaptar.py), con la
+   que se miden otra vez los límites de lo ajeno, la música y la vista en vivo del estudio.
 4. Lo que se mide sin renderizar (reglas.mjs): lo dice, y lo que es de acomodo lo arregla el director.
-5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas y audio) y el render
-   (final.py), una sola vez. La portada es la generada con IA si el usuario eligió con qué en
-   «Imágenes», y si no, la del gancho sobre un cuadro del episodio.
+5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas, audio y, de solo
+   lectura, lo de encima y los subtítulos) y el render (final.py), una sola vez. La portada es la generada con IA si
+   el usuario eligió con qué en «Imágenes», y si no, su título sobre una imagen limpia del episodio.
 """
 
 import hashlib
@@ -34,17 +36,22 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import declaracion  # noqa: E402  (de video-base: las capas en la forma del contrato, escritas de una vez)
 import director  # noqa: E402
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import memes  # noqa: E402
+import origen  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402
 from pistas import a_public  # noqa: E402
 
@@ -196,8 +203,11 @@ def persona(nombre: str, datos: dict) -> str | None:
     guardado = RECORTES / f"{nombre}.png"
     if guardado.exists():
         shutil.copy2(guardado, destino)
+        if de := origen.leer_json(RECORTES / "creditos.json").get(nombre):
+            origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "personas")
         return None
     carpeta = RAIZ / "fuentes" / "material" / "personas" / nombre
+    de: dict = {}
     foto = datos.get("foto")
     if foto and Path(foto).exists():
         elegida = Path(foto)
@@ -207,16 +217,25 @@ def persona(nombre: str, datos: dict) -> str | None:
         if r.returncode or not fotos:
             return f"personas.{nombre}: no hay foto libre de «{datos.get('busca') or datos.get('nombre') or nombre}» en Commons; pon `busca` con su nombre exacto en inglés, `foto` con un archivo, o quítala"
         elegida = fotos[0]
+        fichas = json.loads((carpeta / "creditos.json").read_text(encoding="utf-8")) if (carpeta / "creditos.json").exists() else []
+        ficha = next((f for f in fichas if f.get("archivo") == elegida.name), {})
+        de = {k: v for k, v in {"autor": origen.limpio(ficha.get("autor")), "licencia": ficha.get("licencia"), "pagina": ficha.get("url")}.items() if v}
     r = correr(PY + [str(BASE / "recorte.py"), str(elegida), str(destino)])
     if r.returncode or not destino.exists():
         return f"personas.{nombre}: no se pudo recortar {elegida.name}: {cola(r, 300)}"
     RECORTES.mkdir(exist_ok=True)
     shutil.copy2(destino, guardado)
+    if de:
+        # De quién es la foto viaja con el recorte: el episodio que lo reuse también lo acredita.
+        origen.apuntar(RECORTES / "creditos.json", nombre, de)
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "personas")
     return None
 
 
 def clip(nombre: str, datos: dict) -> str | None:
     """Su metraje: el de la carpeta del noticiero o, si no está, el tramo de `url` de `desde` a `hasta`."""
+    if datos.get("archivo"):
+        return None if (RAIZ / "public" / datos["archivo"]).exists() else f"clips.{nombre}: no está public/{datos['archivo']}"
     destino = RAIZ / "public" / "videos" / f"{nombre}.mp4"
     if destino.exists():
         return None
@@ -231,13 +250,29 @@ def clip(nombre: str, datos: dict) -> str | None:
                      *(["--llenar"] if datos.get("llenar") else [])])
     if r.returncode or not destino.exists():
         return f"clips.{nombre}: no se pudo bajar ({cola(r, 300)}); usa otro video del mismo momento o quítalo"
+    del_banco = destino.with_suffix(".origen.json")
+    de = origen.leer_json(del_banco)
+    del_banco.unlink(missing_ok=True)
+    if de:
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "clips")
+        origen.apuntar(RAIZ / origen.APUNTE, datos["url"], de, "bancos")
+        if mal := licencia_mal(f"clips.{nombre}", datos["url"], de):
+            destino.unlink()
+            return mal
     METRAJE.mkdir(exist_ok=True)
     shutil.copy2(destino, guardado)
-    indice = METRAJE / "indice.json"
-    todo = json.loads(indice.read_text(encoding="utf-8")) if indice.exists() else {}
-    todo[nombre] = {k: datos[k] for k in ("url", "desde", "hasta", "que", "llenar") if k in datos}
-    guardar(indice, todo)
+    # `fuente` no: es un id de este episodio. En otro, el clip dice de qué noticia es, o cuenta como ajeno.
+    origen.apuntar(METRAJE / "indice.json", nombre,
+                   {**{k: datos[k] for k in ("url", "desde", "hasta", "que", "llenar", "origen", "autor", "licencia") if k in datos}, **de})
     return None
+
+
+def licencia_mal(que: str, ref: str, de: dict) -> str | None:
+    """Lo que el banco dijo de su licencia, si no deja publicarlo en un video editado."""
+    if origen.licencia_de_banco(ref, de.get("licencia")):
+        return None
+    return (f"{que}: «{ref}» no trae una licencia que deje publicarlo editado («{de.get('licencia') or 'sin licencia'}», {de.get('pagina') or ref}): "
+            "elige otro de `metraje.py buscar`")
 
 
 def logo(nombre: str, de: str) -> str | None:
@@ -288,9 +323,23 @@ def logo(nombre: str, de: str) -> str | None:
 
 def imagen(nombre: str, datos: dict) -> str | None:
     """Una foto real: la de la página (su og:image) o la URL de la imagen, a public/web/img-<nombre>.jpg."""
+    if datos.get("archivo"):
+        return None if (RAIZ / "public" / datos["archivo"]).exists() else f"imagenes.{nombre}: no está public/{datos['archivo']}"
     destino = RAIZ / "public" / "web" / f"img-{nombre}.jpg"
     if destino.exists():
         return None
+    if str(datos.get("url") or "").startswith(origen.BANCOS):
+        from bancos import Falla, resolver
+        try:
+            de = resolver("foto", datos["url"])
+        except Falla as e:
+            return f"imagenes.{nombre}: {e}"
+        ref, de_ella = datos["url"], {k: de[k] for k in ("licencia", "pagina") if de.get(k)}
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de_ella, "imagenes")
+        origen.apuntar(RAIZ / origen.APUNTE, ref, de_ella, "bancos")
+        if mal := licencia_mal(f"imagenes.{nombre}", ref, de_ella):
+            return mal
+        datos = {**datos, "url": de["url"]}
     try:
         from PIL import Image
         import io
@@ -472,10 +521,37 @@ def pedir_la_portada(m: dict, guion: dict, con: str) -> subprocess.Popen | None:
     return pedir_portada(RAIZ, con, gancho_de(m, guion), estilo, que, refs)
 
 
+def beats_de_portada(m: dict, guion: dict) -> list[dict]:
+    """
+    Los beats de los que sale la imagen de la portada. Nunca uno con algo ajeno, salvo en un episodio hecho antes de los
+    límites de origen.py.
+    """
+    beats = [b for p in guion["parrafos"] for b in p["beats"]]
+    ajenos = origen.beats_ajenos(m, beats, RAIZ) if origen.nuevo(RAIZ) else set()
+    return [b for b in beats if b["id"] not in ajenos]
+
+
+def limites_con_la_voz(m: dict, guion: dict) -> list[str]:
+    """
+    Los límites de lo ajeno con lo que de verdad dura cada momento (src/timeline.json): antes de la voz solo se podían
+    contar palabras. En un episodio de antes no se miden otra vez: ya lo avisó la revisión.
+    """
+    if not origen.nuevo(RAIZ):
+        return []
+    linea = json.loads((RAIZ / "src" / "timeline.json").read_text(encoding="utf8"))
+    beats = [b for p in guion["parrafos"] for b in p["beats"]]
+    cuando = {b["id"]: (float(b["inicio"]), float(b["fin"])) for b in linea["beats"]}
+    # Lo que se pegó sobre un titular o un meme no tiene beat propio: va dentro del de su base.
+    propios = [{"mo": m["momentos"][b["momento"] - 1], "k": b["momento"] - 1} if b.get("momento") else {"auto": True} for b in beats]
+    errores, _ = director.del_material(m, propios, float(linea["duracion"]), [cuando[b["id"]] for b in beats])
+    return errores
+
+
 def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> str | None:
     """
-    La del vertical (PORTADA.md de video-base): la generada con IA (`hecha`) o, sin ella, el gancho en un renglón sobre
-    un cuadro del episodio, de un beat que no sea texto citado si lo hay. final.py la pega de primer cuadro.
+    La del vertical (PORTADA.md de video-base): la generada con IA (`hecha`) o, sin ella, su título sobre
+    una imagen limpia del episodio (portada_diff.py), no sobre un cuadro suyo, que ya trae sus textos. final.py la pega de
+    primer cuadro.
     """
     destino = RAIZ / "portada.png"
     if not vertical or destino.exists():
@@ -484,13 +560,11 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
         # Ya viene a 1080×1920.
         shutil.copy(hecha, destino)
         return None
-    beats = [b for p in guion["parrafos"] for b in p["beats"]]
-    sin_texto = [b for b in beats if b["v"].get("clip") or b["v"].get("encuadre") == "cubre" or any(e.get("tipo") == "pegado" for e in b["v"].get("encima") or [])]
-    elegido = (sin_texto or [b for b in beats if b["v"].get("tipo") == "captura"] or beats)[0]["id"]
-    r = correr(["node", "revisar.mjs", "0.95", elegido], env={**os.environ, "VIDEO_EL_DIFF": str(SKILL)})
-    cuadro = RAIZ / "revision" / f"{elegido}_95.jpg"
-    if r.returncode or not cuadro.exists():
-        return "la portada: no salió el cuadro de fondo: " + cola(r, 400)
+    import portada_diff  # aquí y no arriba: pide Pillow, y declarar o revisar un episodio no lo necesita
+
+    cuadro = RAIZ / "portada" / "fondo.png"
+    cuadro.parent.mkdir(exist_ok=True)
+    arriba = portada_diff.fondo(beats_de_portada(m, guion), RAIZ / "public", cuadro)
     # El título de la portada: el `portada_titulo` escrito para la miniatura; si no, el gancho en una línea, limpio.
     titulo = titulo_portada(m.get("portada_titulo") or "") or titulo_portada(
         " ".join(x.strip() for x in str(m.get("gancho") or guion.get("gancho") or RAIZ.name)
@@ -498,8 +572,158 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
     # La portada usa la letra de los títulos del estilo (Anton, la de estilo.ts) en su crema, no la Arial Black por defecto.
     fuente = BASE.parent / "assets" / "fonts" / "Anton-Regular.ttf"
     r = correr(["node", str(BASE / "portada_sin_ia.mjs"), str(cuadro), str(destino), "--titulo", titulo,
-                "--fuente", str(fuente), "--color", "#f4ead2"])
+                "--fuente", str(fuente), "--color", "#f4ead2", *(["--posicion=0"] if arriba else [])])
+    cuadro.unlink(missing_ok=True)
     return None if destino.exists() else "la portada: " + cola(r, 400)
+
+
+def _jsround(x: float) -> int:
+    """El `Math.round` de la plantilla (la mitad sube), que no es el `round` de Python (la mitad al par)."""
+    return math.floor(x + 0.5)
+
+
+def _norm(s: str) -> str:
+    """Como `norm` de `useBeat` (plantilla/src/piezas.tsx): sin tildes ni mayúsculas, solo letras a-z y cifras."""
+    s = "".join(c for c in unicodedata.normalize("NFD", str(s)) if not 0x300 <= ord(c) <= 0x36F).lower()
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def encima(beats: list[dict], fps: int) -> list[dict]:
+    """
+    Lo que la plantilla pega encima de cada escena (`v.encima` de cada beat, `Encima` de plantilla/src/escenas/
+    Encima.tsx), como capas del contrato, en los cuadros en que se ve: cada `rotulo` (la cifra, el apodo, la placa, la
+    traducción y el sello de goma) es un `texto` con lo que dice al final; cada `logo`, un `logo`, y cada `pegado` (el
+    recorte de una persona), un `material`, con su imagen; la mano que señala (`senal`), un `adorno`. Los cuadros salen
+    como en `useTramo`: entra en la palabra de `en` o en `t` del beat, y sale en la de `hasta` o al acabar el beat (con el
+    papel que cae encima del siguiente, que lo deja ver unos cuadros más). Lo que no llega a verse no es capa.
+    """
+    capas = []
+    for i, b in enumerate(beats):
+        v = b.get("v") or {}
+        palabras = b.get("palabras") or []
+        inicio, fin = float(b["inicio"]), float(b["fin"])
+        desde = _jsround(inicio * fps)
+        # El cuadro en que acaba su `<Sequence>` (Video.tsx), contado desde el beat, y lo que dura para `useBeat`.
+        papel = i + 1 < len(beats) and (beats[i + 1].get("v") or {}).get("entra") == "papel"
+        tope = max(1, _jsround(fin * fps) - desde) + (9 if papel else 0)
+        duracion = max(1, _jsround((fin - inicio) * fps))
+
+        def en(texto: str) -> int:
+            k = next((k for k, p in enumerate(palabras) if _norm(p["t"]).startswith(_norm(texto))), -1)
+            return max(0, _jsround((palabras[k]["s"] - inicio) * fps)) if k >= 0 else _jsround(duracion / 2)
+
+        for k, e in enumerate(v.get("encima") or []):
+            tipo = e.get("tipo")
+            if tipo not in ("rotulo", "logo", "pegado", "senal"):
+                continue
+            f0 = en(e["en"]) if e.get("en") else _jsround((e.get("t") or 0) * duracion)
+            f1 = min(en(e["hasta"]) if e.get("hasta") else duracion + 1, tope)
+            if f1 <= f0:
+                continue
+            id, f0, f1 = f"{b['id']}-{tipo}-{k + 1}", desde + f0, desde + f1
+            if tipo == "rotulo":
+                estilo = e.get("estilo") or "crema"
+                texto = str(e.get("texto") or "")
+                # Se ve en mayúsculas, salvo la traducción y lo que pide `minusculas`.
+                if estilo != "traduccion" and not e.get("minusculas"):
+                    texto = texto.upper()
+                if texto.strip():
+                    html = f'<div class="rotulo {escape(estilo)}">{escape(texto, quote=False).replace(chr(10), "<br>")}</div>'
+                    capas.append(declaracion.texto(id, f0, f1, html, z=10, cls=f"rotulo {estilo}"))
+            elif tipo == "senal":
+                capas.append(declaracion.adorno(id, f0, f1, '<div class="senal"></div>', z=10, cls="senal"))
+            elif e.get("img"):
+                html = f'<img src="{escape(str(e["img"]))}">'
+                capas.append(declaracion.material(id, f0, f1, html=html, pieza="logo" if tipo == "logo" else "material",
+                                                  z=10, cls=tipo))
+    return capas
+
+
+def _ancho_subs(t: str) -> float:
+    """`ancho` de plantilla/src/subtitulos.tsx: lo que mide una página en Inter 900 a 70 px."""
+    def em(c: str) -> float:
+        if c == " ":
+            return 0.42
+        if c in "IÍ1.,:;!¡'|":
+            return 0.34
+        if c in "MWÑ%@":
+            return 0.92
+        return 0.68 if "0" <= c <= "9" else 0.72
+    return sum(em(c) for c in t) * 70
+
+
+def _limpia(t: str) -> str:
+    """`limpia` de plantilla/src/subtitulos.tsx: sin comillas ni puntuación en las orillas, en mayúsculas."""
+    return re.sub(r"^[\"“”«»'(\[]+|[\"“”«»')\].,;:…]+$", "", t).upper()
+
+
+def paginas(palabras: list[dict]) -> list[list[dict]]:
+    """
+    Las páginas de subtítulos que dibuja el vertical (`paginasDe` de plantilla/src/subtitulos.tsx, la misma cuenta):
+    las palabras de toda la voz, las rachas apretadas repartidas por letras (`repartir`), limpias, partidas en frases y
+    cada frase en partes parejas de hasta 4 palabras que caben en dos renglones (`paginar`).
+    """
+    ws = [dict(w) for w in sorted(palabras, key=lambda w: w["s"])]
+    i = 0
+    while i < len(ws):
+        j = i
+        while j + 1 < len(ws) and ws[j + 1]["s"] - ws[j]["s"] < 0.07:
+            j += 1
+        if j - i >= 2:
+            racha = ws[i:j + 1]
+            letras = [max(1, sum(1 for c in str(w["t"]) if c.isalnum())) for w in racha]
+            total = sum(letras)
+            fin = min(ws[j + 1]["s"] - 0.08 if j + 1 < len(ws) else math.inf, racha[0]["s"] + total * 0.07)
+            dura = max(fin, racha[-1]["e"]) - racha[0]["s"]
+            t = racha[0]["s"]
+            for w, n in zip(racha, letras):
+                w["s"] = t
+                t += (dura * n) / total
+                w["e"] = t
+        i = j + 1
+    voz = [w for w in ws if _limpia(str(w["t"]))]
+    frases, cur = [], []
+    for k, w in enumerate(voz):
+        cur.append({"t": _limpia(str(w["t"])), "s": w["s"], "e": w["e"]})
+        sig = voz[k + 1] if k + 1 < len(voz) else None
+        if not sig or re.search(r"[.,;:?!…][\"”»]?$", str(w["t"])) or sig["s"] - w["e"] > 0.45:
+            frases.append(cur)
+            cur = []
+
+    def cabe(p: list[dict]) -> bool:
+        return len(p) <= 4 and _ancho_subs(" ".join(x["t"] for x in p)) <= 2 * 820 * 0.92
+
+    salida = []
+    for f in frases:
+        n = math.ceil(len(f) / 4)
+        while True:
+            partes, k = [], 0
+            for m in range(n):
+                largo = len(f) // n + (1 if m < len(f) % n else 0)
+                partes.append(f[k:k + largo])
+                k += largo
+            if all(len(p) <= 1 or cabe(p) for p in partes):
+                salida += [p for p in partes if p]
+                break
+            n += 1
+    return salida
+
+
+def subtitulos(beats: list[dict], hasta: float) -> list[dict]:
+    """
+    Los subtítulos del vertical como `subtitulos[]` del contrato: una línea por página, con sus palabras medidas y el
+    tramo en que la dibuja `Subtitulos` (desde 0,06 s antes de su primera palabra hasta la página siguiente, 0,6 s después
+    de su última palabra o el final del video, lo que llegue antes).
+    """
+    pags = paginas([w for b in beats for w in (b.get("palabras") or [])])
+    lineas = []
+    for k, pag in enumerate(pags):
+        sub = declaracion.subtitulo_medido(f"sub-{k + 1}", [(w["t"], w["s"], w["e"]) for w in pag])
+        sig = pags[k + 1][0]["s"] - 0.06 if k + 1 < len(pags) else math.inf
+        sub["inicio"] = round(max(0, pag[0]["s"] - 0.06), 2)
+        sub["fin"] = round(min(sig, pag[-1]["e"] + 0.6, hasta), 2)
+        lineas.append(sub)
+    return lineas
 
 
 def declarar(guion: dict) -> None:
@@ -508,6 +732,11 @@ def declarar(guion: dict) -> None:
     de audio de verdad —la voz y la música—, como en los demás estilos (`pistas.py`). El Editor arma con esto sus
     carriles; el MP4 de `out/` es la entrega, no la fuente. El render de este estilo no la lee (sigue con `timeline.json`):
     esto es solo para el Editor.
+
+    También lo que se dibuja encima, de solo lectura, en las capas del contrato (docs/agents/editor-declaracion.md):
+    lo de encima de cada escena (`encima`) y, en vertical, el gancho de arriba (`titular`), el sello del programa
+    (`marca`, de `src/marca.json`) y las páginas de subtítulos (`subtitulos[]`). Todo sale de `timeline.json`, lo mismo
+    que lee la plantilla, que no se toca. Un episodio sin nada de eso se declara como antes, sin `clips` ni `subtitulos`.
     """
     linea = json.loads((RAIZ / "src" / "timeline.json").read_text(encoding="utf8"))
     fps = int(linea["fps"])
@@ -528,7 +757,24 @@ def declarar(guion: dict) -> None:
     edicion = {"titulo": str(guion.get("gancho") or "").strip() or RAIZ.name, "fps": fps,
                "ancho": 1080 if vertical else 1920, "alto": 1920 if vertical else 1080,
                "duracion": total, "escenas": escenas, "sonido": sonido}
-    guardar(RAIZ / "src" / "edicion.json", edicion)
+    clips = []
+    if vertical:
+        # Arriba, todo el video: el gancho (dos renglones) y el sello del programa (`Gancho` de subtitulos.tsx).
+        renglones = [r for r in str(linea.get("gancho") or "").split("\n") if r][:2]
+        if renglones:
+            html = '<div class="gancho">' + "<br>".join(escape(r, quote=False) for r in renglones) + "</div>"
+            clips.append(declaracion.texto("gancho", 0, total, html, pieza="titular", z=20, cls="gancho"))
+        marca = RAIZ / "src" / "marca.json"
+        sello = str(json.loads(marca.read_text(encoding="utf8")).get("sello") or "") if marca.exists() else ""
+        if sello.strip():
+            html = f'<div class="sello">{escape(sello, quote=False)}</div>'
+            clips.append(declaracion.texto("sello", 0, total, html, pieza="marca", z=20, cls="sello"))
+    clips += encima(linea["beats"], fps)
+    if clips:
+        edicion["clips"] = clips
+    if vertical and (subs := subtitulos(linea["beats"], total / fps)):
+        edicion["subtitulos"] = subs
+    declaracion.escribir(RAIZ / "src" / "edicion.json", edicion)
 
 
 def main() -> None:
@@ -638,6 +884,8 @@ def main() -> None:
                 if not any(Path(f).stem.split("-")[0] in e for e in errores)]
     errores += [f"sin traducir: {x}" for x in director.sin_traducir(guion)]
     parar(errores, "el episodio")
+    for falta in origen.escribir_creditos(m, RAIZ):
+        print(f"  aviso: en creditos.md falta {falta}", flush=True)
     if args.get("sin-voz"):
         print(f"✓ material y escenas listos ({sum(len(p['beats']) for p in guion['parrafos'])} beats). Con la voz: hacer.py --audio <archivo>")
         return
@@ -660,6 +908,8 @@ def main() -> None:
         parte = re.search(r"\((\d+)%\)", r.stdout)
     if r.returncode or not parte or int(parte.group(1)) < 90:
         sys.exit("✗ La voz no es la de este guion (adaptar.py):\n" + cola(r, 900) + "\nSi cambiaste guion.md, pide la voz otra vez: hacer.py --studio <Voz>.")
+    if errores := limites_con_la_voz(m, guion):
+        parar(errores + ["la voz ya está hecha y no se repite: cambia solo momentos.json y corre hacer.py otra vez"], "con la voz ya medida")
     # La música (unos 10 s en un episodio de seis minutos) se sintetiza mientras se mide: medir solo mira la imagen.
     with ThreadPoolExecutor(1) as aparte:
         musica = aparte.submit(correr, PY + ["audio/sintetizar.py"])
@@ -683,7 +933,7 @@ def main() -> None:
         print("  Lo que se midió (de acomodo; cámbialo solo si es de tu momentos.json: otra cita, otro rótulo):", flush=True)
         for h in hallazgos[:25]:
             print("  ✘ " + h, flush=True)
-    if error := portada(m, guion, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "la del gancho sobre un cuadro del episodio")):
+    if error := portada(m, guion, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "su título sobre una imagen limpia del episodio")):
         sys.exit("✗ " + error)
     declarar(guion)
     reloj.paso("render…")

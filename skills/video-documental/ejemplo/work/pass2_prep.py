@@ -2,6 +2,9 @@
 window, (2) one frame per shot (shot middle) for the timeline / filmstrip / picture strobe, (3) the real render
 line for the session log. Run from the video folder: python work/pass2_prep.py out/pass1.mp4 out/pass1.log"""
 import json, os, re, subprocess, sys
+BASE = os.path.join(json.load(open('kit.json'))['skill'], '..', 'video-base', 'scripts')
+sys.path.append(BASE)
+from disco import guardar_json
 p1, logf = sys.argv[1], sys.argv[2]
 FPS = 30
 os.makedirs('assets/p1', exist_ok=True)
@@ -17,5 +20,5 @@ n = int(subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_str
 size = os.path.getsize(p1) / 1e6
 log = json.load(open('work/session_log_head.json'))
 log.append('  └ out/pass1.mp4 · ' + next(l.strip() for l in open(logf, errors='ignore') if 'rendered in' in l))
-json.dump(log, open('work/session_log.json', 'w'), indent=0)
+guardar_json('work/session_log.json', log, indent=0, salto=False, ascii=True)
 print('pass1 frames', n, 'thumbs', len(shots))

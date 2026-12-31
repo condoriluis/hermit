@@ -48,6 +48,10 @@ La referencia que va en el pedido de material es la que imprime, tal cual (`mixk
 4. **Lo que no sale en los bancos** va como `pagina`/`foto`/`post` con su URL, o lo genera el estilo con IA solo
    si no es una persona real identificable (regla de cada `SKILL.md`).
 
+5. **Lo que puso el usuario desde el Editor manda.** `public/tuyo/` y `material` de `public/edicion.json` son suyos: no
+   se tocan, y `FUENTES.md` los anota solo. Puede cambiar una foto o un clip en los estilos cuyo `SKILL.md` lo dice. Si `hacer.py` avisa de que uno ya no va porque cambiaste lo que reemplazaba,
+   díselo.
+
 ## Usarlo desde un `hacer.py`
 
 ```python

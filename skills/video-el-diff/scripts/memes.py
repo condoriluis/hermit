@@ -1,13 +1,13 @@
 """
 Las plantillas de meme que todos reconocen (las 100 más usadas de imgflip, sin llave), para `"meme": "<nombre>"` de
-momentos.json: el chiste visual que no pide buscar ni mirar nada.
+momentos.json. Son fotos y cuadros de películas de otros, sin licencia: cuentan como material ajeno, con los límites de
+origen.py (3 s, una cada dos minutos, una en un short). Antes va lo que dibuja la plantilla: `metraje.py buscar` lo dice.
 
     python -X utf8 <skill>/scripts/memes.py                 los nombres, en un renglón cada uno
     python -X utf8 <skill>/scripts/memes.py <palabras>      solo los que las llevan
 
 `hacer.py` baja la que pide cada momento a public/web/meme-<nombre>.jpg y la guarda en la carpeta del noticiero
-(`memes/`), donde también se queda la lista: un episodio sin internet usa las que ya bajó. Los memes en video (una
-escena, una caricatura) son `clips`, con su `url`, `desde` y `hasta`.
+(`memes/`), donde también se queda la lista: un episodio sin internet usa las que ya bajó.
 """
 
 import json
@@ -16,6 +16,10 @@ import sys
 import unicodedata
 import urllib.request
 from pathlib import Path
+
+# Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 
 API = "https://api.imgflip.com/get_memes"
 AGENTE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0 Safari/537.36"
@@ -34,7 +38,7 @@ def lista(carpeta: Path) -> list[dict]:
     with urllib.request.urlopen(urllib.request.Request(API, headers={"User-Agent": AGENTE}), timeout=20) as r:
         memes = [{"nombre": m["name"], "url": m["url"]} for m in json.load(r)["data"]["memes"]]
     carpeta.mkdir(parents=True, exist_ok=True)
-    guardada.write_text(json.dumps(memes, ensure_ascii=False, indent=1) + "\n", encoding="utf8", newline="\n")
+    guardar_json(guardada, memes)
     return memes
 
 
@@ -65,6 +69,7 @@ def main() -> None:
     aqui = Path.cwd()
     carpeta = (aqui.parent if (aqui / "src" / "Video.tsx").exists() else aqui) / "memes"
     buscadas = [slug(a) for a in sys.argv[1:]]
+    print("(de otros, sin licencia: 3 s, una cada dos minutos y con tu rótulo; antes, un `sello`, un rótulo con `tacha` o un `diagrama`)")
     for m in lista(carpeta):
         if all(b in slug(m["nombre"]) for b in buscadas):
             print(m["nombre"])

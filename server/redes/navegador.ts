@@ -2,6 +2,8 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, BrowserContext, Page } from 'playwright-core'
 import { chromiumParaGoogle, lanzarChromium, SIN_CHROMIUM } from '../chromium.ts'
+import { ErrorConClave } from '../../shared/errores.ts'
+import { falla } from '../http.ts'
 import { conectarCDP } from '../playwright.ts'
 import { NAVEGADOR_REDES } from '../../shared/types.ts'
 import { integrado } from '../navegador-agente.ts'
@@ -28,7 +30,7 @@ import { integrado } from '../navegador-agente.ts'
  * La red cerró la sesión. No es un fallo del video: lo que espera en la cola de esa red se queda ahí hasta que se vuelva a
  * conectar, y la barra lateral lo avisa.
  */
-export class SinSesion extends Error {}
+export class SinSesion extends ErrorConClave {}
 
 /** La sesión de cada cuenta: su navegador (Edge o la página de la app), si esta es la de la app y su perfil de Edge. */
 interface Conexion {
@@ -54,7 +56,8 @@ export const liberarContexto = (ctx: BrowserContext) => {
 const claveDe = (cuenta?: string) => (cuenta && cuenta !== 'principal' ? cuenta : '')
 
 /** El perfil de Edge de una cuenta (la principal, el de siempre). */
-const perfilDe = (app: string, cuenta?: string) => (claveDe(cuenta) ? join(app, 'data', 'redes', 'perfiles', cuenta!) : join(app, 'data', 'redes', 'perfil'))
+const perfilDe = (app: string, cuenta?: string) =>
+  claveDe(cuenta) ? join(app, 'data', 'redes', 'perfiles', cuenta!) : join(app, 'data', 'redes', 'perfil')
 
 /** El puerto de depuración que el Edge de ese perfil dejó escrito (`DevToolsActivePort`), si sigue vivo. */
 async function puertoDe(perfil: string): Promise<number | null> {
@@ -88,7 +91,8 @@ export async function abierto(app: string, cuenta?: string): Promise<boolean> {
 /** Las cuentas con perfil de Edge propio, para `abierto()` sin saber sus ids: las carpetas de `data/redes/perfiles`. */
 function* cuentasEdge(app: string): Generator<string> {
   try {
-    for (const d of readdirSync(join(app, 'data', 'redes', 'perfiles'), { withFileTypes: true })) if (d.isDirectory()) yield d.name
+    for (const d of readdirSync(join(app, 'data', 'redes', 'perfiles'), { withFileTypes: true }))
+      if (d.isDirectory()) yield d.name
   } catch {
     // Sin la carpeta, no hay cuentas extra.
   }
@@ -105,7 +109,12 @@ export async function navegador(app: string, url = 'about:blank', cuenta?: strin
     const hilo = clave ? `${NAVEGADOR_REDES}:${clave}` : NAVEGADOR_REDES
     const browser = await conectarCDP(`ws://127.0.0.1:${ventana.puerto}/${ventana.secreto}/${hilo}`)
     // Playwright, al conectarse, pone la página en tema claro; se deja en el de la app, que es el que tenía.
-    await Promise.all(browser.contexts()[0].pages().map((p) => p.emulateMedia({ colorScheme: null })))
+    await Promise.all(
+      browser
+        .contexts()[0]
+        .pages()
+        .map((p) => p.emulateMedia({ colorScheme: null }))
+    )
     conexiones.set(clave, { browser, enApp: true })
     enAppDe.set(browser.contexts()[0], true)
     return browser.contexts()[0]
@@ -123,13 +132,25 @@ async function abrirEdge(app: string, url: string, cuenta?: string): Promise<Bro
   if (puerto === null) {
     // Edge si está y, si no (lo normal en Mac y Linux), Chrome: Google deja entrar en los dos.
     const edge = chromiumParaGoogle(false)
-    if (!edge) throw new Error(process.platform === 'win32' ? 'No encontré Microsoft Edge ni Chrome: son los navegadores con los que Hermit publica. Instala uno o bájalo desde Herramientas de Hermit.' : SIN_CHROMIUM)
+    if (!edge) throw process.platform === 'win32' ? falla(500, 'redes', 'sinNavegador') : new Error(SIN_CHROMIUM)
     mkdirSync(perfil, { recursive: true })
     // `--disable-sync` evita el diálogo «Se están sincronizando los datos» de Edge, que bloquea la ventana visible.
     // Puerto 0: el que elija Edge va a `DevToolsActivePort` del perfil, así dos cuentas no se pelean por el 9334.
-    lanzarChromium(edge, [`--remote-debugging-port=0`, `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', url], true)
-    for (let i = 0; i < 40 && (puerto = await puertoDe(perfil)) === null; i++) await new Promise((r) => setTimeout(r, 500))
-    if (puerto === null) throw new Error('Edge no abrió su depuración: no pude conectar con él.')
+    lanzarChromium(
+      edge,
+      [
+        `--remote-debugging-port=0`,
+        `--user-data-dir=${perfil}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-sync',
+        url
+      ],
+      true
+    )
+    for (let i = 0; i < 40 && (puerto = await puertoDe(perfil)) === null; i++)
+      await new Promise((r) => setTimeout(r, 500))
+    if (puerto === null) throw falla(500, 'redes', 'edgeSinDepuracion')
   }
   return conectarCDP(`http://127.0.0.1:${puerto}`)
 }
@@ -157,7 +178,8 @@ export async function conGoogle(app: string, login: string, cuenta?: string) {
   google.delete(clave)
   const edge = await abrirEdge(app, login, cuenta)
   const ctx = edge.contexts()[0]
-  if (!ctx.pages().some((p) => p.url().startsWith(login))) await (await ctx.newPage()).goto(login, { waitUntil: 'commit' })
+  if (!ctx.pages().some((p) => p.url().startsWith(login)))
+    await (await ctx.newPage()).goto(login, { waitUntil: 'commit' })
   google.set(clave, { edge, desde: Date.now() })
   edge.on('disconnected', () => google.get(clave)?.edge === edge && google.delete(clave))
 }
@@ -180,7 +202,10 @@ export async function pasarDeEdge(app: string, login: string, cuenta?: string) {
   const cdp = await g.edge.newBrowserCDPSession()
   await cdp.send('Browser.close').catch(() => {})
   const page = ctx.pages()[0]
-  if (page) await sinAviso(page).then(() => page.reload({ waitUntil: 'commit' })).catch(() => {})
+  if (page)
+    await sinAviso(page)
+      .then(() => page.reload({ waitUntil: 'commit' }))
+      .catch(() => {})
 }
 
 /** Va en la página del navegador integrado de esa cuenta: lo que se abre en él se ve en la app, no en otra ventana. */
@@ -202,7 +227,9 @@ export async function pestana(ctx: BrowserContext) {
  * cualquier navegación. Va antes de llevarla a otra; las ventanas nuevas ya no lo hacen (`electron/navegador.ts`).
  */
 export const sinAviso = (page: Page) =>
-  page.evaluate("onbeforeunload = null; addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true)").catch(() => {})
+  page
+    .evaluate("onbeforeunload = null; addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true)")
+    .catch(() => {})
 
 /**
  * Cierra Edge cuando ya no hace falta, al acabar la cola de esa cuenta: solo si le quedan pestañas en blanco. Con otra
@@ -215,7 +242,10 @@ export async function soltar(cuenta?: string) {
   if (!c) return
   if (c.enApp) {
     const page = c.browser.contexts()[0]?.pages()[0]
-    if (page) await sinAviso(page).then(() => page.goto('about:blank')).catch(() => {})
+    if (page)
+      await sinAviso(page)
+        .then(() => page.goto('about:blank'))
+        .catch(() => {})
     await desconectar(cuenta)
     return
   }
@@ -224,7 +254,8 @@ export async function soltar(cuenta?: string) {
   await cdp.send('Browser.close').catch(() => {})
   conexiones.delete(clave)
   // Hasta que se va del todo: si algo lo pide justo ahora, abre uno nuevo en vez de conectarse al que se está cerrando.
-  for (let i = 0; i < 20 && c.perfil && (await puertoDe(c.perfil)) !== null; i++) await new Promise((r) => setTimeout(r, 250))
+  for (let i = 0; i < 20 && c.perfil && (await puertoDe(c.perfil)) !== null; i++)
+    await new Promise((r) => setTimeout(r, 250))
 }
 
 /**
@@ -256,19 +287,25 @@ export async function desconectar(cuenta?: string) {
  */
 export async function cerrar(page: Page) {
   const ctx = page.context()
-  if (enAppDe.get(ctx)) return void (await sinAviso(page).then(() => page.goto('about:blank')).catch(() => {}))
+  if (enAppDe.get(ctx))
+    return void (await sinAviso(page)
+      .then(() => page.goto('about:blank'))
+      .catch(() => {}))
   if (ctx.pages().length < 2) await ctx.newPage()
   await page.close({ runBeforeUnload: false }).catch(() => {})
 }
 
 /**
  * Elige un archivo en un `<input type=file>` pasándole la ruta por CDP. Playwright, conectado a un navegador que no
- * lanzó él, no manda archivos de más de 50 MB.
+ * lanzó él, no manda archivos de más de 50 MB. Dice si encontró dónde elegirlo.
  */
 export async function elegirArchivo(page: Page, selector: string, archivo: string) {
   const cdp = await page.context().newCDPSession(page)
-  const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })
-  if (!result.objectId) throw new Error('No encontré dónde elegir el archivo.')
+  const { result } = await cdp.send('Runtime.evaluate', {
+    expression: `document.querySelector(${JSON.stringify(selector)})`
+  })
+  if (!result.objectId) return false
   await cdp.send('DOM.setFileInputFiles', { files: [archivo], objectId: result.objectId })
   await cdp.detach()
+  return true
 }

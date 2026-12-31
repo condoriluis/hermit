@@ -20,7 +20,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from quitar_titulos import normal, parrafos
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from quitar_titulos import normal, parrafos  # noqa: E402
 
 MINIMO = 0.5  # parte del guion que tiene que estar en la voz
 SALTADO = 0.5  # un párrafo con menos de esto en la voz se avisa

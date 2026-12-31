@@ -21,7 +21,11 @@ const H_HORIZONTAL = 8
 let timeoutMostrar: ReturnType<typeof setTimeout> | null = null
 let ultimoOculto = 0
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+/**
+ * La posición del globo entre `min` y `max`. No es `clamp` de `shared/formato`: si el globo no cabe (`min > max`), gana
+ * `min`, para que se vea su comienzo y no su final.
+ */
+const dentro = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
 /**
  * Sistema de tooltip profesional y fluido para Hermit.
@@ -32,7 +36,14 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
  */
 export function TooltipGlobal() {
   const ref = useRef<HTMLDivElement>(null)
-  const [estado, setEstado] = useState<TooltipState>({ texto: '', rect: { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }, lado: 'arriba', x: 0, y: 0, visible: false })
+  const [estado, setEstado] = useState<TooltipState>({
+    texto: '',
+    rect: { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    lado: 'arriba',
+    x: 0,
+    y: 0,
+    visible: false
+  })
 
   useEffect(() => {
     function buscarTexto(target: EventTarget | null): { el: HTMLElement; texto: string } | null {
@@ -132,7 +143,7 @@ export function TooltipGlobal() {
       const cabeAbajo = h + H_VERTICAL <= vh - rect.bottom - MARGEN
       if (lado === 'arriba' && !cabeArriba && cabeAbajo) lado = 'abajo'
       else if (lado === 'abajo' && !cabeAbajo && cabeArriba) lado = 'arriba'
-      x = clamp(rect.left + rect.width / 2, MARGEN + w / 2, vw - MARGEN - w / 2)
+      x = dentro(rect.left + rect.width / 2, MARGEN + w / 2, vw - MARGEN - w / 2)
       y = lado === 'arriba' ? rect.top : rect.bottom
     } else {
       const cabeDerecha = w + H_HORIZONTAL <= vw - rect.right - MARGEN
@@ -140,7 +151,7 @@ export function TooltipGlobal() {
       if (lado === 'derecho' && !cabeDerecha && cabeIzquierda) lado = 'izquierda'
       else if (lado === 'izquierda' && !cabeIzquierda && cabeDerecha) lado = 'derecho'
       x = lado === 'derecho' ? rect.right : rect.left
-      y = clamp(rect.top + rect.height / 2, MARGEN + h / 2, vh - MARGEN - h / 2)
+      y = dentro(rect.top + rect.height / 2, MARGEN + h / 2, vh - MARGEN - h / 2)
     }
 
     if (lado !== estado.lado || x !== estado.x || y !== estado.y) {
@@ -151,7 +162,12 @@ export function TooltipGlobal() {
   if (!estado.visible && !estado.texto) return null
 
   return (
-    <div ref={ref} role="tooltip" className={`hermit-tooltip ${estado.lado}${estado.texto.length < 26 ? ' corto' : ''}${estado.visible ? ' visible' : ''}`} style={{ left: `${estado.x}px`, top: `${estado.y}px` }}>
+    <div
+      ref={ref}
+      role="tooltip"
+      className={`hermit-tooltip ${estado.lado}${estado.texto.length < 26 ? ' corto' : ''}${estado.visible ? ' visible' : ''}`}
+      style={{ left: `${estado.x}px`, top: `${estado.y}px` }}
+    >
       {estado.texto}
     </div>
   )

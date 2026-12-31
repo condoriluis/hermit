@@ -8,6 +8,24 @@ import { renderFrames, selectComposition } from "@remotion/renderer";
 import path from "path";
 import fs from "fs";
 
+// Un JSON entero o nada: temporal y reemplazo. Es `guardar` de video-base/scripts/disco.mjs, escrito aquí porque este
+// archivo se copia a cada proyecto, donde video-base no está al lado.
+function guardar(archivo, texto) {
+  const tmp = `${archivo}.tmp`;
+  try {
+    fs.writeFileSync(tmp, texto);
+    try {
+      fs.renameSync(tmp, archivo);
+    } catch {
+      fs.writeFileSync(archivo, texto); // Windows no deja reemplazar un archivo que otro programa tiene abierto: va directo.
+    }
+  } finally {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {} // Lo tiene abierto otro programa: lo pisa el próximo guardado.
+  }
+}
+
 const ENTRADA = process.env.STICKMAN_ENTRADA ?? "src/index.ts";
 const PUBLICO = process.env.STICKMAN_PUBLICO ?? "public";
 const outDir = path.resolve(process.argv[2] ?? "revision");
@@ -68,7 +86,7 @@ else {
   for (const tr of tramos) txt += `· ${s(tr.a)}-${s(tr.b)} s · ${tr.que}${tr.cm ? ` (hasta ${tr.cm} cm)` : ""}${tr.pct ? ` (sale en blanco hasta un ${tr.pct} % de la pantalla)` : ""}\n  → ${consejo[tr.tipo]}\n`;
 }
 fs.writeFileSync(path.join(outDir, "informe.txt"), txt);
-fs.writeFileSync(path.join(outDir, "fotogramas.json"), JSON.stringify(filas));
+guardar(path.join(outDir, "fotogramas.json"), JSON.stringify(filas));
 
 // hoja de contacto en HTML
 const fotos = fs.readdirSync(path.join(outDir, "fotos")).filter((f) => f.endsWith(".jpeg") || f.endsWith(".jpg")).sort();

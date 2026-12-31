@@ -3,6 +3,8 @@ import { FICHA } from "./ficha";
 import { montar, Entorno } from "./motor";
 import { camaraPorPlanos } from "./camara";
 import { FPS } from "./base";
+import { FIJAS } from "./idioma";
+import { capasDeLetreros } from "./letreros";
 
 /**
  * EL MUNDO DEL SHORT — la escena YA NO se escribe aquí.
@@ -27,7 +29,8 @@ export const TT = {
   inicio: 0,
   medio: PALABRAS[Math.floor(PALABRAS.length / 2)]?.[1] ?? 2,
   final: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 0.4,
-  FIN: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 0.75,
+  // la última imagen se queda para que se lea, y la música cierra con su acorde
+  FIN: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 1.5,
 };
 
 /* ═════════════ la escena, armada por el motor desde la ficha ═════════════ */
@@ -47,7 +50,10 @@ export const ESCENAS = PLANOS.map((p, i) => ({
   // `escena` es el id con que el Editor guarda la entrada elegida a mano (`edicion.json`, V8): `plano-N`, el mismo
   // que lee `entradaEn` de Video.tsx con el `indice` que da `camara(t)`.
   escena: `plano-${i + 1}`,
-  nombre: "libre" in p ? "mapa" : `${p.sujeto} · ${p.tipo}`,
+  nombre: "libre" in p ? FIJAS.mapa : `${p.sujeto} · ${FIJAS.plano(p.tipo)}`,
   f0: Math.round(p.t * FPS),
   f1: Math.round((i < PLANOS.length - 1 ? PLANOS[i + 1].t : TT.FIN) * FPS),
 }));
+
+/** Las tarjetas de los letreros: lo que `declarar.py` declara editable y lo que `letrerosEn` cambia en el render. */
+export const CAPAS = capasDeLetreros(PLANOS as { sala?: string }[], ESCENAS);

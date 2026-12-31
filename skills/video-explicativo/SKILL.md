@@ -1,6 +1,6 @@
 ---
 name: video-explicativo
-description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia) o un video con el perro.
+description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, subtítulos con la palabra que suena marcada y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia) o un video con el perro.
 ---
 
 # Video explicativo
@@ -12,12 +12,16 @@ código ni abras la plantilla**: todo lo que el video necesita se dice en `momen
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts van con el `python` del sistema.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## Lo que el usuario pidió y no se negocia
 
+- **El idioma del video**: con la línea `Idioma: inglés (en)`, lee antes [`INGLES.md`](INGLES.md) (qué lo sigue, en
+  [`IDIOMA.md`](../video-base/IDIOMA.md)). Sin ella, en español, como todo lo de aquí.
 - **Cada dato es verdadero**, de su fuente primaria, con fecha de corte. Al video solo van cifras primarias o de medios
   serios; una dudosa no se dice.
 - **La voz la graba el usuario**, o la generas tú con el proveedor de la línea `Voz:` si el mensaje la trae (AI Studio,
-  Fish Audio o ElevenLabs; `video-base/VOZ.md`). Nada de voces fuera de Hermit.
+  Fish Audio o ElevenLabs; [`VOZ.md`](../video-base/VOZ.md)). Nada de voces fuera de Hermit.
 - **El cierre es el de la marca**: la última frase del guion es `cierre.frase` de `marca.json` (o de la marca de la
   línea `Marca:`), tal cual (si su red no es `ninguna`). La tarjeta del canal la pone el director.
 - **El video informa, no aconseja.** Si el tema es de dinero, nada de «compra» o «vende».
@@ -28,7 +32,8 @@ código ni abras la plantilla**: todo lo que el video necesita se dice en `momen
   3D y el personaje son inventados).
 - El proyecto va en la ruta completa de la línea `Carpeta:` (sin ella, `explicado-<tema>` en el directorio actual), y en el formato de
   `Formato:` (sin ella, vertical). Con `Formato: horizontal` (1920×1080, para YouTube) es `nuevo.py <carpeta> --formato
-  horizontal` y nada más: el director acomoda el texto abajo, el personaje a la derecha y el mundo a todo el ancho, y
+  horizontal` y nada más: el director acomoda el texto abajo, el personaje a la derecha (en su esquina
+  mientras hay tarjeta) y el mundo a todo el ancho, con la cosa y su tarjeta una al lado de la otra llenando el cuadro, y
   `hacer.py` deja `portada.png` como miniatura de YouTube (la generada con IA o el cuadro del titular a 1280×720; no entra en el video). Si piden el otro formato, es otro video.
 
 ## Para que lo vean
@@ -59,7 +64,8 @@ más barato de cambiar.
   de su país». **El humor es el de `habla`**: si dice humor negro, sin miedo a la muerte, la desgracia y la familia sin
   filtro (la abuela que te heredó el cuchillo y el trauma), nunca contra quien ya la pasa mal.
 - **Una idea por frase, frases cortas**, palabras de todos los días, de tú (o como diga `habla` de la marca). Cada cifra
-  en letra («sesenta y nueve por ciento»): la voz las dice y el alineador no sitúa dígitos.
+  con números («69 %», «12 días», «$2», «2:17», «1931»): así se comprueba contra su fuente. En pantalla sale igual y la voz
+  la dice en palabras (`hablado.py`).
 - **Nombra lo que enseñas**: «suelta la niacina», no «suelta la vitamina». El nombre es lo que se lleva y lo que
   repite; sin él, el tamal se quedó en 8 en «enseña». Uno por video, el que alguien repetiría en la mesa; el del
   laboratorio («el receptor TRPV uno») se dice con palabras de todos («un sensor de calor»).
@@ -71,10 +77,10 @@ más barato de cambiar.
   (en el tamal, la frase del gancho cayó en la olla de siempre), luego «Mándaselo a quien…» (a alguien concreto:
   «a quien cree que una trinchera es solo una zanja») y la frase de la marca.
 
-Los videos de este género que pegan y lo que tienen, en [`REFERENCIAS.md`](REFERENCIAS.md): la vara con que se
-califica.
+Qué tiene un explicativo que se ve entero, y cómo se califica uno, en [`REFERENCIAS.md`](REFERENCIAS.md).
 - **Dura lo que pide**: ~3.4 palabras por segundo (la voz ya acelerada); si piden un largo se cumple
-  (`hacer.py --dura` lo cuenta antes de pedir la voz).
+  (`hacer.py --dura` lo cuenta antes de pedir la voz). Con la línea `Duración:`, los segundos son los suyos
+  ([`DURACION.md`](../video-base/DURACION.md)).
 
 La forma sale del tema: una historia se cuenta en orden y con tensión; una noticia, lo que pasó primero; un cómo se
 hace, el resultado y los pasos; un misterio, la pregunta, las pistas y la respuesta; una estafa, la promesa, el truco y
@@ -87,16 +93,17 @@ tarda más, se parte en dos con otra tarjeta o la misma cosa que cambia): en la 
 objeto 3D), su `tarjeta` (lo 2D, encima de la cosa) y la `pose` del personaje. La cámara va sola de una cosa a la otra;
 lo ya dicho se queda atrás, gris. El primer momento es el primer cuadro y la portada: **el protagonista 3D haciendo
 ya lo que sorprende** (la masa inflándose, el celular vibrando con el mensaje falso, la burbuja naciendo en el
-nudillo), con `anima` o `accion` desde el cuadro cero, una tarjeta corta encima si hace falta (`cifra`, `boton`) y la
+nudillo), con `anima` o `accion` (pasa a los 0,6 s, con la cámara aún llegando de cerca), una tarjeta corta encima si hace falta (`cifra`, `boton`) y la
 pose más fuerte que pida (`susto`, `reojo`, `lentes`). Una foto quieta de entrada no detiene a nadie: un revisor le dio
 5 a 7 de «lo vería» a los cinco que abrían con foto. Cada remate, con su pose (`ladra`, `lentes`, `susto`,
 `tapa`): la cámara se mete de cerca y el perro entra de golpe. El remate se ve en la escena (la cosa que cambia con su `anima`, la persona que lo vive), nunca en una foto ni un logo: hacer.py lo revisa. **De dos a tres fotos reales por video**,
 después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo es un ícono genérico.
 - **Lo que dice la tarjeta es lo que dice la voz**: la misma cifra, en el mismo momento («la mitad» es `50 %`, no `38`;
-  «más de setenta y cinco dólares» no es `$25+`). Una que no coincide se nota y tumba lo claro.
+  «más de $75» no es `$25+`). Una que no coincide se nota y tumba lo claro.
 
 ```json
 {
+  "aspecto": { "letras": "prensa", "tarjetas": "papel", "cierre": "placa" },
   "paleta": { "oscuro": "#2a1d14", "claro": "#f3ead8", "luz": "#ffb347" },
   "cosas": {
     "sobre": { "modelo": "sobre-mechon", "tam": 1.5 },
@@ -106,10 +113,10 @@ después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo
   "momentos": [
     { "palabra": "Mándanos un mechón", "cosa": "sobre", "pose": "reojo", "anima": { "mechon": 1 },
       "tarjeta": { "tipo": "boton", "texto": "Enviar mi mechón", "icono": "Scissors", "no": "No lo contestes" } },
-    { "palabra": "dos mil dieciocho", "cosa": "revista", "pose": "lupa", "tema": "claro",
+    { "palabra": "En 2018", "cosa": "revista", "pose": "lupa", "tema": "claro", "hecho": "H1",
       "tarjeta": { "tipo": "prueba", "icono": "Newspaper", "fuente": "J Allergy Clin Immunol Pract · 2018",
                    "antes": "Análisis de pelo: ", "frase": "pruebas sin probar", "subraya": "sin probar" } },
-    { "palabra": "ninguno", "cosa": "sobre", "gris": true, "pose": "pata",
+    { "palabra": "ninguno", "cosa": "sobre", "gris": true, "pose": "pata", "hecho": "H1",
       "tarjeta": { "tipo": "cifra", "valor": "0", "nota": "diagnósticos válidos", "color": "pierde" } },
     { "palabra": "ve al médico", "cosa": "medico", "pose": "feliz" }
   ]
@@ -117,13 +124,14 @@ después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo
 ```
 
 - **`palabra`**: las palabras de `guion.md` (de una a tres, seguidas y tal cual se escriben ahí), en el orden en que se
-  dicen; `vez: 2` si es la segunda vez que salen. Las cifras, en letra, como en el guion.
+  dicen; `vez: 2` si es la segunda vez que salen. Las cifras, con números, como en el guion.
 - **`cosas`**: cada una, `modelo` (un id de `modelos.py lista`) o `icono` (un nombre de Phosphor en PascalCase:
   `ShieldCheck`, `Syringe`), con `color` (por significado: `protagonista`, `segundo`, `dinero`, `pierde`, `regla`,
-  `ajeno`, `apagado`; o `#rrggbb`), `tam` (metros: 1.6 un modelo, 1.1 un ícono), `props` (las del modelo al entrar) y
-  `giro` (grados) y `sale: true` (se va al acabar su momento: lo de un chiste, que no se quede de escenografía). **Un protagonista** (lo que el video explica, mejor un modelo de la biblioteca que un ícono) que
+  `ajeno`, `apagado`; o `#rrggbb`, su color de verdad, si se reconoce por él: el queso, `#f7bd2b`), `tam` (metros: 1.6 un modelo, 1.1 un ícono), `props` (las del modelo al entrar) y
+  `giro` (grados), `caja` (`[ancho, alto, fondo]`, de un modelo hecho por ti que no mida lo mismo por todos lados: con ella
+  se encuadra por su silueta y su tarjeta no queda lejos) y `sale: true` (se va al acabar su momento: lo de un chiste, que no se quede de escenografía). **Un protagonista** (lo que el video explica, mejor un modelo de la biblioteca que un ícono) que
   vuelve en la mitad de los momentos o más y cambia de estado (`anima`, `gris`), y cinco cosas como mucho en todo el
-  video (hacer.py lo exige): una escena que se va armando, no un objeto por idea; verlo transformarse entretiene más
+  video, o en cada capítulo de la larga (hacer.py lo exige): una escena que se va armando, no un objeto por idea; verlo transformarse entretiene más
   que un ícono nuevo en cada idea. Un ícono es para lo que se nombra una vez. Un objeto es una sola cosa: el celular
   del mensaje y el de «llama a tu banco» son la misma, y un modelo no hace de otro objeto (un celular no es «la
   pantalla» que se compra). Antes de usar un modelo, di qué ve quien no sabe nada: si no diría lo que dice la voz, no
@@ -179,18 +187,84 @@ después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo
   momentos: un número vivo bajo el texto que corre de un valor al siguiente («GOLPES 99», la población que baja, los
   metros, los días). Uno por video si hay algo verdadero que se cuenta (el dinero que se va con cada cuota, las señales de
   alarma), desde el primer momento: es lo que más sube «entretiene». Uno inventado (lágrimas 0, 2, 4… 120) baja «enseña». Es un dato como cualquier otro: verdadero,
-  o un ejemplo que la voz dice como ejemplo («si tienes diez mil en la cuenta…»).
+  o un ejemplo que la voz dice como ejemplo («si tienes $10,000 en la cuenta…»).
+- **`hecho`**: de dónde sale lo que ese momento enseña (abajo, «Los hechos»).
 
 Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
+
+## El aspecto
+
+`aspecto` (arriba) son tres elecciones y van las tres: hay que elegirlas por el tema, no por costumbre. Cambian las letras,
+el material de las tarjetas y la forma del cierre; el mundo 3D, el personaje y la cámara son los de siempre.
+
+| Eje | Opciones |
+|---|---|
+| `letras` | `redonda` (cercana, la de siempre) · `cartel` (alta y apretada, la última palabra en una placa: lo que grita) · `prensa` (con remates, subrayada: historia, noticia) · `maquina` (de escribir, marcada como con tinta: archivo, caso, ciencia) · `pincel` (a mano: cocina, calle, humor) |
+| `tarjetas` | `limpia` (vidrio de aplicación) · `papel` (recorte con cinta, marcador amarillo) · `tecnica` (plano con sus cotas) · `bloque` (color plano de la luz, sombra dura) |
+| `cierre` | `tarjeta` (el perfil de la red) · `placa` (un rótulo) · `boleto` (se corta al suscribirse) · `pantalla` (una franja de lado a lado) |
+
+Los colores salen de `paleta`: la `luz` pinta las marcas, el bloque y el botón, y el texto encima se pone claro u oscuro solo.
+`hacer.py` avisa si uno de tus últimos videos ya lleva la misma combinación, y dice cuáles están libres. Si el usuario la
+pidió, o es una serie, `"aspecto_fijo": true`.
+
+**Los sonidos salen de lo que pasa** y no se piden: cada tarjeta suena a lo suyo (la cifra que corre, el trazo que
+subraya, la foto, el botón que se niega, las cosas que asientan o brotan), el cambio de lugar y el cierre también, sin
+repetir la misma toma dos veces seguidas. Hay un tope por minuto (18 en el corto, 12 en la larga) y entre dos iguales pasa un
+rato: diez minutos de golpes cansan. Se cambian, se bajan o se quitan uno por uno en el Editor.
+
+## Los hechos
+
+`fuentes/investigacion.md` lleva un apartado por hecho, y `hacer.py` compara con él cada cifra, fecha y cita del guion, de las
+tarjetas, del titular y de la portada. Sin esto no hay video:
+
+```
+## H1 · La prueba del pelo
+- Dato: En 2018 una revista médica revisó los análisis de pelo: 0 diagnósticos válidos.
+- Cita: «pruebas sin probar»
+- Fuente: J Allergy Clin Immunol Pract, 2018 — https://…
+```
+
+- Los `Dato` van en el idioma del video y con números, como el guion. `Dato`, `Cita` y `Fuente` se repiten las veces que haga falta.
+- En el momento, `"hecho": "H1"` (o `["H1", "H3"]`). Lo piden `cifra`, `prueba` y `post`, y cualquier tarjeta con un número o una
+  cita. En el titular y la portada, `hecho_portada` arriba.
+- **Una acusación se cuenta como acusación**: `- Estado: acusación`, y la voz dice quién acusa («según la fiscalía…»). De una
+  persona viva, `- Viva: sí` y su `Estado` siempre.
+- Cada foto, con de quién es y su licencia: `- Imagen: public/img/fabrica.jpg — Archivo Nacional, dominio público, https://…`.
+- El detalle, en la cabecera de [`hechos.py`](../video-base/scripts/hechos.py). Una cifra escrita en palabras no la ve: por eso van con números.
+- La voz las dice con palabras y el subtítulo enseña el número. Lo que se lee de dos maneras para antes de la voz y dice qué
+  escribir: «12.500» (¿doce mil quinientos o doce y medio?) va `12,500`; «$3M», `3 millones de dólares`; «1/2», `la mitad`.
+
+## La versión larga (8 a 12 minutos, para YouTube)
+
+Si el usuario la pide, `"version": "larga"` arriba. **Es el mismo mundo, recorrido sin un solo corte**: cada capítulo es otra zona
+de la fila, con sus cosas, y la cámara viaja de una a la otra pasando por el letrero de la que empieza.
+
+- **`"capitulo": "<título>"`** en el momento que abre cada uno: de 5 a 10, de uno a dos minutos, con títulos de hasta 42 letras. Ese
+  momento lleva su `escena`, dura 14 palabras o más (el letrero se lleva unos 2,6 s) y no lleva `tarjeta`. El primero del video
+  no enseña letrero: ahí va el gancho.
+- **Todo lo de arriba, por capítulo**: un protagonista en la mitad de los momentos o más y que cambia, cinco cosas como mucho y una foto
+  real. Ningún momento de más de 40 palabras, y nada de `corte`.
+- **Cada capítulo abre una pregunta y el siguiente la contesta**: así se sigue viendo.
+- Unas 1,650 a 2,400 palabras (3.4 por segundo). `hacer.py` comprueba la duración con el guion y otra vez con la voz, y deja
+  `capitulos.txt` listo para pegar en la descripción de YouTube.
+- Se dibuja por partes de un minuto: si se corta, vuelve a correr `hacer.py` y sigue donde iba. Sin
+  tarjeta gráfica (4 núcleos) se estiman unos 5 minutos por minuto de video, casi una hora por diez, y unos 3,5 GB de memoria, dure lo que dure.
+
+## Para monetizar
+
+Con la línea `Duración: 65 a 90 s`, `"monetizar": true` arriba (solo en la corta): el video tiene que durar de 65 a 90 s, unas 200 a 230
+palabras. `hacer.py` lo comprueba con el guion, con la voz y con el MP4 terminado.
 
 ## Los pasos
 
 1. **En un solo mensaje**: `python -B -X utf8 <skill>/scripts/nuevo.py <carpeta>` (con `--formato horizontal` si
    toca, `--marca <nombre>` si el mensaje trae la línea `Marca:` y `--musica` si trae `Música: de fondo`: `final.py`
    le pone entonces música bajo la voz, que baja sola al hablar — la sintetizada, o la pista que `src/datos/musica.json`
-   nombre en `{"pista": "<ruta>"}`: si la línea `Música:` trae una pista concreta, su ruta va entre paréntesis y va ahí;
-   si es `Música: ninguna`, no pases `--musica` (el video sale sin música); `--imagenes chatgpt` o `--imagenes "<modelo>"`
-   si trae `Imágenes: con ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, y un `--adjunta <ruta>` por
+   nombre en `{"pista": "<ruta>"}`: si la línea `Música:` trae una pista concreta, su ruta va entre paréntesis y va ahí; si
+   dice que elijas de la biblioteca, escoge en esa carpeta la que le va al tema y pon su ruta;
+   si es `Música: ninguna`, no pases `--musica` (el video sale sin música); `--imagenes chatgpt`, `--imagenes gemini` o
+   `--imagenes "<modelo>"` si trae `Imágenes: con ChatGPT…`, `Imágenes: genéralas con Gemini…` o
+   `Imágenes: genéralas en Google Flow con <modelo>…`, y un `--adjunta <ruta>` por
    cada `Imagen adjunta:`: `hacer.py` genera entonces la portada con eso, de fondo mientras renderiza; no la hagas tú)
    en segundo plano (con `run_in_background`);
    `python -B -X utf8 <skill>/scripts/marca.py ver` (con la misma `--marca`);
@@ -215,8 +289,7 @@ Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
    cinco palabras`, la línea `Corte de datos: …` y el texto en párrafos) y las reglas de «Para que lo vean» copiadas tal
    cual. Espéralo (unos 30 s): al usuario le gustó más su guion que el del agente solo (el chile, 6-nov), y con solo
    Write arranca con poco contexto (un subagente general cargaba 38 mil tokens para escribir 100 palabras).
-   Luego, **en un solo mensaje**, con Write: `fuentes/investigacion.md` (la fecha del corte, cada cifra en una tabla `| dato |
-   valor | fuente (enlace) |` y las citas textuales; corto), `terminos.txt` (los nombres del tema, uno por renglón, para el
+   Luego, **en un solo mensaje**, con Write: `fuentes/investigacion.md` (la fecha del corte y un apartado por hecho, como en «Los hechos»; corto), `terminos.txt` (los nombres del tema, uno por renglón, para el
    transcriptor) y `momentos.json`; los logos que pida, con `python -B -X utf8 <skill>/scripts/logos.py
    <nombre>=sitio:<dominio>…` (todos en una llamada), y sus imágenes con `imagenes.py`. Corre `python -B -X utf8
    <skill>/scripts/hacer.py --revisa` (sin fondo, un segundo) hasta que diga ✓: dice todo lo que falla de una vez, y
@@ -233,6 +306,7 @@ Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
 5. **Entrega**: la ruta de `out/<carpeta>.mp4`, el enfoque en una línea, cuánto dura y que el audio no lo oíste. Si
    hiciste la pieza central al vuelo, avísalo: «El <objeto> no estaba en la biblioteca: lo hice al vuelo y se ve
    menos pulido; si va a volver a salir, que se pula en Modelos 3D». Nunca dejes un video sin su pieza porque no estaba.
+   Lo que el usuario puede retocar después lo dice «En el Editor», abajo.
 
 Si algo que el video necesita de verdad no cabe en `momentos.json` (una pieza 2D que no hay), se escribe a mano como
 explica [`KIT.md`](KIT.md), y díselo al usuario: falta en el director.
@@ -240,3 +314,36 @@ explica [`KIT.md`](KIT.md), y díselo al usuario: falta en el director.
 El proyecto entregado queda limpio: los scripts de un solo uso van a `$TEMP` o se borran al usarlos — nada de `.py`,
 `.log` ni temporales sueltos en la raíz ni en `fuentes/`. `hacer.py` ya recoge lo que sus pasos generan (`voz16k.wav`,
 los `.huella` de deduplicación); lo que quede fuera de eso es tuyo y se limpia.
+
+## En el Editor
+
+El usuario abre el video en la pestaña Video del hilo. El MP4 de `out/` es un solo clip, y sus pistas salen de
+`src/edicion.json`, que escribe `hacer.py`.
+
+**Se cambia en el Editor:**
+
+- **La entrada de cada escena** (corte, desenfoque, destello o fundido), en el panel de la escena. Va a
+  `public/edicion.json` (`escenas`) y la plantilla la dibuja (`entradaEn` de `plantilla/src/edicion.ts`).
+- **Los subtítulos**: sus palabras y sus tiempos, y su estilo (tamaño, color, fuente, corrimiento y color de la caja),
+  en la pieza «Subtítulos». Van a `public/edicion.json` (`subtitulos`) y el render los vuelve a dibujar.
+- **Los textos de un video con `aspecto`**: el titular, los letreros de los capítulos, las tarjetas y el cierre, cada uno en su
+  pieza: su texto y desde cuándo hasta cuándo sale. Van a `public/edicion.json` (`capas`). Si lo nuevo es más largo, la letra se
+  achica hasta un mínimo que se lee; lo que ni así cabe se corta.
+- **El audio**: la voz, la música y cada efecto son pistas aparte (`dec-voz`, `dec-musica`, `dec-sfx-<n>`), con su
+  volumen, sus fundidos y dónde suenan.
+- **La portada.**
+
+«Exportar» vuelve a renderizar con `scripts/final.py` si cambió algo de `src/` o `public/`, y luego arma el MP4 con
+las pistas.
+
+**De solo lectura:** el mundo 3D, el personaje, los objetos y la cámara, que van dentro del MP4, y las tarjetas sin texto (`iconos`, `logos`,
+`pieza`). Otra tarjeta es otro `momentos.json` y otro `hacer.py`. En un proyecto de antes, sin `aspecto`, ninguna tarjeta se
+cambia: se ven y se eligen en su fila, y el video se vuelve a dibujar como era. Con las pistas ya guardadas, «Exportar» las mezcla tal cual: la música sin
+la bajada bajo la voz que le pone `final.py` (`musica.py --poner`), y todo sin el master de −14 LUFS. En la larga
+la voz, los efectos y la música ya van en una sola mezcla masterizada, `public/sonido.wav`.
+
+**Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
+`timeline_leer` y luego `timeline_acciones` con `setVolume` (y su `ducking`), `setFade`, `move` o `delete` sobre el
+`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. El MCP no tiene acción para la entrada
+de escena ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es
+su edición.

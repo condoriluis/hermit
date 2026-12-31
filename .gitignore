@@ -46,3 +46,8 @@ dist
 # Salida de buscar.py corrida desde la raíz del repo por error (pertenece a la carpeta de un proyecto).
 /revision/
 
+
+# Claude Code: las copias de trabajo de cada agente y los ajustes de cada quien. `.claude/settings.json`, las skills de
+# rol, las lecciones y el traspaso sí van al repo.
+/.claude/worktrees/
+/.claude/settings.local.json

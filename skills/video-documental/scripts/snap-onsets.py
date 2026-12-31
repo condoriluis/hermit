@@ -15,7 +15,11 @@ Reads  public/assets/media/vo.wav and work/tx/words.json
 Writes work/tx/words.json (snapped), work/tx/words_raw.json (the original, once),
        work/silences.txt ("start end" per pause, used by the silence-cut and drop beats).
 """
-import argparse, json, os, re, shutil, subprocess
+import argparse, json, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
+from disco import guardar_json  # noqa: E402
 
 
 def main():
@@ -51,8 +55,7 @@ def main():
                 break
     for i in range(1, len(words)):
         assert words[i]['s'] >= words[i - 1]['s'], ('order broke at', words[i])
-    with open(wp, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(words, f, ensure_ascii=False, indent=0)
+    guardar_json(wp, words, indent=0, salto=False)
     print(f'snap-onsets: {len(sil)} pauses, {len(moved)} words moved later')
     for w, s0, s1 in moved:
         print(f'  {w:<16} {s0:7.3f} -> {s1:7.3f}  (+{(s1 - s0) * 1000:.0f} ms)')

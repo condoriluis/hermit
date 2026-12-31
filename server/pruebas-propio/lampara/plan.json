@@ -1,0 +1,45 @@
+{
+  "nota": "Proyecto de prueba: una lámpara inventada, en un recap corto. El material sale de material.mjs.",
+  "tema": "producto",
+  "luz": "dia",
+  "titulo": "Luz que no deslumbra",
+  "subtitulo": "Nuba, lámpara de mesa",
+  "escenas": [
+    { "tipo": "foto", "archivo": "fuentes/frente.jpg", "foco": [0.5, 0.45], "cuida": [0.23, 0.24, 0.55, 0.54] },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/perilla.jpg",
+      "foco": [0.49, 0.58],
+      "cuida": [0.4, 0.49, 0.17, 0.2],
+      "titulo": "Una perilla de latón"
+    },
+    {
+      "tipo": "video",
+      "archivo": "fuentes/enciende.mp4",
+      "desde": 0.6,
+      "hasta": 4.6,
+      "foco": [0.5, 0.45],
+      "titulo": "Y se enciende"
+    },
+    { "tipo": "foto", "archivo": "fuentes/mesita.jpg", "foco": [0.5, 0.45] },
+    { "tipo": "foto", "archivo": "fuentes/mesita.jpg", "foco": [0.5, 0.45], "titulo": "De noche, en la mesita" },
+    { "tipo": "foto", "archivo": "fuentes/frente.jpg", "foco": [0.5, 0.3], "planos": ["detalle"], "segundos": 2.1 },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/rincon.jpg",
+      "foco": [0.36, 0.3],
+      "cuida": [0.02, 0.09, 0.7, 0.38],
+      "titulo": "Un rincón para leer"
+    },
+    { "tipo": "foto", "archivo": "fuentes/par.jpg", "foco": [0.67, 0.34], "titulo": "Dos colores" },
+    {
+      "tipo": "collage",
+      "fotos": [
+        { "archivo": "fuentes/mesita.jpg", "foco": [0.5, 0.45] },
+        { "archivo": "fuentes/perilla.jpg", "foco": [0.49, 0.58], "cuida": [0.4, 0.49, 0.17, 0.2] },
+        { "archivo": "fuentes/par.jpg", "foco": [0.51, 0.45] }
+      ]
+    }
+  ],
+  "cierre": { "titulo": "Nuba", "subtitulo": "Lámpara de mesa", "fotos": ["fuentes/rincon.jpg"], "segundos": 4 }
+}

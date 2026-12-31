@@ -2,28 +2,20 @@
  * Estado puro, historial (undo/redo) y snap magnético para el editor de clips (F1).
  * Sin dependencias de React ni DOM: lo comparten la UI y los tests unitarios.
  */
-import type { AjusteClip, EstadoPista, EstadoPistaAudio, EstiloSubtitulo, ExportPreset, FormatoVideo, OverlayTexto, PistaAudio, SubtituloItem } from './recortes.ts'
+import type { AjusteClip, ClipRecorte, SnapshotEdicion } from './recortes.ts'
+import { juntarEdiciones } from './recortes-juntar.ts'
 
-export type SnapshotEdicion = {
-  ajustes: Record<string, AjusteClip>
-  orden: string[]
-  audios: PistaAudio[]
-  textos?: OverlayTexto[]
-  subtitulos?: SubtituloItem[]
-  subEstilo?: EstiloSubtitulo
-  formato?: FormatoVideo
-  exportar?: ExportPreset
-  pistaVideo?: EstadoPista
-  pistaAudio?: EstadoPista
-  audioPistas?: Record<string, EstadoPistaAudio>
-}
+export type { SnapshotEdicion }
 
 export type SeleccionEditor =
   | { tipo: 'clip'; id: string; extra?: string[] }
   | { tipo: 'union'; index: number }
   | { tipo: 'audio'; id: string; extra?: string[] }
   | { tipo: 'texto'; id: string }
+  | { tipo: 'imagen'; id: string }
+  | { tipo: 'efecto'; id: string }
   | { tipo: 'sub'; id: string }
+  | { tipo: 'voz'; clip: string; indice: number }
   | null
 
 export type EstadoGuardado = 'guardado' | 'pendiente' | 'guardando' | 'error'
@@ -32,28 +24,45 @@ export type EstadoEditorClips = {
   proyecto: string
   present: SnapshotEdicion
   savedKey: string
+  /** Lo último guardado: contra eso se junta lo que guardó otro (issue 361). */
+  saved: SnapshotEdicion
   undo: SnapshotEdicion[]
   redo: SnapshotEdicion[]
   dragBase: SnapshotEdicion | null
+  /** La racha del último paso de `undo`, con lo que estaba elegido: el cambio que llega con la misma entra en él. Sin
+   *  ella, ese paso está cerrado. */
+  racha?: string
+  /** La racha del próximo `MUTAR` (`RACHA`). */
+  rachaQueLlega?: string
   seleccion: SeleccionEditor
   marca: number | undefined
-  /** Sobre qué pista cayó la marca de corte: el video o el audio (como en CapCut, cada una corta lo suyo). */
+  /** Sobre qué pista cayó la marca de corte: el video o el audio (cada una corta lo suyo). */
   marcaPista?: 'video' | 'audio'
   snap: boolean
 }
 
+export type HistorialEditor = Pick<EstadoEditorClips, 'undo' | 'redo'>
+
 export type AccionEditorClips =
-  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean }
+  /** `historial`: lo que se podía deshacer y rehacer, si se vuelve a un video que ya estaba abierto. */
+  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean; historial?: HistorialEditor }
   | { type: 'MUTAR'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
   | { type: 'ARRASTRE_INICIO' }
   | { type: 'ARRASTRE_MOVER'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
   | { type: 'ARRASTRE_FIN' }
+  /**
+   * El próximo `MUTAR` es de esta racha: lo que se escribe seguido en un campo es un solo paso de deshacer. No deja nada
+   * abierto, así que el guardado automático no espera. Sin `racha`, el próximo no es de ninguna.
+   */
+  | { type: 'RACHA'; racha?: string }
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'SELECCIONAR'; seleccion: SeleccionEditor }
   | { type: 'MARCAR'; t?: number; clipId?: string; pista?: 'video' | 'audio' }
   | { type: 'TOGGLE_SNAP'; valor?: boolean }
   | { type: 'MARCAR_GUARDADO'; snapshot?: SnapshotEdicion }
+  /** Lo que guardó otro (el agente, otra ventana) entra en lo que se ve y en el historial: `juntarEdiciones`. */
+  | { type: 'JUNTAR'; suya: SnapshotEdicion; clips: ClipRecorte[]; conAnclas: boolean }
 
 const MAX_HISTORIAL = 60
 
@@ -68,13 +77,16 @@ export function claveSnapshot(s: SnapshotEdicion): string {
     orden: s.orden,
     audios: s.audios,
     ...(s.textos?.length ? { textos: s.textos } : {}),
+    ...(s.imagenes?.length ? { imagenes: s.imagenes } : {}),
+    ...(s.efectos?.length ? { efectos: s.efectos } : {}),
     ...(s.subtitulos?.length ? { subtitulos: s.subtitulos } : {}),
     ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
     ...(s.formato ? { formato: s.formato } : {}),
     ...(s.exportar ? { exportar: s.exportar } : {}),
     ...(s.pistaVideo ? { pistaVideo: s.pistaVideo } : {}),
     ...(s.pistaAudio ? { pistaAudio: s.pistaAudio } : {}),
-    ...(s.audioPistas ? { audioPistas: s.audioPistas } : {})
+    ...(s.audioPistas ? { audioPistas: s.audioPistas } : {}),
+    ...(s.voces ? { voces: s.voces } : {})
   })
 }
 
@@ -84,6 +96,7 @@ export function estadoInicialEditor(snap = true): EstadoEditorClips {
     proyecto: '',
     present: VACIO_SNAPSHOT,
     savedKey,
+    saved: VACIO_SNAPSHOT,
     undo: [],
     redo: [],
     dragBase: null,
@@ -106,9 +119,12 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         proyecto: action.proyecto,
         present: action.snapshot,
         savedKey: claveSnapshot(action.snapshot),
-        undo: [],
-        redo: [],
+        saved: action.snapshot,
+        undo: action.historial?.undo ?? [],
+        redo: action.historial?.redo ?? [],
         dragBase: null,
+        racha: undefined,
+        rachaQueLlega: undefined,
         seleccion: null,
         marca: undefined,
         marcaPista: undefined,
@@ -116,13 +132,25 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
       }
     }
     case 'MUTAR': {
+      const { rachaQueLlega, ...resto } = state
+      // Con otra cosa elegida es otra, aunque el campo de la página sea el mismo.
+      const racha = rachaQueLlega && `${rachaQueLlega} ${JSON.stringify(state.seleccion)}`
       const next = action.fn(state.present)
-      if (next === state.present || claveSnapshot(next) === claveSnapshot(state.present)) return state
+      const clave = claveSnapshot(next)
+      if (next === state.present || clave === claveSnapshot(state.present)) return racha ? resto : state
+      // Con un arrastre abierto, el paso entra al soltar (`ARRASTRE_FIN`).
+      if (state.dragBase) return { ...resto, present: next }
+      if (racha && racha === state.racha) {
+        // Lo escrito volvió a ser lo de antes: ese paso ya no desharía nada.
+        const nada = clave === claveSnapshot(state.undo[state.undo.length - 1])
+        return { ...resto, present: next, ...(nada ? { undo: state.undo.slice(0, -1), racha: undefined } : {}) }
+      }
       return {
-        ...state,
+        ...resto,
         present: next,
         undo: empujarUndo(state.undo, state.present),
-        redo: []
+        redo: [],
+        racha
       }
     }
     case 'ARRASTRE_INICIO': {
@@ -140,8 +168,12 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         dragBase: null,
         undo: cambio ? empujarUndo(state.undo, state.dragBase) : state.undo,
-        redo: cambio ? [] : state.redo
+        redo: cambio ? [] : state.redo,
+        racha: cambio ? undefined : state.racha
       }
+    }
+    case 'RACHA': {
+      return action.racha === state.rachaQueLlega ? state : { ...state, rachaQueLlega: action.racha }
     }
     case 'UNDO': {
       if (!state.undo.length || state.dragBase) return state
@@ -150,7 +182,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         present: anterior,
         undo: state.undo.slice(0, -1),
-        redo: [...state.redo, state.present]
+        redo: [...state.redo, state.present],
+        racha: undefined
       }
     }
     case 'REDO': {
@@ -160,7 +193,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         present: siguiente,
         undo: empujarUndo(state.undo, state.present),
-        redo: state.redo.slice(0, -1)
+        redo: state.redo.slice(0, -1),
+        racha: undefined
       }
     }
     case 'SELECCIONAR': {
@@ -172,7 +206,11 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         marca: action.t,
         marcaPista: action.pista ?? (action.clipId ? 'video' : state.marcaPista),
-        seleccion: action.clipId ? { tipo: 'clip', id: action.clipId } : state.seleccion?.tipo === 'union' ? null : state.seleccion
+        seleccion: action.clipId
+          ? { tipo: 'clip', id: action.clipId }
+          : state.seleccion?.tipo === 'union'
+            ? null
+            : state.seleccion
       }
     }
     case 'TOGGLE_SNAP': {
@@ -180,7 +218,67 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
     }
     case 'MARCAR_GUARDADO': {
       const snap = action.snapshot ?? state.present
-      return { ...state, savedKey: claveSnapshot(snap) }
+      return { ...state, savedKey: claveSnapshot(snap), saved: snap }
+    }
+    case 'JUNTAR': {
+      const { suya, clips, conAnclas } = action
+      if (claveSnapshot(suya) === state.savedKey) return state
+      const { present, undo, redo, dragBase } = state
+      const mias = [present, ...undo, ...redo, ...(dragBase ? [dragBase] : [])]
+      const { juntas } = juntarEdiciones(state.saved, mias, suya, { clips, conAnclas })
+      const pasos = juntas.slice(1)
+      // Un paso sobre algo que luego cambió el otro ya no deshace nada: se quita, y Ctrl+Z nunca se queda sin efecto.
+      const queCambian = (lista: SnapshotEdicion[]) => {
+        const claves = [...lista, juntas[0]].map(claveSnapshot)
+        return lista.filter((_, i) => claves[i] !== claves[i + 1])
+      }
+      return {
+        ...state,
+        present: juntas[0],
+        savedKey: claveSnapshot(suya),
+        saved: suya,
+        undo: queCambian(pasos.slice(0, undo.length)),
+        redo: queCambian(pasos.slice(undo.length, undo.length + redo.length)),
+        dragBase: dragBase ? pasos[pasos.length - 1] : null,
+        // Su paso pudo quitarse: lo que se siga escribiendo es otro.
+        racha: undefined
+      }
+    }
+  }
+}
+
+/**
+ * El guardado de un proyecto, sin que nada se quede atrás: uno a la vez, y otro más mientras lo que se ve no sea lo
+ * último que se guardó. Quien pide guardar con uno ya en camino espera también a lo editado mientras tanto. `guardar`
+ * contesta `'juntada'` si otro guardó antes: no escribió nada, juntó las dos ediciones, y se guarda la que se ve ahora.
+ */
+export function crearGuardado() {
+  let enCamino: Promise<boolean | 'juntada'> | null = null
+  let ultima = ''
+  return {
+    ocupado: () => !!enCamino,
+    /** `ver`: la edición de ahora, o `null` si ya se ve otro proyecto. Da `false` si no quedó todo guardado. */
+    async todo(
+      ver: () => SnapshotEdicion | null,
+      guardar: (s: SnapshotEdicion) => Promise<boolean | 'juntada'>
+    ): Promise<boolean> {
+      for (;;) {
+        const edicion = ver()
+        if (!edicion) return false
+        enCamino ??= guardar(edicion)
+          .then((bien) => {
+            if (bien === true) ultima = claveSnapshot(edicion)
+            return bien
+          })
+          .finally(() => {
+            enCamino = null
+          })
+        const bien = await enCamino
+        if (!bien) return false
+        if (bien === 'juntada') continue
+        const ahora = ver()
+        if (!ahora || claveSnapshot(ahora) === ultima) return true
+      }
     }
   }
 }

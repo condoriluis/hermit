@@ -1,12 +1,13 @@
 import React from "react";
 import * as THREE from "three";
 import { V3, clamp, hash } from "../base";
+import { TINTA, linea, pinta, rect, una } from "./piezas";
 
 /**
  * Catálogo · antigüedades de museo (medidas ya depuradas, se reusan en todos los videos).
  * Todas apoyan en y = 0 de su grupo: se colocan con `p` en la superficie donde van.
  *   Vasija: alto 0,5 por defecto · Figurita: 0,22 · Diosa: 1,06 de alto (estatua de ~80 cm a escala del personaje)
- *   Cristal: 0,16 · Saco: 0,55 lleno
+ *   Cristal: 0,16 · Saco: 0,66 lleno
  * `ver` (0..1) las hace aparecer o desaparecer con escala (0 = no está): así un decorado se vacía pieza a pieza.
  */
 
@@ -93,20 +94,47 @@ export const Cristal: React.FC<{ p: V3; ver?: number; luz?: boolean }> = ({ p, v
   );
 };
 
-/** saco de tela que se va llenando (`lleno` 0..1): de bolsa caída a bulto redondo */
+/* la tela del saco: una tinaja blanda que se frunce en el cuello y se abre arriba en volantes; los pliegues van dibujados y
+ * también en el bulto, así que se lee de tela a contraluz y en gris */
+const PLIEGUES = 11;
+const geoSaco = una(() => {
+  const g = torno([[0, 0], [0.2, 0.004], [0.275, 0.05], [0.305, 0.14], [0.295, 0.25], [0.24, 0.35], [0.15, 0.43], [0.078, 0.485], [0.07, 0.51], [0.1, 0.555], [0.155, 0.62], [0.17, 0.66], [0.1, 0.6], [0, 0.54]], 66);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const a = Math.atan2(z, x), arriba = clamp((y - 0.16) / 0.3);
+    const k = 1 + (0.02 + 0.13 * arriba) * Math.cos(a * PLIEGUES) + 0.06 * (1 - arriba) * Math.sin(a * 2 + 0.7);
+    p.setXYZ(i, x * k + 0.05 * arriba * arriba, y + (y > 0.58 ? 0.03 * Math.cos(a * PLIEGUES + 1) : 0), z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+});
+const telaSaco = una(() => pinta(1024, 512, (c) => {
+  rect(c, 0, 0, 1024, 512, "#cda56a", 0);
+  c.globalAlpha = 0.16;
+  for (let x = 0; x < 1024; x += 14) linea(c, [[x, 0], [x, 512]], "#6b4a26", 3);
+  for (let y = 0; y < 512; y += 14) linea(c, [[0, y], [1024, y]], "#6b4a26", 3);
+  c.globalAlpha = 1;
+  // los pliegues bajan del cuello y se pierden en la panza; arriba, los del volante
+  for (let i = 0; i < PLIEGUES; i++) {
+    const x = ((i + 0.5) / PLIEGUES) * 1024, baja = 285 + 95 * hash(i * 7);
+    linea(c, [[x, 170], [x + 6, 235], [x + 16 * (hash(i) - 0.5) * 2, baja]], TINTA, 7);
+    linea(c, [[x, 0], [x, 120]], TINTA, 6);
+  }
+  // dos remiendos cosidos
+  for (const x of [150, 640]) {
+    rect(c, x, 340, 96, 74, "#b5814a", 6);
+    for (let k = 0; k < 4; k++) { linea(c, [[x + 12 + k * 24, 330], [x + 12 + k * 24, 350]], TINTA, 5); linea(c, [[x + 12 + k * 24, 404], [x + 12 + k * 24, 424]], TINTA, 5); }
+  }
+}));
+/** saco de tela atado con su cuerda, que se va llenando (`lleno` 0..1): de bolsa caída a bulto redondo */
 export const Saco: React.FC<{ p: V3; lleno?: number; rot?: number }> = ({ p, lleno = 1, rot = 0 }) => {
-  const k = clamp(lleno);
-  const alto = 0.18 + 0.37 * k;
+  const k = clamp(lleno), alto = 0.45 + 0.55 * k, ancho = 0.88 + 0.12 * k;
   return (
-    <group position={p} rotation={[0, rot, 0]}>
-      <mesh position={[0, alto * 0.5, 0]} scale={[1, alto / 0.5, 1]} castShadow receiveShadow>
-        <sphereGeometry args={[0.25 + 0.04 * k, 16, 12]} />
-        <meshStandardMaterial color={0x8a7650} roughness={0.95} />
-      </mesh>
-      <mesh position={[0, alto + 0.03, 0]} castShadow>
-        <cylinderGeometry args={[0.05, 0.09, 0.1, 10]} />
-        <meshStandardMaterial color={0x7a6644} roughness={0.95} />
-      </mesh>
+    <group position={p} rotation={[0, rot, 0]} scale={[ancho, alto, ancho]}>
+      <mesh geometry={geoSaco()} castShadow receiveShadow><meshStandardMaterial map={telaSaco()} roughness={0.95} side={THREE.DoubleSide} /></mesh>
+      <mesh position={[0.05, 0.495, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[0.082, 0.02, 8, 20]} /><meshStandardMaterial color={0x7a3f22} roughness={0.9} /></mesh>
+      {[-0.5, 0.45].map((r) => <mesh key={r} position={[0.05 + r * 0.1, 0.42, 0.115]} rotation={[-0.35, 0, r]}><cylinderGeometry args={[0.013, 0.017, 0.16, 8]} /><meshStandardMaterial color={0x7a3f22} roughness={0.9} /></mesh>)}
     </group>
   );
 };

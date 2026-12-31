@@ -1,16 +1,17 @@
 """
-Transcribe una voz en español y da el tiempo de cada palabra con un alineador. Con una NVIDIA, con WhisperX
+Transcribe una voz, en español o en inglés, y da el tiempo de cada palabra con un alineador. Con una NVIDIA, con WhisperX
 large-v3-turbo; sin ella, con Parakeet (`parakeet.py`, que dice cuál elige y por qué), unas cinco veces más rápido en el
 procesador, y el mismo alineador encima si hay torch (si no, los tiempos de Parakeet).
 
 Recibe un WAV de 16 kHz, mono y 16 bits (`wav16k()` de quien lo lanza lo saca de la voz con FFmpeg). Opciones:
-`modelos` (la carpeta de los modelos, `%APPDATA%/youtube/modelos`, con los modelos ya puestos: aquí no se baja nada),
-`alineador` (ver `modelos_transcripcion.py`), `terminos` (palabras que la voz dice y Whisper podría escribir mal,
-como nombres propios: van como pistas) y `cifras_en_letra` (apagada si no llega: Whisper escribe "noventa y nueve
+`modelos` (la carpeta de los modelos, `%APPDATA%/youtube/modelos`, con los modelos ya puestos: aquí no se baja nada,
+menos el alineador del inglés la primera vez), `idioma` (`en`; sin él, español), `alineador` (ver
+`modelos_transcripcion.py`), `terminos` (palabras que la voz dice y Whisper podría escribir mal, como nombres propios:
+van como pistas) y `cifras_en_letra` (apagada si no llega: Whisper escribe "noventa y nueve
 punto dos" y no "99.2", que el alineador no sabe situar y que corre hasta 2 s a sus vecinas).
 
-Whisper empieza con un texto inicial lleno de muletillas (`INITIAL_PROMPT`). No hace que las escriba, pero lo vuelve
-más literal: deja las autocorrecciones y las repeticiones que sin él se come, y así se compara con el Guion lo que de
+Whisper empieza con un texto inicial lleno de muletillas, en su idioma (`INITIAL_PROMPTS`). No hace que las escriba, pero
+lo vuelve más literal: deja las autocorrecciones y las repeticiones que sin él se come, y así se compara con el Guion lo que de
 verdad se dijo.
 
 Contesta con `{"words": [{"text", "start", "end"}, ...]}`, con los tiempos en segundos desde el principio del
@@ -30,13 +31,16 @@ import numpy as np
 import medidas
 import modelos_transcripcion as models
 import parakeet
-from interfaz import progress, run
+from interfaz import notice, progress, run
 
 SAMPLE_RATE = 16000
 LANGUAGE = "es"
 # La transcripción se lleva casi todo el tiempo; alinear, el resto.
 TRANSCRIBING = 0.8
-INITIAL_PROMPT = "Eh, bueno, este... o sea, mmm, pues eso, eh."
+INITIAL_PROMPTS = {
+    "es": "Eh, bueno, este... o sea, mmm, pues eso, eh.",
+    "en": "Uh, well, um... I mean, mmm, you know, uh.",
+}
 
 
 def read_voice(file: str) -> np.ndarray:
@@ -122,14 +126,14 @@ def whisper_model(folder: Path, device: str, **options):
     return pipeline
 
 
-def load_whisper(folder: Path, device: str, terms: list[str], numerals_in_words: bool = False):
+def load_whisper(folder: Path, device: str, terms: list[str], numerals_in_words: bool = False, language: str = LANGUAGE):
     return whisper_model(
         folder,
         device,
-        language=LANGUAGE,
+        language=language,
         asr_options={
             "hotwords": ", ".join(terms) if terms else None,
-            "initial_prompt": INITIAL_PROMPT,
+            "initial_prompt": INITIAL_PROMPTS[language],
             # Sin dígitos ni "%", "$" o "£": Whisper los dice con letra ("por ciento"), que el alineador sí sitúa.
             "suppress_numerals": numerals_in_words,
         },
@@ -155,16 +159,16 @@ def said(transcript: dict) -> dict:
     return {"idioma": transcript.get("language"), "segmentos": segments}
 
 
-def load_aligner(folder: Path, name: str, device: str):
+def load_aligner(folder: Path, name: str, device: str, language: str = LANGUAGE):
     import whisperx
 
     if kept is not None and ("aligner", name, device) in kept:
         return kept[("aligner", name, device)]
     aligner = models.aligner(name)
     if isinstance(aligner, models.TorchaudioModel):
-        loaded = whisperx.load_align_model(LANGUAGE, device, model_name=aligner.bundle, model_dir=str(aligner.folder(folder)))
+        loaded = whisperx.load_align_model(language, device, model_name=aligner.bundle, model_dir=str(aligner.folder(folder)))
     else:
-        loaded = whisperx.load_align_model(LANGUAGE, device, model_name=str(aligner.folder(folder)), model_cache_only=True)
+        loaded = whisperx.load_align_model(language, device, model_name=str(aligner.folder(folder)), model_cache_only=True)
     if kept is not None:
         kept[("aligner", name, device)] = loaded
     return loaded
@@ -172,6 +176,38 @@ def load_aligner(folder: Path, name: str, device: str):
 
 def terms_of(options: dict) -> list[str]:
     return [str(term).strip() for term in options.get("terminos") or [] if str(term).strip()]
+
+
+def language_of(options: dict) -> str:
+    """El idioma de la voz, `es` o `en`; sin él, español."""
+    language = str(options.get("idioma") or LANGUAGE).split("-")[0]
+    if language not in INITIAL_PROMPTS:
+        raise ValueError(f"No sé transcribir en «{language}»: en español (es) o en inglés (en).")
+    return language
+
+
+def with_aligner(options: dict, engine: str) -> dict:
+    """
+    Las opciones con un alineador que ya está puesto. El del inglés no viene con el Python de Hermit: se baja aquí, la
+    primera vez que una voz lo pide. Si no se puede, Parakeet sigue con sus propios tiempos; Whisper no los da, y para.
+    """
+    if language_of(options) == LANGUAGE or not options.get("alineador") or engine == "parakeet-solo":
+        return options
+    aligner, folder = models.aligner(options["alineador"]), Path(options["modelos"])
+    if aligner.installed(folder):
+        return options
+    notice(f"Bajo una sola vez lo que mide cuándo se dice cada palabra en inglés ({round(aligner.size() / 1e6)} MB).")
+    try:
+        aligner.download(folder)
+        if aligner.installed(folder):
+            return options
+        reason = "llegó incompleto"
+    except Exception as error:  # sin internet, sin disco o Hugging Face caído
+        reason = str(error).strip().split("\n")[0] or type(error).__name__
+    if engine == "whisper":
+        raise ValueError(f"No se pudo bajar lo que mide las palabras en inglés: {reason}. Revisa tu internet y vuelve a intentarlo.")
+    notice("No se pudo bajar lo que mide las palabras en inglés: esta vez sus tiempos van con menos precisión.")
+    return {**options, "alineador": None}
 
 
 def device_and_terms(options: dict) -> tuple[str, list[str]]:
@@ -184,6 +220,7 @@ def transcribe(files: list[str], options: dict) -> dict:
     folder = Path(options["modelos"])
     engine = parakeet.engine(folder)
     voices = [read_voice(f) for f in files]
+    options = with_aligner(options, engine)
     started = time.perf_counter()
     if engine.startswith("parakeet"):
         words, load = with_parakeet(voices, options, engine)
@@ -207,12 +244,13 @@ def with_parakeet(voices: list[np.ndarray], options: dict, engine: str) -> tuple
     align = engine == "parakeet" and bool(options.get("alineador"))
     # Lo que se lleva Parakeet del total cuando se alinea (17 s contra 12 s en una voz de 147 s).
     share = 0.6 if align else 1.0
-    terms = terms_of(options)
+    terms, language = terms_of(options), language_of(options)
     started = time.perf_counter()
     model = parakeet.load(folder)
     load = time.perf_counter() - started
     done = [
-        parakeet.chunks(model, voice, lambda f, k=k: progress(share * (k + f) / n), bool(options.get("cifras_en_letra")), terms)
+        parakeet.chunks(model, voice, lambda f, k=k: progress(share * (k + f) / n), bool(options.get("cifras_en_letra")), terms,
+                        language)
         for k, voice in enumerate(voices)
     ]
     del model
@@ -238,7 +276,7 @@ def with_parakeet(voices: list[np.ndarray], options: dict, engine: str) -> tuple
 
 def chunk_aligner(folder: Path, name: str):
     """Lo que alinea un trozo de Parakeet en el procesador: `(voz, trozo) -> palabras`."""
-    if isinstance(models.aligner(name), models.TorchaudioModel):
+    if isinstance(models.aligner(name), models.TorchaudioModel | models.Wav2Vec2Base):
         from alineador import Aligner
 
         return Aligner(folder, name).chunk
@@ -264,20 +302,21 @@ def with_whisper(voices: list[np.ndarray], options: dict) -> tuple[list[list[dic
 
     folder = Path(options["modelos"])
     device, terms = device_and_terms(options)
+    language = language_of(options)
     n = len(voices)
 
     started = time.perf_counter()
-    whisper = load_whisper(folder, device, terms, bool(options.get("cifras_en_letra")))
+    whisper = load_whisper(folder, device, terms, bool(options.get("cifras_en_letra")), language)
     load = time.perf_counter() - started
     transcripts = []
     for k, voice in enumerate(voices):
         transcripts.append(whisper.transcribe(
-            voice, language=LANGUAGE, progress_callback=lambda percent, k=k: progress(TRANSCRIBING * (k + percent / 100) / n)
+            voice, language=language, progress_callback=lambda percent, k=k: progress(TRANSCRIBING * (k + percent / 100) / n)
         ))
     del whisper
     free(device)
 
-    align_model, metadata = load_aligner(folder, options["alineador"], device)
+    align_model, metadata = load_aligner(folder, options["alineador"], device, language)
     words = []
     for k, (voice, transcript) in enumerate(zip(voices, transcripts)):
         aligned = whisperx.align(

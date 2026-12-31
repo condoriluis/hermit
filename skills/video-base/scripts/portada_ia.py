@@ -1,21 +1,21 @@
 """
 La portada generada con IA, con lo que el usuario eligió en el menú «Imágenes» del compositor (la línea `Imágenes:`):
-un modelo de Google Flow (por la API de Hermit, `HERMIT_URL`) o ChatGPT (el `image_gen` de Codex). Pensada para correr de
+un modelo de Google Flow o Gemini (por la API de Hermit, `HERMIT_URL`), o ChatGPT (el `image_gen` de Codex). Pensada para correr de
 fondo desde el principio, mientras se hacen la voz y el render: no mira el video, parte del título, el estilo y las
 referencias (el personaje del canal, el protagonista, las fotos que adjuntó el usuario). El pedido es el de PORTADA.md.
 
     python -B -X utf8 portada_ia.py <con> <salida.png> --titulo "<2 a 5 palabras>" --estilo "<del estilo>" \
-        --que "<qué se ve>" [--ref <imagen>]... [--horizontal]
+        --que "<qué se ve>" [--ref <imagen>]... [--horizontal] [--idioma en]
 
-`<con>`: `chatgpt` o un modelo de imagen de Flow («Nano Banana 2.1»). Deja `<salida>` ya a su tamaño: 1080×1920 en
+`<con>`: `chatgpt`, `gemini` o un modelo de imagen de Flow («Nano Banana 2.1»). Deja `<salida>` ya a su tamaño: 1080×1920 en
 vertical (la portada que `portada.mjs` pega de primer cuadro) y 1280×720 en horizontal (la miniatura de YouTube), y
 junto a ella `<salida>.json` con cómo va: `{"estado": "generando" | "lista" | "fallo", "por": …, "gasto": …}`, que lee
-quien la espera. Sale con 0 si la dejó y con 1 si no, diciendo por qué en una línea: sin cuenta (`codex login status`
-≠ 0, o Flow sin cuentas), Flow pide confirmar los derechos de las referencias, o el proveedor falló. Quien la lanzó usa
-entonces su portada de respaldo. No gasta créditos de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la
-cuota del plan.
+quien la espera. `--idioma` es el del título: `es-419` (sin él, ese) o `en`. Sale con 0 si la dejó y con 1 si no,
+diciendo por qué en una línea: sin cuenta (`codex login status` ≠ 0, o Hermit sin cuenta de Google), Flow pide confirmar los
+derechos de las referencias, o el proveedor falló. Quien la lanzó usa entonces su portada de respaldo. No gasta créditos
+de Flow (sus imágenes y las de Gemini son gratis); con ChatGPT gasta una imagen de la cuota del plan.
 
-Lanzarla otra vez con lo mismo (título, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
+Lanzarla otra vez con lo mismo (título, idioma, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
 momento, y si otra la está generando, la deja.
 """
 
@@ -30,18 +30,23 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+from momentos import idioma_portada  # noqa: E402
+
 CHATGPT = "chatgpt"
+GEMINI = "gemini"
 URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
 # Lo más que se espera al proveedor: después, quien la pidió ya usó su respaldo.
 TOPE = 8 * 60
 
 VERTICAL = ("a vertical {formato} cover image for a short video on TikTok and Instagram Reels. {estilo} {que} "
-            "Big bold title text in Spanish, exactly: \"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. Keep the title and the main subject inside the central area: between 20% "
+            "Big bold title text in {idioma}, exactly: \"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. Keep the title and the main subject inside the central area: between 20% "
             "and 66% of the height and between 20% and 75% of the width. The title in two or three lines, no wider than 55% of "
             "the image. The main subject complete (never cut by a straight edge), not too big: its bottom ends above 66% of "
             "the height. The edges are background only, no text near them. No other text, no logos, no watermarks, no "
             "borders, no UI.")
-HORIZONTAL = ("a horizontal {formato} thumbnail for a YouTube video. {estilo} {que} Big bold title text in Spanish, exactly: "
+HORIZONTAL = ("a horizontal {formato} thumbnail for a YouTube video. {estilo} {que} Big bold title text in {idioma}, exactly: "
               "\"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. "
               "The title on one side, in two or three lines, no wider than 45% of the image; the main subject on the other "
               "side, complete (never cut by a straight edge). Keep the title and the main subject between 15% and 85% of the "
@@ -65,12 +70,11 @@ def opcion(args: list[str], nombre: str, varias: bool = False):
 
 
 def escribir(estado: Path, datos: dict) -> None:
-    tmp = estado.with_suffix(".tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, estado)
+    guardar_json(estado, datos, indent=None)
 
 
-def ffmpeg(*args: str) -> None:
+def ffmpeg_o_falla(*args: str) -> None:
+    """FFmpeg callado; si falla, `Falla` con el final del error, para que quede en el estado de la portada."""
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise Falla(f"ffmpeg: {r.stderr.strip()[-300:]}")
@@ -91,23 +95,25 @@ def pedir(ruta: str, datos: dict | None = None, espera: float = 15) -> dict:
         raise Falla(f"no contesta Hermit en {URL}")
 
 
-def con_flow(modelo: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
+def con_google(con: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
+    """Con un modelo de Flow o con Gemini: la misma ruta de Hermit que `generar_imagen`. Gemini no tiene modelo que elegir."""
+    quien, motor = ("Gemini", {"motor": GEMINI}) if con == GEMINI else ("Flow", {"modelo": con})
     estado = pedir("/api/flow")
     if not estado.get("cuentas"):
-        raise Falla("no hay cuenta de Google en Flow (Opciones → Google Flow)")
+        raise Falla(f"no hay cuenta de Google en {'Hermit' if con == GEMINI else 'Flow'} (Opciones → Google Flow)")
     if refs and not estado.get("derechos"):
-        raise Falla("Flow pide confirmar los derechos de las imágenes de referencia (Opciones → Google Flow)")
-    t = pedir("/api/flow/generar", {"tipo": "imagen", "modelo": modelo, "formato": "16:9" if horizontal else "9:16",
+        raise Falla(f"{quien} pide confirmar los derechos de las imágenes de referencia (Opciones → Google Flow)")
+    t = pedir("/api/flow/generar", {"tipo": "imagen", **motor, "formato": "16:9" if horizontal else "9:16",
                                     "prompt": prompt, "referencias": [str(r) for r in refs], "salida": str(crudo)})
     hasta = time.time() + TOPE
     while t.get("estado") in ("en-fila", "generando") and time.time() < hasta:
         t = pedir(f"/api/flow/trabajos/{t['id']}?esperar=45", espera=60)
     if t.get("estado") == "error":
-        raise Falla(f"Flow: {t.get('error')}")
+        raise Falla(f"{quien}: {t.get('error')}")
     if t.get("estado") != "lista" or not crudo.exists():
-        raise Falla("Flow no la terminó a tiempo")
-    cuenta = f", con {t['cuenta']}" if t.get("cuenta") else ""
-    return f"Flow ({t.get('modelo', modelo)}{cuenta}): {t.get('creditos', 0)} créditos"
+        raise Falla(f"{quien} no la terminó a tiempo")
+    detalle = ", ".join(x for x in ("" if con == GEMINI else t.get("modelo", con), t.get("cuenta") and f"con {t['cuenta']}") if x)
+    return f"{quien}{f' ({detalle})' if detalle else ''}: {t.get('creditos', 0)} créditos"
 
 
 def con_chatgpt(prompt: str, refs: list[Path], horizontal: bool, carpeta: Path) -> tuple[Path, str]:
@@ -157,15 +163,22 @@ def main() -> None:
     args = sys.argv[1:]
     titulo, estilo, que = opcion(args, "--titulo"), opcion(args, "--estilo"), opcion(args, "--que")
     refs = [Path(r).resolve() for r in opcion(args, "--ref", True)]
+    idioma = idioma_portada((opcion(args, "--idioma", True) or ["es-419"])[-1])
     horizontal = "--horizontal" in args
     if horizontal:
         args.remove("--horizontal")
     if len(args) != 2 or not titulo:
         sys.exit(__doc__)
     con, salida = args[0], Path(args[1]).resolve()
+    if con.lower() == GEMINI:
+        con = GEMINI
     refs = [r for r in refs if r.is_file()]
     estado = salida.with_name(salida.name + ".json")
-    huella = json.dumps([con, titulo, estilo, que, horizontal, [[str(r), r.stat().st_size, int(r.stat().st_mtime)] for r in refs]], ensure_ascii=False)
+    datos = [con, titulo, estilo, que, horizontal, [[str(r), r.stat().st_size, int(r.stat().st_mtime)] for r in refs]]
+    # El español no se apunta: así la clave es la de antes de que hubiera idiomas, y una portada ya hecha no se pide otra vez.
+    if idioma != "Spanish":
+        datos.append(idioma)
+    huella = json.dumps(datos, ensure_ascii=False)
     firma = hashlib.sha1(huella.encode()).hexdigest()
     antes = {}
     try:
@@ -189,16 +202,16 @@ def main() -> None:
         listas = []
         for k, r in enumerate(refs[:4]):
             destino = trabajo / f"ref-{k + 1}.png"
-            ffmpeg("-i", str(r), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2", str(destino))
+            ffmpeg_o_falla("-i", str(r), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2", str(destino))
             listas.append(destino)
-        cuerpo = (HORIZONTAL if horizontal else VERTICAL).format(formato="{tam}", estilo=estilo.strip(), que=que.strip(), titulo=titulo)
+        cuerpo = (HORIZONTAL if horizontal else VERTICAL).format(formato="{tam}", estilo=estilo.strip(), que=que.strip(), titulo=titulo, idioma=idioma)
         if con == CHATGPT:
             crudo, gasto = con_chatgpt(cuerpo, listas, horizontal, trabajo)
         else:
             crudo = trabajo / "generada.jpg"
-            gasto = con_flow(con, cuerpo.replace("{tam}", "16:9" if horizontal else "9:16"), listas, horizontal, crudo)
+            gasto = con_google(con, cuerpo.replace("{tam}", "16:9" if horizontal else "9:16"), listas, horizontal, crudo)
         w, h = (1280, 720) if horizontal else (1080, 1920)
-        ffmpeg("-i", str(crudo), "-frames:v", "1", "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}", str(salida))
+        ffmpeg_o_falla("-i", str(crudo), "-frames:v", "1", "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}", str(salida))
     except Falla as e:
         escribir(estado, {"firma": firma, "estado": "fallo", "por": str(e), "segundos": round(time.time() - inicio)})
         print(f"✗ portada con IA: {e}")

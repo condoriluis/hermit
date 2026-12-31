@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from 'react'
-import type { AgentEvent, FileDraft } from '../../shared/types'
+import type { Dicho } from '../../shared/errores.ts'
+import type { AgentEvent, FileDraft, SessionMeta } from '../../shared/types'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { historialLigero, rellenar } from '../../shared/historial'
-import { api } from './api'
+import { enIdioma } from '../../server/textos/index.ts'
+import { api, ErrorApi, RUTA_DESCONOCIDA } from './api'
+import { falloDe } from './deshacer-turno'
 
 /**
  * Los eventos de cada hilo, fuera del estado de React. Mientras el agente escribe llegan por el WebSocket hasta veinte
- * veces por segundo, y solo los pintan el chat y el estudio del hilo abierto (`useEventos`): la barra lateral, el
- * compositor y el resto de la app no se vuelven a dibujar con cada trozo. Guarda el abierto y los cuatro últimos que se
+ * veces por segundo, y solo los pintan el chat del hilo abierto y lo poco del estudio que los enseña (`useEventos`): la
+ * barra lateral, el compositor, el Editor y el resto de la app no se vuelven a dibujar con cada trozo. Guarda el abierto y los cuatro últimos que se
  * miraron, ya sin salidas repetidas: volver a uno no descarga su registro otra vez. Lo de un hilo que trabajó sin
  * mirarlo se tira y se pide al abrirlo.
  */
@@ -20,7 +23,7 @@ const listas = new Map<string, AgentEvent[]>()
 /** Los hilos cuyo historial se está pidiendo, con lo que llega mientras tanto, para juntarlo con la respuesta. */
 const cargando = new Map<string, Trozo[]>()
 /** Por qué no se pudo abrir un hilo (no existe, o el servidor falló): si no, se quedaba en «Cargando…» para siempre. */
-const fallos = new Map<string, string>()
+const fallos = new Map<string, Dicho & { texto: string }>()
 /**
  * Lo que se ve de un hilo mientras se vuelve a pedir tras reconectar: va atrasado, pero vaciar el chat hasta que llegue lo
  * nuevo lo hacía parpadear cada vez que el servidor se reiniciaba. Lo que llega mientras tanto espera a lo nuevo.
@@ -55,7 +58,11 @@ function cargar(id: string) {
   api<{ events: (AgentEvent | null)[] }>(`/api/sessions/${id}/historial`)
     .catch((e) => {
       // Un servidor de antes, aún sin reiniciar, no conoce esta función: se pide como antes.
-      if (e instanceof Error && e.message.includes('aún no conoce esta función')) return api(`/api/sessions/${id}`).then((s) => ({ ...s, events: historialLigero(s.events) }))
+      if (e instanceof ErrorApi && e.clave === RUTA_DESCONOCIDA)
+        return api<{ meta: SessionMeta; events: AgentEvent[] }>(`/api/sessions/${id}`).then((s) => ({
+          ...s,
+          events: historialLigero(s.events)
+        }))
       throw e
     })
     .then(
@@ -73,7 +80,7 @@ function cargar(id: string) {
       },
       (e) => {
         if (!vigente()) return
-        fallos.set(id, e instanceof Error ? e.message : String(e))
+        fallos.set(id, falloDe(e))
         avisar(id)
       }
     )
@@ -182,11 +189,26 @@ export function useEventos(id: string): AgentEvent[] | undefined {
   )
 }
 
+const SIN_EVENTOS: AgentEvent[] = []
+/**
+ * Lo que `leer` saca de los eventos de un hilo, para quien no los pinta: solo lo vuelve a dibujar cuando eso cambia.
+ * `leer` da un valor simple (un texto, un número) o siempre el mismo objeto: con uno nuevo cada vez, React no pararía.
+ */
+export function useDeEventos<T>(id: string, leer: (events: AgentEvent[]) => T): T {
+  return useSyncExternalStore(
+    (f) => oir(id, f),
+    () => leer(listas.get(id) ?? SIN_EVENTOS)
+  )
+}
+
 /** Si no se pudo abrir el hilo, por qué. */
 export function useFallo(id: string): string | undefined {
   return useSyncExternalStore(
     (f) => oir(id, f),
-    () => fallos.get(id)
+    () => {
+      const fallo = fallos.get(id)
+      return fallo && enIdioma(fallo.texto, fallo)
+    }
   )
 }
 
@@ -216,7 +238,10 @@ export type Resumen = {
 }
 
 /** Por el primer evento de cada hilo: lo sumado hasta ahora. Solo se suma lo nuevo, y si nada cambia va el mismo objeto. */
-const sumas = new WeakMap<AgentEvent, { n: number; ultimo: AgentEvent; turnStart: number; r: Resumen; deFlow: Set<string>; pedidos: Set<string> }>()
+const sumas = new WeakMap<
+  AgentEvent,
+  { n: number; ultimo: AgentEvent; turnStart: number; r: Resumen; deFlow: Set<string>; pedidos: Set<string> }
+>()
 const VACIO: Resumen = { cost: 0, read: 0, out: 0, ms: 0, sinCosto: 0, flowVideos: 0, flowCreditos: 0 }
 
 export function resumenDe(events?: AgentEvent[]): Resumen {

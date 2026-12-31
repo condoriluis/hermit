@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { hardwareInfo, picosAudioNativo } from './native.ts'
 // Sin el módulo compilado (una copia recién clonada) todo esto se salta: el
 // servidor usa FFmpeg y sigue igual.
 const hayModulo = hardwareInfo() !== null
+const hayFFmpeg = spawnSync('ffmpeg', ['-version']).status === 0
 
 function wavDePrueba(ruta: string, segundos = 0.2) {
   const frecuencia = 44_100
@@ -54,6 +56,25 @@ test('la onda nativa tiene 50 picos por segundo, de 0 a 255', { skip: !hayModulo
   assert.equal(picos.length, 10)
   assert.deepEqual(Array.from(picos), Array(10).fill(255))
 })
+
+// Un MP4 no siempre dice sus canales en la cabecera: suponer dos dejaba la onda de un audio mono en la mitad de su tiempo.
+for (const [nombre, canales] of [
+  ['mono', 1],
+  ['estéreo', 2]
+] as const)
+  test(`la onda de un MP4 ${nombre} dura lo mismo que su audio`, { skip: !hayModulo || !hayFFmpeg }, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'hermit-native-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const ruta = join(dir, 'clip.mp4')
+    const entrada = ['-f', 'lavfi', '-i', 'color=s=64x64:d=2', '-f', 'lavfi', '-i', 'sine=f=300:d=2']
+    const salida = ['-c:v', 'mpeg4', '-c:a', 'aac', '-ac', String(canales), '-shortest', ruta]
+    assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...entrada, ...salida]).status, 0)
+
+    const picos = await picosAudioNativo(ruta)
+    assert.ok(picos)
+    // AAC añade unas milésimas al principio y al final.
+    assert.ok(Math.abs(picos.length - 100) <= 5, `${picos.length} picos para 2 s`)
+  })
 
 test('un audio que no se puede decodificar deja que FFmpeg lo intente', { skip: !hayModulo }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-native-'))

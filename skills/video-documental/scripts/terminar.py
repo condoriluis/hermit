@@ -23,8 +23,9 @@ import time
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-BASE = Path(os.environ.get("HERMIT_SKILLS") or SKILL.parent) / "video-base" / "scripts"
+BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
+import cambiados  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 
 
@@ -62,11 +63,18 @@ def main() -> None:
     out = v / "out"
     out.mkdir(exist_ok=True)
     render = out / ("_borrador.mp4" if borrador else "_render.mp4")
+    cambiados.al_dia(v)  # lo que el usuario puso desde el Editor: si falta un archivo, para aquí
     comprobar_disco(v)  # barre los temporales de renders cortados y para si no cabe otro
     # Dos tercios de los núcleos dibujando: con la mitad (lo de Remotion) sobraba máquina; con todos, se pisan.
-    correr(["node", str(BASE / "render.cjs"), str(render), "--id=Documental", "--muted", "--crf=18", "--x264-preset=veryfast",
-            "--pixel-format=yuv420p", "--color-space=bt709", "--concurrency=66%",
-            f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}', *(["--scale=0.5"] if borrador else [])], v)
+    largo = datos["duracion"] / datos["fps"] >= 240
+    if largo and not borrador:
+        # Uno largo va por partes de un minuto: ni la memoria ni el disco crecen con lo que dura.
+        from partes import dibujar
+        dibujar(v, render, "Documental", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
+    else:
+        correr(["node", str(BASE / "render.cjs"), str(render), "--id=Documental", "--muted", "--crf=18", "--x264-preset=veryfast",
+                "--pixel-format=yuv420p", "--color-space=bt709", "--concurrency=66%",
+                f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}', *(["--scale=0.5"] if borrador else [])], v)
     final = out / ("borrador.mp4" if borrador else "final.mp4")
     tmp = out / f"_{final.name}"
     master = out / "_master.wav"

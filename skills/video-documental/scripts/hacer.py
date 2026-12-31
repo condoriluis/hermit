@@ -6,7 +6,7 @@ que el explicativo (`video-base/MOTOR.md`): aquí el guion ya está dicho, es la
     python -I -B -X utf8 <skill>/scripts/hacer.py --revisa     solo revisa momentos.json contra la grabación (un segundo)
     python -I -B -X utf8 <skill>/scripts/hacer.py              todo: material, edición, render, medida y portada
     python -I -B -X utf8 <skill>/scripts/hacer.py --material   solo baja y trata el material (revision/material.jpg)
-    python -I -B -X utf8 <skill>/scripts/hacer.py --imagenes <con>   la portada con IA: `chatgpt` o el modelo de Flow de la línea `Imágenes:` (se recuerda en el proyecto)
+    python -I -B -X utf8 <skill>/scripts/hacer.py --imagenes <con>   la portada con IA: `chatgpt`, `gemini` o el modelo de Flow de la línea `Imágenes:` (se recuerda en el proyecto)
 
 Desde la raíz del proyecto (la carpeta que dejó `nuevo.py`). En orden, y para en el primer ✗ diciendo todo lo que hay
 que arreglar de una vez:
@@ -15,11 +15,13 @@ que arreglar de una vez:
 2. Baja y trata todo el material en paralelo (material.py) y, a la vez, recorta a quien habla para la frase estrella
    (`mega`, `mundo`). Lo ya bajado no se baja otra vez. Deja FUENTES.md (de dónde salió cada cosa y qué derechos hay
    que revisar) y revision/material.jpg.
-3. La cama de música, si el proyecto trae una canción en public/assets/music/ (bed-mix.py: se corta bajo `remate`).
-4. El director (components/director.py) arma la edición: src/edicion.json y el sonido.
+3. La cama de música, si el proyecto trae una canción en public/assets/music/ (bed-mix.py: se corta bajo `remate`). Deja
+   la premezcla (voz y cama) y la cama sola, que el Editor muestra en su propia pista.
+4. El director (components/director.py) arma la edición: src/edicion.json (también la declaración del Editor: la voz,
+   la cama y los efectos por separado, los subtítulos palabra a palabra y cada capa con su pieza) y el sonido.
 5. Render, sonido a −14 LUFS, out/final.mp4 y su comprobación (terminar.py); que no se haya tapado ninguna palabra
    (transcribir.py --comparar); la medida (medir.py) y la portada: la generada con IA si el usuario eligió con qué en
-   «Imágenes», y si no, el cuadro de la palabra roja.
+   «Imágenes», y si no, el título del video sobre un cuadro limpio de la grabación (portada_propia.py).
 """
 
 import hashlib
@@ -40,6 +42,10 @@ os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "components"))
+import cambiados  # noqa: E402
+from capitulos import escribir as escribir_capitulos  # noqa: E402
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import plantilla  # noqa: E402
 from momentos import Reloj, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion, parar, pedir_portada  # noqa: E402
 
 CAMARA = RAIZ / "public" / "assets" / "media" / "cam_raw.mp4"
@@ -61,9 +67,12 @@ def escribir_momentos_md(p: dict, salida: Path) -> None:
     material = p.get("material") or {}
     especiales = {"cara": "tú a cámara", "negro": "fondo negro", "maquina": "texto tecleado sobre negro"}
     rotulos = {"pagina": "la página ", "clip": "el clip ", "foto": "la foto ", "post": "el post ",
-               "logo": "el logo ", "archivo": "el archivo "}
+               "logo": "el logo ", "archivo": "el archivo ", "toma": "tu grabación, desde el segundo "}
 
-    def que_se_ve(id_: str) -> str:
+    def que_se_ve(id_: str, x: dict) -> str:
+        if id_ == "dibujo":
+            d = x.get("dibujo") or {}
+            return "un dibujo: " + ", ".join(f"{k} {v}" for k, v in d.items())
         if id_ in especiales:
             return especiales[id_]
         c = material.get(id_)
@@ -78,7 +87,7 @@ def escribir_momentos_md(p: dict, salida: Path) -> None:
         if x.get("i0") is None:
             continue
         linea = f"- **{x['t0']:.1f}–{x['t1']:.1f} s** · «{x.get('palabra', '')}» → " + \
-            ", ".join(que_se_ve(i) for i in director.lista_ve(x))
+            ", ".join(que_se_ve(i, x) for i in director.lista_ve(x))
         extra = []
         if x.get("forma"):
             extra.append(x["forma"])
@@ -87,6 +96,8 @@ def escribir_momentos_md(p: dict, salida: Path) -> None:
             extra.append(f"palabra grande «{g if isinstance(g, str) else g.get('texto', '')}»")
         if x.get("mega"):
             extra.append(f"roja «{x['mega']}»")
+        if x.get("capitulo"):
+            extra.append(f"capítulo «{x['capitulo']}»")
         if x.get("entra"):
             extra.append(f"entrada {x['entra']}")
         if extra:
@@ -120,7 +131,9 @@ def recortes(momentos: list[dict], errores: list[str]) -> None:
 
 
 def cama(m: dict, p: dict, reloj: Reloj) -> None:
-    """La voz con la canción del usuario debajo: suena desde el cuadro 0, baja bajo el negro y se corta bajo el remate."""
+    """La voz con la canción del usuario debajo: suena desde el cuadro 0, baja bajo el negro y se corta bajo el remate.
+    bed-mix.py deja la premezcla y, a su lado, la cama sola (`premix_bed.wav`). Sin canción, no queda ninguna de las dos
+    de un armado anterior: el director no declararía una cama que ya no suena."""
     premezcla = RAIZ / "work" / "premix.wav"
     carpeta = RAIZ / "public" / "assets" / "music"
     cancion = next((f for f in sorted(carpeta.glob("*")) if f.suffix.lower() in MUSICA), None) if carpeta.exists() else None
@@ -128,8 +141,11 @@ def cama(m: dict, p: dict, reloj: Reloj) -> None:
         cancion = RAIZ / "public" / "assets" / "music" / str(m["musica"])
         if not cancion.exists():
             sys.exit(f"✗ No está la canción public/assets/music/{m['musica']}")
+    if not cancion and m.get("aspecto") and m.get("musica") is not False:
+        return cama_propia(m, p, reloj, premezcla)
     if not cancion:
         premezcla.unlink(missing_ok=True)
+        premezcla.with_name("premix_bed.wav").unlink(missing_ok=True)
         return
     rampas = []
     for x in p["momentos"]:
@@ -142,6 +158,30 @@ def cama(m: dict, p: dict, reloj: Reloj) -> None:
     correr(PY + [str(SKILL / "scripts" / "bed-mix.py"), "--voice", "public/assets/media/vo.wav", "--song", str(cancion),
                  "--song-at", str(float(m.get("musica_desde", 0))), "--dur", f"{p['dur']:.3f}", "--under", "5.5",
                  "--voice-end", f"{p['fin']:.3f}", *rampas, "--out", str(premezcla)], "la cama de música")
+
+
+def cama_propia(m: dict, p: dict, reloj: Reloj, premezcla: Path) -> None:
+    """La música de la mirada (components/banda.py), escrita para lo que dura este video: se calla en los `negro`, llega arriba
+    en la palabra roja, cede a la voz y acaba en su último acorde cuando se apaga la lámpara. `"musica": false`, sin música."""
+    import banda
+    import director
+    import soundfile as sf
+    from mezcla import ganancia, volumen_de_musica
+    voz, suelta = RAIZ / director.VOZ, RAIZ / "work" / "cama-propia.wav"
+    reloj.paso("la música, escrita para este video…")
+    x = banda.musica(m["aspecto"], p["dur"], p["fin"] + 0.12, str(m.get("titulo") or RAIZ.name),
+                     [(q["t0"], q["t1"]) for q in p["momentos"] if q.get("ve") == "negro"], [director.mega_en(q) for q in p["momentos"] if q.get("mega")])
+    sf.write(suelta, x, banda.SR)
+    g = ganancia(voz, p["dur"])
+    import numpy as np
+    cama = x * (np.interp(np.arange(len(x)) / banda.SR / 0.05, np.arange(len(g)), g) * volumen_de_musica(voz, suelta, 8.0))[:, None]
+    hablada, _ = sf.read(voz, dtype="float32", always_2d=True)
+    hablada = np.repeat(hablada[:, :1], 2, 1) if hablada.shape[1] == 1 else hablada[:, :2]
+    mezcla = cama.copy()
+    n = min(len(mezcla), len(hablada))
+    mezcla[:n] += hablada[:n]
+    sf.write(premezcla, mezcla.astype(np.float32), banda.SR, subtype="FLOAT")
+    sf.write(premezcla.with_name("premix_bed.wav"), cama.astype(np.float32), banda.SR, subtype="FLOAT")
 
 
 def pedir_la_portada(m: dict, p: dict, words: list[dict], con: str, vertical: bool) -> subprocess.Popen | None:
@@ -171,25 +211,38 @@ def pedir_la_portada(m: dict, p: dict, words: list[dict], con: str, vertical: bo
               "enormous red word (#F2030A) in a black-weight sans-serif (like Inter Black), partly hidden by the head but "
               "fully readable."
               + (" Attached image 1: the person who talks in the video; keep their face, hair and clothes exactly." if refs else ""))
+    lugar = {
+        "microfilm": "a strip of sepia archive film running through a microfilm reader, sprocket holes and scratches, warm black and ivory",
+        "proyector": "a dark projection room, a slightly blurred photo slide glowing on the wall, empty chairs in silhouette",
+        "luz": "a scientist's light table seen from above, large photographic plates with black frames on glowing white glass, a steel ruler",
+    }.get(m.get("aspecto"))
+    if lugar:
+        estilo = (f"Style: a studio documentary set in {lugar}. In front, the person who talks to camera, cut out, from the chest up, and behind their "
+                  "head the title as one enormous red word (#F2030A), partly hidden by the head but fully readable."
+                  + (" Attached image 1: the person who talks in the video; keep their face, hair and clothes exactly." if refs else ""))
     dicho = " ".join(str(w.get("w", "")) for w in words[:45]).strip()
     que = (f"The video{' (' + str(m['titulo']) + ')' if m.get('titulo') else ''} is this person saying: \"{dicho}…\". "
            "Behind them, two or three archive images of what that is about.")
     return pedir_portada(RAIZ, con, titulo, estilo, que, refs, horizontal=not vertical)
 
 
-def portada(t: float | None, video: Path, vertical: bool, hecha: Path | None = None) -> Path | None:
+def portada(m: dict, p: dict, t: float | None, video: Path, vertical: bool, hecha: Path | None = None) -> Path | None:
     """
-    La portada: la generada con IA (`hecha`) o, sin ella, el cuadro de la palabra roja ya entera (el primer `mega`; si
-    no hay, la primera palabra `grande`), con la cara cruda o su material: el segundo lo dice el director. En vertical
+    La portada: la generada con IA (`hecha`) o, sin ella, el título del video sobre quien habla, de la grabación y sin nada
+    encima (portada_propia.py). Solo si no se puede hacer, el cuadro del video que dice el director, como antes. En vertical
     va de primer fotograma; en horizontal queda de miniatura (1280×720).
     """
+    import miradas
+    import portada_propia
     salida = RAIZ / "portada.png"
     if hecha:
         # Ya viene a su tamaño (1080×1920 o 1280×720).
         shutil.copy(hecha, salida)
-    elif t is None:
-        return None
     else:
+        portada_propia.hacer(RAIZ, m, p, miradas.DE.get(m.get("aspecto")), vertical)
+    if not salida.exists():
+        if t is None:
+            return None
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
                         *([] if vertical else ["-vf", "scale=1280:720:flags=lanczos"]), str(salida)], cwd=RAIZ, check=True)
     if vertical:
@@ -215,11 +268,21 @@ def main() -> None:
     if not words:
         sys.exit("✗ La grabación no trae palabras: ¿se oye la voz?")
     import director  # lee el formato del video (formato.txt) de esta carpeta
+    import cuidado
     import material
+    import miradas
     words = director.despegar(words)
     p = director.plan(m, words)
     cosas = p["material"]  # lo de `material` y las referencias puestas tal cual en `ve`
-    parar(errores_mojibake(m) + p["errores"] + material.revisar(cosas))
+    # Lo de una mirada (`aspecto`) para; en un proyecto de antes, que se renderiza igual, solo se avisa.
+    con_mirada = bool(m.get("aspecto"))
+    pasos = cuidado.capitulos(p) if con_mirada else ([], [])
+    de_otros = cuidado.ajeno(p)
+    sin_elegir = [f"falta `aspecto`, el lugar donde pasa el video, según de qué trata: {'; '.join(f'`{k}` ({v})' for k, v in miradas.PARA.items())}"] \
+        if not con_mirada and (RAIZ / "work" / "miradas.txt").exists() else []
+    parar(errores_mojibake(m) + sin_elegir + p["errores"] + material.revisar(cosas) + pasos[0] + (de_otros if con_mirada else []))
+    for a in pasos[1] + ([] if con_mirada else de_otros) + (cuidado.parecido(RAIZ) if con_mirada else []):
+        print("  ⚠ " + a, flush=True)
     if revisa:
         print(f"✓ momentos.json bien: {len(p['momentos'])} momentos para {p['fin']:.0f} s, la cara el {p['cara']:.0%}. "
               "Ya puedes lanzar hacer.py de fondo")
@@ -233,7 +296,7 @@ def main() -> None:
     avisos: list[str] = []
     hilo = threading.Thread(target=recortes, args=(p["momentos"], avisos))
     hilo.start()
-    hecho, errores = material.traer(RAIZ, cosas, p["duras"])
+    hecho, errores = material.traer(RAIZ, cosas, p["duras"], miradas.DE.get(m.get("aspecto")))
     marcados = material.fuentes(RAIZ, cosas, hecho)
     hoja_material = material.hoja(RAIZ, hecho)
     if errores:
@@ -249,11 +312,17 @@ def main() -> None:
     if hilo.is_alive():
         reloj.paso("el recorte de la frase estrella…")
     hilo.join()
-    for a in avisos:
+    for a in avisos + cuidado.cifras(p, hecho, m.get("idioma")):
         print("  ⚠ " + a, flush=True)
+    if con_mirada:
+        for a in escribir_capitulos(RAIZ, cuidado.entradas(p), str(m.get("titulo") or RAIZ.name), p["dur"]):
+            print("  ⚠ " + a, flush=True)
     cama(m, p, reloj)
     reloj.paso("la edición…")
+    plantilla.al_dia(RAIZ, SKILL, "Documental.tsx")
     datos = director.armar(m, words, hecho, p)
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(RAIZ)
     # La portada de un render anterior no se pega a este: sale de este video, al final.
     (RAIZ / "portada.png").unlink(missing_ok=True)
     reloj.paso(f"render ({round(p['dur'] * 30)} cuadros)…")
@@ -283,7 +352,7 @@ def main() -> None:
         print("  ⚠ no se oye bien:" + l, flush=True)
     for l in salidas.get("medida", "").splitlines():
         print("  " + l, flush=True)
-    foto = portada(datos.get("portada"), video, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "el cuadro de la palabra roja"))
+    foto = portada(m, p, datos.get("portada"), video, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "el título sobre tu grabación"))
     if marcados:
         print("  Derechos por revisar (FUENTES.md), díselo al usuario:\n    " + "\n    ".join(marcados), flush=True)
     # Una sola imagen que mirar: la hoja del video. El material y la portada quedan por si algo no se ve bien.

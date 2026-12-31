@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { api } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
+import { textos } from './textos/index.ts'
 
 /**
  * El micrófono del compositor (`server/dictado.ts`): graba solo al pulsarlo, hasta un minuto, y lo que dices entra al
@@ -14,9 +17,14 @@ function useDisponible() {
   const [si, setSi] = useState(false)
   useEffect(() => {
     let vivo = true
-    disponible ??= api<{ disponible: boolean }>('/api/dictado').then((r) => r.disponible, () => false)
+    disponible ??= api<{ disponible: boolean }>('/api/dictado').then(
+      (r) => r.disponible,
+      () => false
+    )
     void disponible.then((d) => vivo && setSi(d))
-    return () => { vivo = false }
+    return () => {
+      vivo = false
+    }
   }, [])
   return si
 }
@@ -29,7 +37,8 @@ export function useDictadoEnCampo(maximo: number) {
   const [texto, setTexto] = useState('')
   const [parcial, setParcial] = useState('')
   const [activo, setActivo] = useState(false)
-  const unir = (base: string, parte: string) => [base.trimEnd(), parte.trim()].filter(Boolean).join(' ').slice(0, maximo)
+  const unir = (base: string, parte: string) =>
+    [base.trimEnd(), parte.trim()].filter(Boolean).join(' ').slice(0, maximo)
   return {
     texto,
     setTexto,
@@ -49,17 +58,33 @@ export function useDictadoEnCampo(maximo: number) {
 
 type Estado = 'quieto' | 'preparando' | 'grabando' | 'transcribiendo'
 
-export function Dictado({ onTexto, onFin, onActivo }: { onTexto(texto: string, final: boolean): void; onFin(): void; onActivo?(activo: boolean): void }) {
+export function Dictado({
+  onTexto,
+  onFin,
+  onActivo
+}: {
+  onTexto(texto: string, final: boolean): void
+  onFin(): void
+  onActivo?(activo: boolean): void
+}) {
+  const t = useTextos('composer').dictado
   const puede = useDisponible()
   const [estado, setEstado] = useState<Estado>('quieto')
   const [error, setError] = useState('')
-  useEffect(() => { onActivo?.(estado !== 'quieto') }, [estado, onActivo])
+  useEffect(() => {
+    onActivo?.(estado !== 'quieto')
+  }, [estado, onActivo])
   const textoActual = useRef(onTexto)
   textoActual.current = onTexto
   const finActual = useRef(onFin)
   finActual.current = onFin
   const conexion = useRef<WebSocket | null>(null)
-  const recursos = useRef<{ grabador?: MediaRecorder; stream?: MediaStream; reloj?: ReturnType<typeof setTimeout>; vivo: boolean }>({ vivo: true })
+  const recursos = useRef<{
+    grabador?: MediaRecorder
+    stream?: MediaStream
+    reloj?: ReturnType<typeof setTimeout>
+    vivo: boolean
+  }>({ vivo: true })
   const pendiente = useRef(false)
   const ondas = useRef<HTMLSpanElement>(null)
 
@@ -113,15 +138,20 @@ export function Dictado({ onTexto, onFin, onActivo }: { onTexto(texto: string, f
     setError('')
     setEstado('preparando')
     try {
-      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Este navegador no deja grabar audio.')
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
+        throw new Error(textos('composer').dictado.sinGrabar)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const r = recursos.current
       if (!r.vivo) return void stream.getTracks().forEach((t) => t.stop())
       r.stream = stream
-      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t))
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) =>
+        MediaRecorder.isTypeSupported(t)
+      )
       const grabador = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       r.grabador = grabador
-      const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/dictado/vivo`)
+      const socket = new WebSocket(
+        `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/dictado/vivo`
+      )
       conexion.current = socket
       let cierreEsperado = false
       // Los trozos van en orden: cada uno espera al anterior.
@@ -157,17 +187,17 @@ export function Dictado({ onTexto, onFin, onActivo }: { onTexto(texto: string, f
             terminar()
           }
         } catch {
-          setError('No se pudo leer lo que contestó el dictado.')
+          setError(textos('composer').dictado.sinLeer)
           terminar()
           socket.close()
         }
       }
       socket.onclose = () => {
-        if (r.vivo && !cierreEsperado) setError('Se cortó el dictado. Si acabas de actualizar Hermit, reinicia el backend.')
+        if (r.vivo && !cierreEsperado) setError(textos('composer').dictado.cortado)
         terminar()
       }
       socket.onerror = () => {
-        if (r.vivo) setError('No se pudo conectar el dictado.')
+        if (r.vivo) setError(textos('composer').dictado.sinConectar)
         terminar()
         socket.close()
       }
@@ -194,14 +224,18 @@ export function Dictado({ onTexto, onFin, onActivo }: { onTexto(texto: string, f
         }, 8000)
       }
       r.reloj = setTimeout(() => {
-        if (r.vivo) setError('El dictado tardó demasiado en conectarse.')
+        if (r.vivo) setError(textos('composer').dictado.tardo)
         terminar()
         socket.close()
       }, 12_000)
     } catch (e) {
       recursos.current.stream?.getTracks().forEach((t) => t.stop())
       setEstado('quieto')
-      setError(e instanceof DOMException && e.name === 'NotAllowedError' ? 'Deja que Hermit use el micrófono para dictar.' : e instanceof Error ? e.message : 'No se pudo abrir el micrófono.')
+      setError(
+        e instanceof DOMException && e.name === 'NotAllowedError'
+          ? textos('composer').dictado.permiso
+          : mensaje(e, textos('composer').dictado.sinMicrofono)
+      )
     } finally {
       pendiente.current = false
     }
@@ -211,19 +245,33 @@ export function Dictado({ onTexto, onFin, onActivo }: { onTexto(texto: string, f
   const grabando = estado === 'grabando'
   return (
     <div className="dictado">
-      {estado !== 'quieto' && <span className="muted small" role="status">{grabando ? 'Escuchando · tu voz va a Deepgram' : estado === 'preparando' ? 'Abriendo el micrófono…' : 'Pasando a texto…'}</span>}
-      {error && <span className="bad small" role="alert">{error}</span>}
+      {estado !== 'quieto' && (
+        <span className="muted small" role="status">
+          {grabando ? t.escuchando : estado === 'preparando' ? t.abriendo : t.pasando}
+        </span>
+      )}
+      {error && (
+        <span className="bad small" role="alert">
+          {error}
+        </span>
+      )}
       <button
         type="button"
         className={`dictado-boton ${estado}`}
-        aria-label={grabando ? 'Terminar el dictado' : 'Dictar el mensaje'}
+        aria-label={grabando ? t.terminar : t.dictar}
         aria-pressed={grabando}
         disabled={estado === 'transcribiendo' || estado === 'preparando'}
-        title={grabando ? 'Terminar el dictado' : 'Dictar (hasta un minuto). Tu voz se manda a Deepgram para pasarla a texto; no se guarda.'}
+        title={grabando ? t.terminar : t.dictarAyuda}
         onClick={() => (grabando ? recursos.current.grabador?.stop() : void iniciar())}
       >
         {grabando ? (
-          <span ref={ondas} className="dictado-ondas" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          <span ref={ondas} className="dictado-ondas" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
         ) : estado === 'quieto' ? (
           <Icono de="microfono" />
         ) : (

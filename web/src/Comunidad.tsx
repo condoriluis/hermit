@@ -1,4 +1,5 @@
 import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { AdjuntoComunidad, CategoriaComunidad, FeedComunidad, PublicacionComunidad } from '../../shared/types'
 import { api, ErrorApi } from './api'
 import { Escribir, type Escrito } from './Escribir'
@@ -10,8 +11,11 @@ import { SECCIONES, Cara, Icono, leerVistas, seccionDe, VISTAS } from './Comunid
 import { Perfil } from './ComunidadPerfil'
 import { Tarjeta, Bienvenida, ElegirSeccion } from './ComunidadTarjetas'
 import { Votar } from './ComunidadVotar'
+import { rico, useTextos } from './idioma'
+import { emitir, escuchar } from './senales'
+import { olvidar, recordado, recordar } from './recordado'
 import './Comunidad.css'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 
 export { SECCIONES } from './ComunidadBase'
 
@@ -32,25 +36,28 @@ export { SECCIONES } from './ComunidadBase'
  * anuncio, además, llega como notificación (`avisarAnuncio`).
  */
 
+/** Donde espera, en `sessionStorage`, lo que se trae de otra pantalla. */
 const COMPARTIR = 'comunidad:compartir'
 const ABRIR = 'comunidad:abrir'
 
 /** Lleva a la comunidad con uno de «Mis videos» listo para publicarlo en Lo que hice. */
 export function compartirVideo(v: { ruta: string; titulo: string; src: string }) {
-  sessionStorage.setItem(COMPARTIR, JSON.stringify(v))
+  recordar(COMPARTIR, JSON.stringify(v), 'sessionStorage')
   location.hash = '/comunidad'
-  dispatchEvent(new Event(COMPARTIR))
+  emitir('comunidad-compartir')
 }
 /** Lleva a la comunidad con una publicación abierta. */
 export function abrirPublicacion(id: string) {
-  sessionStorage.setItem(ABRIR, id)
+  recordar(ABRIR, id, 'sessionStorage')
   location.hash = '/comunidad'
-  dispatchEvent(new Event(ABRIR))
+  emitir('comunidad-abrir')
 }
 
 export function Comunidad() {
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [seccion, setSeccion] = useState<CategoriaComunidad | ''>(() => {
-    const guardada = localStorage.getItem('comunidad:seccion')
+    const guardada = recordado('comunidad:seccion')
     return SECCIONES.some((s) => s.id === guardada) ? (guardada as CategoriaComunidad) : ''
   })
   const [feed, setFeed] = useState<FeedComunidad | null>(null)
@@ -62,7 +69,12 @@ export function Comunidad() {
   const [sinCuenta, setSinCuenta] = useState(false)
   const [abierta, setAbierta] = useState<string | null>(null)
   // El compositor abierto: en qué sección y, si llega de «Mis videos», con qué. `clave` lo vuelve a armar.
-  const [escribiendo, setEscribiendo] = useState<{ seccion: CategoriaComunidad; titulo?: string; video?: { subida: Promise<AdjuntoComunidad>; poster?: string }; clave: number } | null>(null)
+  const [escribiendo, setEscribiendo] = useState<{
+    seccion: CategoriaComunidad
+    titulo?: string
+    video?: { subida: Promise<AdjuntoComunidad>; poster?: string }
+    clave: number
+  } | null>(null)
   // Tu perfil: al tocarlo o, sin nombre, antes de publicar, comentar o dar me gusta (`luego`).
   const [perfil, setPerfil] = useState<{ luego?: () => void } | null>(null)
   const [nueva, setNueva] = useState<string | null>(null)
@@ -95,7 +107,7 @@ export function Comunidad() {
     } catch (e) {
       if (n !== pedido.current) return
       setSinCuenta(e instanceof ErrorApi && e.status === 401)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -104,11 +116,13 @@ export function Comunidad() {
     if (!ultima || cargandoMas) return
     setCargandoMas(true)
     try {
-      const f = await api<FeedComunidad>(`/api/comunidad?${new URLSearchParams({ ...(seccion ? { categoria: seccion } : {}), antes: ultima })}`)
+      const f = await api<FeedComunidad>(
+        `/api/comunidad?${new URLSearchParams({ ...(seccion ? { categoria: seccion } : {}), antes: ultima })}`
+      )
       setLista((l) => [...(l ?? []), ...f.publicaciones.filter((p) => !l?.some((x) => x.id === p.id))])
       setMas(f.mas)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setCargandoMas(false)
     }
@@ -117,36 +131,40 @@ export function Comunidad() {
   // Al abrir, al cambiar de sección y cada minuto mientras se ve; también cuando algo se publica desde un hilo.
   useEffect(() => {
     void cargar()
-    localStorage.setItem('comunidad:seccion', seccion)
+    recordar('comunidad:seccion', seccion)
   }, [seccion])
   useEffect(() => {
     const t = setInterval(() => document.visibilityState === 'visible' && void cargar(), 60_000)
     const reloj = setInterval(() => setReloj((n) => n + 1), 60_000)
-    const oir = () => void cargar()
-    addEventListener('hermit-comunidad', oir)
-    return () => (clearInterval(t), clearInterval(reloj), removeEventListener('hermit-comunidad', oir))
+    const dejar = escuchar('comunidad', () => void cargar())
+    return () => (clearInterval(t), clearInterval(reloj), dejar())
   }, [seccion])
 
   // Lo que llega de fuera: un video para compartir o una publicación para abrir.
   useEffect(() => {
     const compartido = () => {
-      const v = sessionStorage.getItem(COMPARTIR)
+      const v = recordado(COMPARTIR, 'sessionStorage')
       if (!v) return
-      sessionStorage.removeItem(COMPARTIR)
+      olvidar(COMPARTIR, 'sessionStorage')
       const { ruta, titulo, src } = JSON.parse(v) as { ruta: string; titulo: string; src: string }
-      setEscribiendo({ seccion: 'hice', titulo, video: { subida: api<AdjuntoComunidad>('/api/comunidad/video', { ruta }), poster: `${src}&cuadro` }, clave: Date.now() })
+      setEscribiendo({
+        seccion: 'hice',
+        titulo,
+        video: { subida: api<AdjuntoComunidad>('/api/comunidad/video', { ruta }), poster: `${src}&cuadro` },
+        clave: Date.now()
+      })
     }
     const abrir = () => {
-      const id = sessionStorage.getItem(ABRIR)
+      const id = recordado(ABRIR, 'sessionStorage')
       if (!id) return
-      sessionStorage.removeItem(ABRIR)
+      olvidar(ABRIR, 'sessionStorage')
       setAbierta(id)
     }
     compartido()
     abrir()
-    addEventListener(COMPARTIR, compartido)
-    addEventListener(ABRIR, abrir)
-    return () => (removeEventListener(COMPARTIR, compartido), removeEventListener(ABRIR, abrir))
+    const dejarCompartir = escuchar('comunidad-compartir', compartido)
+    const dejarAbrir = escuchar('comunidad-abrir', abrir)
+    return () => (dejarCompartir(), dejarAbrir())
   }, [])
 
   /** Sin nombre no se publica ni se comenta: primero se pide. */
@@ -155,7 +173,10 @@ export function Comunidad() {
     else accion()
   }
 
-  function abrirCompositor(s: CategoriaComunidad = seccion && seccion !== 'anuncios' ? seccion : 'general', titulo?: string) {
+  function abrirCompositor(
+    s: CategoriaComunidad = seccion && seccion !== 'anuncios' ? seccion : 'general',
+    titulo?: string
+  ) {
     conNombre(() => setEscribiendo({ seccion: s, titulo, clave: Date.now() }))
   }
 
@@ -164,7 +185,7 @@ export function Comunidad() {
     setEscribiendo(null)
     setFeed((f) => f && { ...f, yo: { ...f.yo, publicaciones: f.yo.publicaciones + 1 } })
     // Entra después de lo fijado, si es de la sección que ves; si no, cambia a la suya.
-    if (seccion && seccion !== s) return setSeccion(s), setLista(null), setNueva(p.id)
+    if (seccion && seccion !== s) return (setSeccion(s), setLista(null), setNueva(p.id))
     setLista((l) => {
       const fijadas = (l ?? []).filter((x) => x.fijada)
       return [...fijadas, p, ...(l ?? []).filter((x) => !x.fijada)]
@@ -185,15 +206,19 @@ export function Comunidad() {
       return listo
     } catch (e) {
       actualizar(antes)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       return antes
     }
   }
 
   function visto(id: string) {
     setVistas((v) => {
-      const nuevas = Object.fromEntries([...Object.entries({ ...v, [id]: new Date().toISOString() })].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 400))
-      localStorage.setItem(VISTAS, JSON.stringify(nuevas))
+      const nuevas = Object.fromEntries(
+        [...Object.entries({ ...v, [id]: new Date().toISOString() })]
+          .sort((a, b) => b[1].localeCompare(a[1]))
+          .slice(0, 400)
+      )
+      recordar(VISTAS, JSON.stringify(nuevas))
       return nuevas
     })
   }
@@ -214,10 +239,17 @@ export function Comunidad() {
       if (e.isDefaultPrevented() || !sirve(e)) return
       e.preventDefault()
       subirAlCompositor.current?.([...e.dataTransfer.files])
-    },
+    }
   }
 
-  const caras = [...new Map((lista ?? []).flatMap((p) => [p.autor, ...p.comentaron]).filter((a) => a.nombre).map((a) => [a.id, a])).values()].slice(0, 8)
+  const caras = [
+    ...new Map(
+      (lista ?? [])
+        .flatMap((p) => [p.autor, ...p.comentaron])
+        .filter((a) => a.nombre)
+        .map((a) => [a.id, a])
+    ).values()
+  ].slice(0, 8)
   const escribe = escribiendo && seccionDe(escribiendo.seccion)
 
   return (
@@ -226,11 +258,18 @@ export function Comunidad() {
         <main className="com-centro">
           <header className="com-cabeza">
             <div>
-              <h1>Comunidad</h1>
+              <h1>{t.titulo}</h1>
             </div>
-            {feed && <Avisos sinLeer={feed.avisos} onAbrir={setAbierta} onLeidos={() => setFeed((f) => f && { ...f, avisos: 0 })} />}
+            {feed && (
+              <Avisos
+                sinLeer={feed.avisos}
+                onAbrir={setAbierta}
+                onLeidos={() => setFeed((f) => f && { ...f, avisos: 0 })}
+              />
+            )}
           </header>
 
+          {/* texto-fijo: solo el creador anuncia */}
           {yo?.creador && <Liberar onAnunciar={(v) => abrirCompositor('anuncios', `Hermit ${v} ya es para todos`)} />}
 
           {escribiendo && escribe ? (
@@ -238,7 +277,10 @@ export function Comunidad() {
               <div className="com-nueva-cabeza">
                 <Cara autor={yo} />
                 <span>
-                  <strong>{yo?.nombre || 'Tú'}</strong> publica en <span className="com-nueva-seccion">{escribe.nombre}</span>
+                  {rico(t.publicaEn, {
+                    quien: () => <strong>{yo?.nombre || t.tu}</strong>,
+                    seccion: () => <span className="com-nueva-seccion">{escribe.nombre}</span>
+                  })}
                 </span>
               </div>
               <Escribir
@@ -249,11 +291,17 @@ export function Comunidad() {
                 inicial={{ titulo: escribiendo.titulo }}
                 videoCompartido={escribiendo.video}
                 placeholder={escribe.escribe}
-                accion="Publicar"
+                accion={t.publicar}
                 autoFocus
                 subir={subirAlCompositor}
                 soltando={arrastrando}
-                extra={<ElegirSeccion valor={escribiendo.seccion} creador={!!yo?.creador} onCambio={(s) => setEscribiendo((x) => x && { ...x, seccion: s })} />}
+                extra={
+                  <ElegirSeccion
+                    valor={escribiendo.seccion}
+                    creador={!!yo?.creador}
+                    onCambio={(s) => setEscribiendo((x) => x && { ...x, seccion: s })}
+                  />
+                }
                 onListo={(e) => publicar(e, escribiendo.seccion)}
                 onCancelar={() => setEscribiendo(null)}
               />
@@ -261,16 +309,23 @@ export function Comunidad() {
           ) : (
             <button className="com-escribe" disabled={!feed} onClick={() => abrirCompositor()}>
               <Cara autor={yo} />
-              <span>Escribe algo</span>
+              <span>{t.escribeAlgo}</span>
             </button>
           )}
 
-          <nav className="com-secciones" aria-label="Secciones">
-            <button className={seccion === '' ? 'on' : ''} onClick={() => seccion !== '' && (setLista(null), setSeccion(''))}>
-              Todo
+          <nav className="com-secciones" aria-label={t.secciones}>
+            <button
+              className={seccion === '' ? 'on' : ''}
+              onClick={() => seccion !== '' && (setLista(null), setSeccion(''))}
+            >
+              {t.todo}
             </button>
             {SECCIONES.map((s) => (
-              <button key={s.id} className={seccion === s.id ? 'on' : ''} onClick={() => seccion !== s.id && (setLista(null), setSeccion(s.id))}>
+              <button
+                key={s.id}
+                className={seccion === s.id ? 'on' : ''}
+                onClick={() => seccion !== s.id && (setLista(null), setSeccion(s.id))}
+              >
                 <Icono de={s.icono} />
                 {s.nombre}
               </button>
@@ -281,7 +336,7 @@ export function Comunidad() {
             <Bienvenida
               yo={yo}
               onNombre={() => setPerfil({})}
-              onPresentarse={() => abrirCompositor('general', '¡Hola! Soy…')}
+              onPresentarse={() => abrirCompositor('general', t.saludo)}
               onComentar={() => (setLista(null), setSeccion('hice'))}
             />
           )}
@@ -290,17 +345,17 @@ export function Comunidad() {
           {error && !sinCuenta && (
             <div className="com-error">
               {error}
-              <button onClick={() => void cargar()}>Reintentar</button>
+              <button onClick={() => void cargar()}>{base.reintentar}</button>
             </div>
           )}
-          {lista === null && !error && <div className="com-cargando">Cargando…</div>}
+          {lista === null && !error && <div className="com-cargando">{base.cargando}</div>}
           {lista?.length === 0 && (
             <div className="com-vacio">
               <div className="com-vacio-logo">
                 <img src="/icon.svg" alt="" />
               </div>
-              <strong>{seccion ? `Aún no hay nada en ${seccionDe(seccion).nombre}` : 'Aún no hay nada aquí'}</strong>
-              <p>{seccion === 'anuncios' ? 'Lo nuevo de Hermit saldrá aquí.' : 'Sé el primero: preséntate o comparte un video que hiciste con Hermit.'}</p>
+              <strong>{seccion ? t.nadaEn(seccionDe(seccion).nombre) : t.nadaAqui}</strong>
+              <p>{seccion === 'anuncios' ? t.nadaAnuncios : t.seElPrimero}</p>
             </div>
           )}
 
@@ -319,7 +374,7 @@ export function Comunidad() {
               ))}
               {mas && (
                 <button className="com-mas" disabled={cargandoMas} onClick={() => void verMas()}>
-                  {cargandoMas ? 'Cargando…' : 'Ver más'}
+                  {cargandoMas ? base.cargando : t.verMas}
                 </button>
               )}
             </div>
@@ -331,15 +386,23 @@ export function Comunidad() {
             <div className="com-comunidad-cabeza">
               <img src="/icon.svg" alt="" />
               <div className="com-comunidad-id">
-                <h2>Comunidad Hermit</h2>
-                <p>Comparte, pregunta y pide lo que le falta.</p>
+                <h2>{t.nombreComunidad}</h2>
+                <p>{t.lema}</p>
               </div>
             </div>
             <div className="com-comunidad-pie">
               <span className="com-stats">
-                <span><b>{feed ? feed.miembros.toLocaleString(IDIOMA) : '–'}</b> miembros</span>
-                <span><b>{feed ? feed.activos.toLocaleString(IDIOMA) : '–'}</b> activos hoy</span>
-                <span><b>1</b> creador</span>
+                <span>
+                  {rico(t.miembros(feed?.miembros ?? 0), {
+                    n: () => <b>{feed ? feed.miembros.toLocaleString(idioma()) : '–'}</b>
+                  })}
+                </span>
+                <span>
+                  {rico(t.activos(feed?.activos ?? 0), {
+                    n: () => <b>{feed ? feed.activos.toLocaleString(idioma()) : '–'}</b>
+                  })}
+                </span>
+                <span>{rico(t.creadores, { n: () => <b>1</b> })}</span>
               </span>
               <span className="com-comunidad-acciones">
                 {caras.length > 0 && (
@@ -351,7 +414,7 @@ export function Comunidad() {
                 )}
                 <button className="com-perfil" disabled={!yo} onClick={() => setPerfil({})}>
                   <Cara autor={yo} tam="chica" />
-                  {yo?.nombre ? 'Tu perfil' : 'Ponte tu nombre'}
+                  {yo?.nombre ? t.tuPerfil : t.ponteNombre}
                 </button>
               </span>
             </div>
@@ -379,7 +442,14 @@ export function Comunidad() {
           onListo={(a) => {
             setFeed((f) => f && { ...f, yo: { ...f.yo, ...a } })
             // Tu nombre y tu foto también en lo que ya está a la vista.
-            setLista((l) => l?.map((p) => ({ ...p, autor: p.autor.id === a.id ? a : p.autor, comentaron: p.comentaron.map((c) => (c.id === a.id ? a : c)) })) ?? l)
+            setLista(
+              (l) =>
+                l?.map((p) => ({
+                  ...p,
+                  autor: p.autor.id === a.id ? a : p.autor,
+                  comentaron: p.comentaron.map((c) => (c.id === a.id ? a : c))
+                })) ?? l
+            )
             const luego = perfil.luego
             setPerfil(null)
             luego?.()

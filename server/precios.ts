@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { guardar } from './disco.ts'
 
@@ -44,14 +45,21 @@ let intento = 0
 export function deLitellm(lista: Record<string, Record<string, unknown>>): Record<string, Precio> {
   const modelos: Record<string, Precio> = {}
   for (const [id, m] of Object.entries(lista)) {
-    if (m?.litellm_provider !== 'openai' || typeof m.input_cost_per_token !== 'number' || typeof m.output_cost_per_token !== 'number') continue
+    if (
+      m?.litellm_provider !== 'openai' ||
+      typeof m.input_cost_per_token !== 'number' ||
+      typeof m.output_cost_per_token !== 'number'
+    )
+      continue
     const tarifa = (fin: string): Tarifa => ({
       entrada: m[`input_cost_per_token${fin}`] as number,
       cache: (m[`cache_read_input_token_cost${fin}`] ?? m[`input_cost_per_token${fin}`]) as number,
       salida: (m[`output_cost_per_token${fin}`] ?? m.output_cost_per_token) as number
     })
     const precio: Precio = tarifa('')
-    const k = Object.keys(m).map((c) => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(c)?.[1]).find(Boolean)
+    const k = Object.keys(m)
+      .map((c) => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(c)?.[1])
+      .find(Boolean)
     if (k) precio.largo = { desde: Number(k) * 1000, ...tarifa(`_above_${k}k_tokens`) }
     modelos[id] = precio
   }
@@ -67,7 +75,8 @@ export function costo(precio: Precio, uso: Uso, leidos = uso.input + uso.cacheRe
 const archivo = () => join(app, 'data', 'precios-codex.json')
 const versionCodex = () => {
   try {
-    return JSON.parse(readFileSync(join(app, 'node_modules', '@openai', 'codex', 'package.json'), 'utf8')).version as string
+    return JSON.parse(readFileSync(join(app, 'node_modules', '@openai', 'codex', 'package.json'), 'utf8'))
+      .version as string
   } catch {
     return ''
   }
@@ -78,14 +87,17 @@ function bajar(): Promise<void> {
     intento = Date.now()
     try {
       const res = await fetch(FUENTE, { signal: AbortSignal.timeout(30_000) })
+      // texto-fijo: solo sale en la consola
       if (!res.ok) throw new Error(`LiteLLM respondió ${res.status}`)
       const modelos = deLitellm(await res.json())
-      if (!Object.keys(modelos).length) throw new Error('la lista de LiteLLM vino sin modelos de OpenAI')
+      if (!Object.keys(modelos).length)
+        // texto-fijo: solo sale en la consola
+        throw new Error('la lista de LiteLLM vino sin modelos de OpenAI')
       tabla = { codex: versionCodex(), fecha: Date.now(), modelos }
       guardar(archivo(), JSON.stringify(tabla))
     } catch (error) {
       // Sin internet se queda la tabla de antes; los turnos sin precio salen con «≥» en la cabecera.
-      console.warn('No se pudieron bajar los precios de Codex:', error instanceof Error ? error.message : error)
+      console.warn('No se pudieron bajar los precios de Codex:', mensaje(error))
     } finally {
       bajando = null
     }

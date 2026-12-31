@@ -1,0 +1,83 @@
+{
+  "formato": "vertical",
+  "aspecto": "vivo",
+  "portada_titulo": "La fruta que gana a todas",
+  "momentos": [
+    {
+      "palabra": "Votaron veinte",
+      "forma": "ranking",
+      "tabla": "votos",
+      "titulo": "Una fruta le ganó a otras 19",
+      "resalta": ["f0"]
+    },
+    {
+      "palabra": "El mango ganó",
+      "titulo": "El mango, con 980 votos",
+      "enfoca": ["f0", "f1", "f2", "f3"]
+    },
+    {
+      "palabra": "Y contra la",
+      "forma": "duelo",
+      "lados": ["mango", "papaya"],
+      "titulo": "El mango pierde en casi todo",
+      "rondas": [
+        {
+          "tabla": "precio",
+          "gana": "menor"
+        },
+        {
+          "tabla": "agua",
+          "gana": "menor"
+        },
+        {
+          "tabla": "dias"
+        }
+      ],
+      "ronda": 1
+    },
+    {
+      "palabra": "En agua también",
+      "ronda": 2
+    },
+    {
+      "palabra": "Pero aguanta",
+      "ronda": 3
+    },
+    {
+      "palabra": "Aun así",
+      "forma": "partes",
+      "tabla": "comida",
+      "titulo": "Casi nadie desayuna fruta",
+      "resalta": ["fruta", "arroz"]
+    },
+    {
+      "palabra": "La fruta se",
+      "enfoca": ["fruta"],
+      "nota": "Menos que la sopa y menos que el pan"
+    },
+    {
+      "palabra": "Dónde se come",
+      "forma": "mapa",
+      "tabla": "kilos",
+      "titulo": "Brasil come más mango que nadie",
+      "resalta": ["BR", "CO", "VE"]
+    },
+    {
+      "palabra": "Brasil va",
+      "enfoca": ["BR", "CO", "VE"]
+    },
+    {
+      "palabra": "La fruta que más",
+      "forma": "tarjeta",
+      "texto": "La más votada no es la más comida",
+      "sub": "Prueba a cambiar un desayuno",
+      "tabla": "votos"
+    }
+  ],
+  "cuentas": [
+    {
+      "cifra": 19,
+      "cuenta": "votos.filas - 1"
+    }
+  ]
+}

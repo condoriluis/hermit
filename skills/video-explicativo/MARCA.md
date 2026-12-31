@@ -14,6 +14,7 @@ Si `marca.py ver` dice `Falta:`, pregúntaselo al usuario en un solo mensaje, an
 - **A dónde invita el final** de cada video (su Telegram, WhatsApp, Instagram, TikTok, YouTube, X, una página o
   ningún lado), con qué nombre de cuenta o canal y, si quiere, una foto para la tarjeta (sin ella va la cara del
   personaje). La frase la propones tú («Si quieres más así, sígueme en Instagram: @cocina.facil.») y se la enseñas.
+  Para sus videos en inglés va otra, en `cierre.frase_en` ([`INGLES.md`](INGLES.md)).
 - **Quién narra**, al final del mensaje, con el bloque de opciones: «El perro salchicha», «Uno nuevo» (desde su foto o
   una descripción: [`personaje/NUEVO.md`](personaje/NUEVO.md)) o «Ninguno».
 

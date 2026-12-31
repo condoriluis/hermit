@@ -3,10 +3,14 @@ El video de misterio y crimen, del proyecto a `out/crimen-<nombre>.mp4`, con el 
 (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
+                                                  [--imagenes chatgpt|gemini|"<modelo de Flow>"]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Lo que el agente deja en el proyecto:
+Un caso nuevo (`expediente.json`) lo hace `components/caso.py`, que dice qué lleva el proyecto. Lo que sigue aquí es para uno de antes
+(`escenas.json`), que se abre, se cambia y se dibuja como siempre.
+
+Lo que el agente deja en un proyecto de antes:
 - `fuentes/caso.md`: la cronología comprobada del caso (nombres, fechas y lugares con su fuente).
 - `guion.md`: la narración (las líneas en negrita son textos en pantalla, no narración).
 - `fuentes/voz/*.wav` (VOZ.md de video-base: ahí la deja `generar_voz`; `public/voz.wav` o `voz.wav` valen como
@@ -49,9 +53,11 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -70,15 +76,12 @@ PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
+imagenes_arg = _args[_args.index("--imagenes") + 1] if "--imagenes" in _args[:-1] else None
 
 # El tratamiento de color de cada `look`, como filtro CSS del medio en la edición (director.LOOKS lleva el mismo
 # mapa): `frio` el del expediente —colores apagados y fríos, el de omisión—, `sepia` el archivo vintage y
 # `color` la imagen tal cual. El grano y la viñeta van siempre sobre el material.
 LOOKS = ("frio", "sepia", "color")
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_escenas() -> tuple[dict, list[str]]:
@@ -293,7 +296,18 @@ def audio(voz: Path, escenas: list[dict], total: float, revision: Path) -> Path:
     return audio_master
 
 
+def es_nuevo() -> bool:
+    """Si el caso va con `expediente.json`: el proyecto nació con la marca de `nuevo.py`, o ya lo tiene."""
+    from hechos import los_pide
+
+    return los_pide(PROYECTO) or (PROYECTO / "expediente.json").exists()
+
+
 def main() -> None:
+    if es_nuevo():
+        # Aparte y no con un import: al lado de este archivo hay un `musica.py` que taparía el de la base.
+        orden = [str(PROYECTO), "revisa" if "--revisa" in _args else "", formato_arg or "", nombre_arg or "", imagenes_arg or ""]
+        sys.exit(subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(SKILL / "components" / "caso.py"), *orden], cwd=PROYECTO).returncode)
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical" u "horizontal".')
@@ -348,13 +362,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    cache = revision / "transcripcion.json"
-    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        reloj.nota("transcripcion", "la de antes, la voz no cambió")
-    else:
-        segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
 
     # 3. Las escenas en la voz: en qué segundo entra cada una
     reloj.paso("escenas…")
@@ -389,6 +397,7 @@ def main() -> None:
     # capas dentro del video, con los tiempos de palabra de la misma transcripción—, en src/edicion.json.
     # Sin .ass ni post-pase de ffmpeg: out/ queda solo con el mp4 final.
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Crimen.tsx")
     # Las palabras entran ya en mayúsculas: el karaoke las pinta así (como el .ass del estilo) y así la medida
     # de grupos_de_lineas es la del texto que se ve — si no, una línea «cabe» en minúsculas y se sale en mayúsculas.
     subs = grupos_de_lineas(
@@ -396,6 +405,8 @@ def main() -> None:
         ESTILOS_SUB["crimen"], ancho, alto)
     director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio="sonido.wav", subs=subs,
                    sonido=pistas(voz, escenas_t, total))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en el top: los cuadros de cada clip van ya sacados a imágenes
     # (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro. La voz y

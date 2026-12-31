@@ -2,7 +2,7 @@
 // sin tocar la ficha ni la voz. Si el archivo no está (un video de antes), todo queda por omisión. La página del motor
 // la lee una vez al abrir (`Video.tsx`) y la sirve `staticFile` igual en el render.
 import { createContext, useContext } from "react";
-import { staticFile } from "remotion";
+import { getRemotionEnvironment, staticFile } from "remotion";
 
 /** Una palabra de subtítulo editada a mano en el Editor: texto y sus segundos en la voz (los mismos que trae la
  *  declaración); `clave`, `caja` e `icono` son las marcas del karaoke (este estilo no las usa: las palabras se
@@ -35,7 +35,33 @@ export type SubtitulosEdicion = {
 export type Entrada = "desenfoque" | "destello" | "fundido";
 export type EscenaEdicion = { entrada?: Entrada };
 
-export type Edicion = { subtitulos?: SubtitulosEdicion; escenas?: Record<string, EscenaEdicion> };
+/** Lo cambiado en una capa editable (los letreros de un lugar): sus textos, su tramo en cuadros y la huella de la capa
+ *  sobre la que se hizo. La escribe Hermit; todo puede faltar o venir mal. */
+export type CapaEdicion = { texto?: unknown; textos?: unknown; f0?: unknown; f1?: unknown; huella?: unknown };
+
+export type Edicion = { subtitulos?: SubtitulosEdicion; escenas?: Record<string, EscenaEdicion>; capas?: Record<string, CapaEdicion> };
+
+const ENTIDADES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const entidades = (t: string) =>
+  t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (e, c: string) =>
+    c[0] === "#" ? String.fromCodePoint(/^#x/i.test(c) ? Number.parseInt(c.slice(2), 16) : Number(c.slice(1))) : (ENTIDADES[c.toLowerCase()] ?? e),
+  );
+/** Los textos visibles de una capa, en orden (los mismos que lee Hermit: `piezasDeTexto` de `shared/recortes.ts`). */
+export const piezasDeTexto = (html: string): string[] => html.split(/<[^>]*>/).map((t) => entidades(t).replace(/\s+/g, " ").trim()).filter(Boolean);
+
+/** La huella de una versión de una capa: la misma que `huellaDeCapa` de `shared/recortes.ts`, con la que Hermit guarda
+ *  cada cambio (`server/stickman-unicos.test.ts` comprueba que dan lo mismo). */
+export const huellaDeCapa = (pieza: unknown, html: unknown, f0: unknown, f1: unknown): string => {
+  const s = JSON.stringify([
+    typeof pieza === "string" ? pieza : "",
+    typeof html === "string" ? piezasDeTexto(html) : [],
+    Math.round(Number(f0)) || 0,
+    Math.round(Number(f1)) || 0,
+  ]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+};
 
 /** Cuánto dura cada entrada, en cuadros. */
 export const DURACION_ENTRADA: Record<Entrada, number> = { desenfoque: 8, destello: 10, fundido: 14 };
@@ -66,11 +92,19 @@ export const leerEdicion = async (): Promise<Edicion> => {
 };
 
 /**
- * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`): se
- * relee cada ~1,5 s y se avisa solo si cambió —la previa en vivo refleja el cambio al momento, sin recargar la
- * página. Devuelve la función que lo para.
+ * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`). En el motor
+ * en vivo de Hermit, la página la entrega en cuanto el Inspector la cambia (`__hermitEdicion`), sin recargar ni
+ * preguntar; fuera de él (el Studio de Remotion) se relee cada ~1,5 s y se avisa solo si cambió. En el
+ * render no se vigila: ya se leyó al abrir, y un video no cambia a mitad de dibujarse. Devuelve la función que lo para.
  */
 export const vigilarEdicion = (poner: (ed: Edicion) => void, cada = 1500): (() => void) => {
+  const oyentes = (globalThis as { __hermitEdicion?: Set<(ed: unknown) => void> }).__hermitEdicion;
+  if (oyentes) {
+    const oir = (ed: unknown) => poner(ed && typeof ed === "object" && !Array.isArray(ed) ? (ed as Edicion) : {});
+    oyentes.add(oir);
+    return () => void oyentes.delete(oir);
+  }
+  if (getRemotionEnvironment().isRendering) return () => {};
   let ultimo = "";
   const id = setInterval(() => {
     void leerEdicion().then((ed) => {

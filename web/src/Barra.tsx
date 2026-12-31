@@ -1,38 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FASES, type AvanceCorto, type Fase, type SessionMeta } from '../../shared/types'
 import { Icono } from './Iconos'
+import { textos } from './textos/index.ts'
+import { alElegir, ESTRECHA, estaPlegada, type Plegado } from './ventana'
 
 /**
  * Lo de la barra lateral que no es la lista en sí (que vive en App): plegarla, y el avance de cada video bajo su título.
  * El avance lo calcula el servidor y lo manda cuando cambia (`server/avances.ts`); aquí solo se dibuja.
  */
 
-/** Lo que eligió el usuario, en una ventana ancha y en una estrecha. Sin elegir, la ancha va abierta y la estrecha plegada. */
-export type Plegado = { ancha?: boolean; estrecha?: boolean }
-/** Con menos de este ancho, la barra se pliega sola. */
-const ESTRECHA = '(width < 900px)'
-
 /**
- * Si la barra lateral está plegada en una columna de iconos, y plegarla o desplegarla. Ctrl+B lo hace desde cualquier
- * sitio, también escribiendo (ningún campo de la app lo usa). En una ventana estrecha se pliega sola. Lo que elijas se
- * recuerda (`elegido`, en localStorage) por separado en ancha y en estrecha: abrirla para mirar algo en una ventana
- * estrecha no la deja abierta en la ancha, ni al revés.
+ * Si la barra lateral está plegada en una columna de iconos; plegarla o desplegarla, y asomarla. Ctrl+B la pliega y la
+ * despliega desde cualquier sitio, también escribiendo (ningún campo de la app lo usa). En una ventana estrecha se pliega
+ * sola y al ensancharla se abre, salvo que hayas elegido otra cosa en esa ventana (`ventana.ts`). Asomarla la abre un
+ * momento, para ver lo que buscas o renombrar un hilo, y no cuenta como elegir.
  */
 export function useBarraPlegada(elegido: Plegado, guardar: (p: Plegado) => void) {
   const [estrecha, setEstrecha] = useState(() => matchMedia(ESTRECHA).matches)
+  const [asomada, asomar] = useState(false)
   useEffect(() => {
     const m = matchMedia(ESTRECHA)
     const cambio = () => setEstrecha(m.matches)
     m.addEventListener('change', cambio)
     return () => m.removeEventListener('change', cambio)
   }, [])
-  const plegada = estrecha ? (elegido.estrecha ?? true) : (elegido.ancha ?? false)
-  // `plegar` es siempre la misma función, y ve lo de ahora: la usan el atajo y Ctrl+K, que no se vuelven a montar.
-  const ahora = useRef({ plegada, estrecha, elegido, guardar })
-  ahora.current = { plegada, estrecha, elegido, guardar }
+  const estado = { elegido, estrecha, asomada }
+  const plegada = estaPlegada(estado)
+  // `plegar` es siempre la misma función, y ve lo de ahora: la usa el atajo, que no se vuelve a montar.
+  const ahora = useRef({ estado, plegada, guardar })
+  ahora.current = { estado, plegada, guardar }
   const plegar = useCallback((si: boolean) => {
-    const { plegada, estrecha, elegido, guardar } = ahora.current
-    if (si !== plegada) guardar({ ...elegido, [estrecha ? 'estrecha' : 'ancha']: si })
+    const { estado, guardar } = ahora.current
+    const nuevo = alElegir(estado, si)
+    asomar(false)
+    if (nuevo !== estado.elegido) guardar(nuevo)
   }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -43,10 +44,10 @@ export function useBarraPlegada(elegido: Plegado, guardar: (p: Plegado) => void)
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
-  return [plegada, plegar] as const
+  return [plegada, plegar, asomar] as const
 }
 
-/** Lo que se dibuja bajo el título de una fila: el texto, lo que dice al pasar el ratón y cuánto va de la barra (0 a 1). */
+/** Lo que se dibuja bajo el título de una fila, en el idioma de ahora (se arma al dibujar): el texto, lo que dice al pasar el ratón y cuánto va de la barra (0 a 1). */
 export type Vista = { texto: string; title: string; parte: number; clase?: 'espera' | 'hecho' }
 
 const nombreDe = (fase: Fase) => FASES.find((f) => f.id === fase)?.nombre ?? fase
@@ -56,12 +57,13 @@ const teEspera = (s: SessionMeta, a: AvanceCorto) => !!a.espera && !s.running &&
 /** Un video: en qué fase va (o que terminó) y cuántas etapas lleva. Los que esperan su turno en un lote, nada: ya lo dicen. */
 export function vistaDeVideo(s: SessionMeta, a?: AvanceCorto): Vista | undefined {
   if (!a?.total || s.pendiente) return undefined
-  if (!a.fase) return { texto: 'Terminado', title: `Terminado: sus ${a.total} etapas están hechas`, parte: 1, clase: 'hecho' }
+  const t = textos('marco').avance
+  if (!a.fase) return { texto: t.terminado, title: t.terminadoAyuda(a.total), parte: 1, clase: 'hecho' }
   const fase = nombreDe(a.fase)
   const espera = teEspera(s, a)
   return {
-    texto: espera ? `${fase} · te espera` : fase,
-    title: `${fase}: ${espera ? 'espera de ti' : 'va'} en «${a.etapa}» · ${a.hechas} de ${a.total} etapas`,
+    texto: espera ? t.teEspera(fase) : fase,
+    title: (espera ? t.esperaDeTi : t.va)(fase, a.etapa ?? '', a.hechas, a.total),
     parte: a.hechas / a.total,
     clase: espera ? 'espera' : undefined
   }
@@ -79,12 +81,19 @@ export function vistaDeLote(videos: SessionMeta[], avances: Record<string, Avanc
   const orden = [...FASES.map((f) => f.id), 'fin' as const].filter((k) => cuantos.has(k))
   const mas = orden.reduce((m, k) => (cuantos.get(k)! > cuantos.get(m)! ? k : m))
   const n = cuantos.get(mas)!
-  const nombre = (k: Fase | 'fin') => (k === 'fin' ? 'Terminados' : nombreDe(k))
+  const t = textos('marco').avance
+  const nombre = (k: Fase | 'fin') => (k === 'fin' ? t.terminados : nombreDe(k))
   const todos = mas === 'fin' && n === videos.length
   const esperan = con.filter(({ s, a }) => teEspera(s, a)).length
   return {
-    texto: todos ? 'Terminados' : mas === 'fin' ? `${n}/${videos.length} terminados` : `${n}/${videos.length} en ${nombre(mas)}`,
-    title: [...orden.map((k) => `${nombre(k)}: ${cuantos.get(k)}`), esperan && `${esperan === 1 ? 'uno te espera' : `${esperan} te esperan`}`].filter(Boolean).join(' · '),
+    texto: todos
+      ? t.terminados
+      : mas === 'fin'
+        ? t.terminadosDe(n, videos.length)
+        : t.enFase(n, videos.length, nombre(mas)),
+    title: [...orden.map((k) => t.porFase(nombre(k), cuantos.get(k)!)), esperan && t.teEsperan(esperan)]
+      .filter(Boolean)
+      .join(' · '),
     parte: con.reduce((t, { a }) => t + a.hechas, 0) / con.reduce((t, { a }) => t + a.total, 0),
     clase: esperan ? 'espera' : todos ? 'hecho' : undefined
   }

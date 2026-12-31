@@ -6,16 +6,17 @@ description: Crea un estilo de video nuevo dentro de Hermit, con su card, a part
 # Nuevo estilo
 
 Trabajas en la carpeta de las skills de Hermit (`<skills>`, donde arrancas). Ahí hay una carpeta por estilo y `video-base`,
-lo que comparten. El estilo nuevo es otra carpeta ahí, `<skills>/<id>/`, y su card va en `<skills>/../data/tus-cards.json`.
+lo que comparten los de video (`guias` es lo mismo para lo que no es video: imágenes, publicaciones, artículos y
+presentaciones; un estilo de video no la usa). El estilo nuevo es otra carpeta ahí, `<skills>/<id>/`, y su card va en `<skills>/../data/tus-cards.json`.
 Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill donde la buscan Claude y Codex.
 
 **No cambies los estilos de Hermit** (`video-el-diff`, `video-explicativo`, `reel-collage`, `video-documental`,
-`frutinovela`, `video-base`, `modelos-3d` y esta): cada versión de Hermit los vuelve a poner como venían. Para partir de uno, cópialo.
+`novela-clips`, `video-base`, `guias`, `modelos-3d` y esta): cada versión de Hermit los vuelve a poner como venían. Para partir de uno, cópialo.
 
 ## Pasos
 
 1. **Entender el video.** Lo que hace falta saber, y nada más: de qué van los videos, cuánto duran, de dónde sale la voz
-   (la graba el usuario, una voz de AI Studio o una de `edge-tts`), si sale una persona o un personaje y cómo se ve. El formato no se
+   (la graba el usuario o una voz de Hermit), si sale una persona o un personaje y cómo se ve. El formato no se
    pregunta: todo estilo hace los dos, vertical (TikTok, Reels, Shorts) y horizontal (YouTube), y el usuario elige uno
    en Hermit cada vez. Si sus ejemplos son de uno solo, el otro lo acomodas tú ([FORMATO.md](../video-base/FORMATO.md)). Si mandó ejemplos, bájalos fuera de las skills, a
    `<skills>/../trabajo/<id>/referencias`, con `python <skills>/video-base/scripts/fuente.py <url> <carpeta>`, y míralos
@@ -24,10 +25,10 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
 2. **Partir del más parecido.** Copia a `<skills>/<id>/` el estilo de Hermit que más se le parece, sin lo que juntó quien
    lo usa (`huellas/`, `series/banco/` y, del reel, `personaje/`):
    - `video-explicativo`: explica algo, un mundo 3D que la cámara recorre, la voz del usuario.
-   - `reel-collage`: sketch de comedia con recortes de la persona sobre fotos reales y voz de `edge-tts`.
+   - `reel-collage`: sketch de comedia con recortes de papel, de sus presentadores dibujados o de la persona, y voz de Hermit.
    - `video-documental`: una toma hablando a cámara, cubierta de material real que cambia cada segundo.
    - `video-el-diff`: noticiero seco con material original de una noticia.
-   - `frutinovela`: personajes generados que hablan con sus voces, clip por clip en Google Flow, sin Remotion.
+   - `novela-clips`: personajes generados que hablan con sus voces, clip por clip en Google Flow, sin Remotion.
    `<id>` va en minúsculas y con guiones (`receta-rapida`), y no es el de ningún estilo que ya exista. En la copia,
    busca el nombre del original (`video-documental`, `reel-collage`…) en todos los archivos y cámbialo por `<id>`:
    algunos scripts se buscan a sí mismos por él, y si no, seguirían usando el original. `video-base` se queda igual.
@@ -36,6 +37,11 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
    ruta completa de la línea `Carpeta:` del mensaje, tal cual (la pone Hermit y su estudio la busca ahí).
    Cambia la plantilla de Remotion, los scripts y los textos de apoyo (guion, escenas) a lo que pide el estilo; quita lo
    que no use. Lo que ya resuelve `video-base` (bajar, transcribir, masterizar, comprobar, la portada) se usa desde ahí.
+   **Que cada video sea único y cierto:** si el estilo cuenta algo real o tiene varias maneras de verse, su `--revisa` lo
+   comprueba con `video-base` ([LEEME.md](../video-base/LEEME.md), «Un estilo nuevo»): los datos contra su fuente
+   (`hechos.py`; su `nuevo.py` llama a `hechos.preparar`), un mínimo de tratamientos y el aviso si se parece a los
+   últimos (`variedad.py`), de 65 a 90 s (`monetizar.comprobar`) y los capítulos de una versión larga (`capitulos.py`).
+   `SKILL.md` promete solo lo que el código hace.
    **Siempre los dos formatos:** Hermit manda `Formato: vertical` o `Formato: horizontal` en el mensaje, la plantilla
    compone el que llegue (1080×1920 o 1920×1080) y `SKILL.md` lleva su sección «Formato», que dice qué hace con cada
    línea y cómo se acomoda en cada uno ([FORMATO.md](../video-base/FORMATO.md)).
@@ -72,15 +78,15 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
    - `lote: { "prefijo": "<algo>-" }` si sirve hacer varios a la vez, uno por enlace.
    - El selector de formato (Vertical u Horizontal) sale solo en las cards con `etapas`: no lleva nada para eso. El de
      la voz (mandarla tú o una de AI Studio), también; si la voz es la grabación a cámara del usuario, `"voz": false`,
-     y si el estilo hace la suya (edge-tts), `"voz": { "propia": "Voz de edge-tts" }`.
+     y si la hace Hermit cuando él no manda la suya, `"voz": { "propia": "Voz generada automáticamente" }`.
    - `"clips": true` solo si el video se arma con clips de `generar_video` de Flow (gastan créditos, como las novelas):
      así sale el selector de modelo de clips y la `Duración:` se reparte en clips de 8 s. Un estilo de archivo, 3D o
      imágenes fijas no lo lleva: no hay clips que elegir ni que repartir (`video-base/DURACION.md`).
 
    Listo cuando el archivo es JSON válido y la card sale en el inicio de Hermit.
 5. **Probar.** Haz dos videos de prueba cortos (de 10 a 15 s) siguiendo la skill nueva, uno vertical y uno horizontal,
-   en `<skills>/../trabajo/<id>/prueba-vertical` y `prueba-horizontal`: si pide la voz del usuario, usa una de
-   `edge-tts` solo para probar. Arregla lo que falle en la skill, no en el video. Listo cuando salen los dos MP4, los
+   en `<skills>/../trabajo/<id>/prueba-vertical` y `prueba-horizontal`: si pide la voz del usuario, prueba con una
+   de Hermit ([VOZ.md](../video-base/VOZ.md)), nunca de fuera. Arregla lo que falle en la skill, no en el video. Listo cuando salen los dos MP4, los
    miraste en una hoja y el horizontal se ve pensado para YouTube, no un vertical estirado.
 6. **Entregar.** Dile al usuario en pocas líneas qué hace su estilo, qué le va a pedir cada vez y dónde están las dos
    pruebas.

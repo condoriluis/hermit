@@ -1,0 +1,25 @@
+{
+  "name": "por-dentro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Dentro out/render.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.540",
+    "manifold-3d": "^3.3.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "remotion": "4.0.540",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/three": "^0.180.0",
+    "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true
+  }
+}

@@ -5,15 +5,31 @@ TikTok, Reels y Shorts enseñan de portada y en la cuadrícula del perfil. Se ha
 renderizado, y no se pregunta: va siempre. El vídeo horizontal no la lleva dentro: la suya es la miniatura de YouTube
 ([abajo](#en-horizontal-la-miniatura-de-youtube)).
 
+El usuario también la cambia desde el Editor: el recuadro «Portada» al principio de la pista de video importa una
+imagen (la escala y recorta a su tamaño en el mismo archivo que pega `unir.py`) o te pide otra; tú puedes ponerla con la
+acción `setCover` del MCP `editor`. En la pestaña «Cuadro del video» del mismo diálogo elige un cuadro del vídeo y le
+edita el título encima (texto, palabras resaltadas, tamaño, altura, contorno y sombra); «Aplicar» la dibuja con
+`portada_sin_ia.mjs` y la página de `scripts/portada_html.mjs`, la misma que enseña su vista previa.
+
+**`portada.json`**, junto a `portada.png` (o `portada/<nombre>.json` junto a `portada/<nombre>.png`), guarda el título
+que propusiste y los ajustes de esa pestaña. `portada_sin_ia.mjs` lo escribe solo. Si haces la portada de otra forma
+(con imagen generada), escríbelo tú, con el título que propones y la letra y el color del estilo, para que el usuario
+parta de ahí:
+
+    {"version": 1, "propuesto": "<EL TÍTULO>", "fuente": "<ruta a la letra del estilo>", "color": "<el de su título>", "resaltar": "<las palabras de color>"}
+
+`fuente` es relativa a la carpeta del JSON o absoluta; `color`, un `#rrggbb` o un nombre de CSS. Lo demás
+(`titulo`, `t`, `tamano`, `posicion`, `contorno`, `sombra`) lo pone el Editor.
+
 ## Cómo se ve
 
 - **Del estilo del vídeo.** Sus colores, su letra, su personaje y su mundo: quien la ve en el perfil la reconoce como
   de la serie. Por eso Codex la hace mirando cuadros del propio vídeo (abajo), y lo que la skill del estilo diga de la
   suya (su personaje, su letra, su sello) gana sobre lo de aquí.
 - **Se lee en miniatura.** En la cuadrícula del perfil mide unos 120 px de ancho: de 2 a 5 palabras enormes (la
-  promesa o la pregunta del gancho, no la primera frase del guion), en español con sus acentos, con contraste fuerte
-  (contorno o sombra). Un solo protagonista grande: la cara, el objeto o la escena que cuenta el vídeo. Nada de letra
-  chica, logos sueltos ni marcos.
+  promesa o la pregunta del gancho, no la primera frase del guion), en el idioma de la pieza y con sus acentos, con
+  contraste fuerte (contorno o sombra). Un solo protagonista grande: la cara, el objeto o la escena que cuenta el vídeo.
+  Nada de letra chica, logos sueltos ni marcos.
 - **Dentro de lo que se ve.** En 1080×1920, el texto y el protagonista van entre los 300 y los 1350 px de alto y los
   120 y los 860 de ancho: arriba y abajo la cuadrícula recorta a 3:4, abajo tapan el texto y la música, y a la derecha
   los botones. Fuera de esa caja, solo fondo.
@@ -23,8 +39,11 @@ renderizado, y no se pregunta: va siempre. El vídeo horizontal no la lleva dent
 En la raíz del proyecto, `portada.png` (si el proyecto entrega varios vídeos, uno por vídeo en
 `portada/<nombre del vídeo>.png`).
 
+Si el `hacer.py` del estilo tiene `--imagenes`, la pide él, de fondo mientras hace el vídeo (`scripts/portada_ia.py`): pásale
+lo de la línea `Imágenes:` (`chatgpt`, `gemini` o el modelo de Flow) y no hagas otra. Lo de abajo es para los demás.
+
 Si el mensaje trae `Imágenes: genéralas en Google Flow…`, la imagen va con `generar_imagen` y formato `9:16`
-([FLOW.md](FLOW.md)): los pasos de abajo, con los tres cuadros en `referencias` y el pedido sin su primer párrafo,
+([FLOW.md](FLOW.md)); con `Imágenes: genéralas con Gemini…`, igual y con `motor: "gemini"`. Son los pasos de abajo, con los tres cuadros en `referencias` y el pedido sin su primer párrafo,
 diciendo `vertical 9:16` en vez de `vertical 2:3 (1024x1536)`, a `portada.jpg`. Flow la deja en ~768×1376: la pasas
 a `portada.png` **a 1080×1920** antes de seguir, o se estira blanda al pegarla:
 `ffmpeg -nostdin -v error -y -i portada.jpg -vf "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920" portada.png`
@@ -41,13 +60,16 @@ al usuario una vez, en llano, que con su cuenta de ChatGPT conectada (Opciones �
     node <base>/scripts/portada_sin_ia.mjs out/<video>.mp4 portada.png --titulo "<EL TÍTULO>" --t <s> [--fuente <la letra del estilo>] [--color <el de su título>]
 
 `--t`, el segundo de su mejor momento: el protagonista grande y a la vista, sin texto del vídeo encima del centro.
+`--resaltar "<palabras>"` pinta esas palabras del color. Sin más banderas, el título se ajusta solo al centro de la caja;
+`--tamano <px>`, `--posicion <0 arriba … 1 abajo>`, `--contorno <em>` y `--sombra <0…1>` lo fijan (son las del Editor).
 Mírala (paso 4) y sigue en el paso 5. **Con ella:**
 
 1. Tres cuadros del vídeo terminado de referencia, de su mejor momento:
    `ffmpeg -nostdin -v error -ss <s> -i out/<video>.mp4 -frames:v 1 -vf scale=540:-2 portada/ref-1.jpg` (y 2 y 3).
    Si la haces mientras renderiza, aún no hay vídeo: sácalos de los cuadros de la revisión (en El Diff,
    `revision/bNN_95.jpg`) con el mismo comando.
-2. El pedido, en inglés, a `portada/pedido.txt`:
+2. El pedido, en inglés, a `portada/pedido.txt`. `in Spanish` es el idioma del título: en una pieza en inglés
+   ([`IDIOMA.md`](IDIOMA.md)) escribe `in English`, también en el horizontal, y nada más cambia.
 
    ```
    Use your built-in image_gen tool (do not draw with code). Generate one image with image_gen, then copy the PNG from $CODEX_HOME/generated_images/... into this working directory as portada.png. Reply only with the file name.

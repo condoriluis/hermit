@@ -3,8 +3,11 @@ import { deTipo, type Card, type PresentacionHecha, type SessionMeta } from '../
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
-import { IDIOMA } from '../../shared/idioma'
+import { fechaCorta } from '../../shared/formato'
+import { urlPieza } from './archivos'
+import { emitir } from './senales'
 
 /**
  * «Mis presentaciones»: las terminadas de las cards que las hacen, de la más nueva a la más vieja. Cada tarjeta es su
@@ -12,27 +15,21 @@ import { IDIOMA } from '../../shared/idioma'
  * (guion, imágenes y los `.pptx`/`.pdf` exportados) a la Papelera.
  */
 
-/** La fecha de una presentación: el día y el mes, con el año solo si no es el de ahora. */
-const fecha = (t: number) => {
-  const d = new Date(t)
-  return d.toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
-}
-
 export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
+  const t = useTextos('galerias').presentaciones
   const [viendo, setViendo] = useState<string | null>(null)
   const presentaciones = datos ? deTipo(datos.piezas, 'presentacion') : []
 
   return (
-    <Galeria
-      titulo="Mis presentaciones"
-      cuenta={datos ? `${presentaciones.length === 1 ? '1 presentación' : `${presentaciones.length} presentaciones`}, de la más nueva a la más vieja.` : !error && 'Buscando las presentaciones terminadas…'}
-    >
+    <Galeria titulo={t.titulo} cuenta={datos ? t.cuenta(presentaciones.length) : !error && t.buscando}>
       {error && <p className="bad small">{error}</p>}
       {!datos ? null : presentaciones.length ? (
-        <Rejilla clase="presentaciones" items={presentaciones}>{(p) => <PresentacionDe key={p.ruta} presentacion={p} onVer={setViendo} />}</Rejilla>
+        <Rejilla clase="presentaciones" items={presentaciones}>
+          {(p) => <PresentacionDe key={p.ruta} presentacion={p} onVer={setViendo} />}
+        </Rejilla>
       ) : (
-        <p className="estilo-vacio">Aún no hay presentaciones. Cada una sale aquí en cuanto su skill la termina.</p>
+        <p className="estilo-vacio">{t.vacio}</p>
       )}
       {viendo && (
         <div className="lightbox" onClick={() => setViendo(null)}>
@@ -49,35 +46,47 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
  */
 function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHecha; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = presentacion.portada ? `/api/piezas/archivo?ruta=${encodeURIComponent(presentacion.portada)}&t=${Math.round(presentacion.t)}` : undefined
+  const textos = useTextos('galerias')
+  const base = useTextos('base')
+  const t = Math.round(presentacion.t)
   const abrir = () => {
-    if (presentacion.sessionId) location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`
-    else if (portada) onVer(portada)
+    if (presentacion.sessionId)
+      location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`
+    else if (presentacion.portada) onVer(urlPieza(presentacion.portada, { t }))
   }
   return (
     <div className="pieza-card">
-      <button className="pieza-borrar" title="Borrar esta presentación" onClick={() => setBorrar(true)}>
+      <button className="pieza-borrar" title={textos.presentaciones.borrarAyuda} onClick={() => setBorrar(true)}>
         ✕
       </button>
       {borrar && (
         <Confirm
-          title={`¿Borrar «${presentacion.titulo}»?`}
-          action="Borrar"
+          title={textos.borrarTitulo(presentacion.titulo)}
+          action={base.borrar}
           danger
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: presentacion.ruta })
-            dispatchEvent(new Event('hermit-videos'))
+            emitir('videos', { borrada: presentacion.ruta })
           }}
         >
-          Su carpeta entera (el guion, las imágenes y los archivos exportados) va a la Papelera de reciclaje, de donde
-          puedes recuperarla.
+          {textos.presentaciones.borrarAviso}
         </Confirm>
       )}
-      <button className="presentacion-tile" title={presentacion.sessionId ? 'Abrir su hilo' : 'Verla'} onClick={abrir}>
-        <span className="presentacion-marco">{portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="diapositivas" />}</span>
+      <button
+        className="presentacion-tile"
+        title={presentacion.sessionId ? textos.abrirHilo : textos.presentaciones.ver}
+        onClick={abrir}
+      >
+        <span className="presentacion-marco">
+          {presentacion.portada ? (
+            <img src={urlPieza(presentacion.portada, { previa: true, t })} alt="" loading="lazy" />
+          ) : (
+            <Icono de="diapositivas" />
+          )}
+        </span>
         <span className="pieza-titulo">{presentacion.titulo}</span>
-        <span className="pieza-dato">{fecha(presentacion.t)}</span>
+        <span className="pieza-dato">{fechaCorta(presentacion.t)}</span>
       </button>
     </div>
   )

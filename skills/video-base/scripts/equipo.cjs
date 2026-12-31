@@ -106,10 +106,14 @@ const falta = (parte, desde) => tiempo(((Date.now() - desde) / 1000) * ((1 - par
 
 const { execFileSync, spawnSync } = require("node:child_process");
 
-/** Los encoders H.264 de hardware que se prueban, con los argumentos de calidad de cada uno (un CRV ~18). */
+/**
+ * Los encoders H.264 de hardware que se prueban, con los argumentos de calidad de cada uno (un CRF ~18): los mismos que
+ * `_ENCODERS` de hermit.py por calidad (un test de server/unir-cache.test.ts los compara). NVENC lleva `-b:v 0` para que
+ * su tasa por defecto no tope a `-cq`; Quick Sync toma NV12.
+ */
 const ENCODERS = {
-  h264_nvenc: { args: (c) => ["-c:v", "h264_nvenc", "-rc", "vbr", "-cq", String(Math.min(51, c)), "-preset", "p4", "-pix_fmt", "yuv420p"] },
-  h264_qsv: { args: (c) => ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", String(Math.min(51, c + 4)), "-pix_fmt", "yuv420p"] },
+  h264_nvenc: { args: (c) => ["-c:v", "h264_nvenc", "-rc", "vbr", "-cq", String(Math.min(51, c)), "-b:v", "0", "-preset", "p4", "-pix_fmt", "yuv420p"] },
+  h264_qsv: { args: (c) => ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", String(Math.min(51, c + 4)), "-pix_fmt", "nv12"] },
   h264_videotoolbox: { args: () => ["-c:v", "h264_videotoolbox", "-q:v", "65"] },
   h264_mf: { args: () => ["-c:v", "h264_mf", "-rate_control", "quality", "-quality", "85"] },
 };

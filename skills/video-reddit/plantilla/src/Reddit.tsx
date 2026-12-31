@@ -5,21 +5,26 @@
  * - La tarjeta vectorial nativa de Reddit (animada con GSAP al inicio).
  * - Los subtítulos palabra por palabra en Varela Round con acento naranja (#FF4500).
  * No hay .ass ni filtros frágiles de ffmpeg: el render exporta el video completo.
+ *
+ * Antes de montar las capas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las palabras y el
+ * tramo de la tarjeta o de una línea de subtítulos, `conCapas`, con la regla de Publicidad); una capa movida corre con
+ * ella sus animaciones, y las palabras de más de una línea se encienden cada una en su parte del tramo (`repartir`).
  */
 import gsap from "gsap";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
-import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, getRemotionEnvironment, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
-import { entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conMaterial, sinPerdidos, type ConEncuadre } from "./material";
+import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion, type EntradaFx } from "./edicion";
 
-const Cuadros: FC<{ id: string; n: number; alfa: boolean }> = ({ id, n, alfa }) => {
+const Cuadros: FC<{ id: string; n: number; alfa: boolean; suyo?: CSSProperties }> = ({ id, n, alfa, suyo }) => {
   const f = Math.min(n - 1, Math.max(0, useCurrentFrame()));
-  return <Img src={staticFile(`_cuadros/${id}/${String(f).padStart(5, "0")}.${alfa ? "png" : "jpg"}`)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />;
+  return <Img src={staticFile(`_cuadros/${id}/${String(f).padStart(5, "0")}.${alfa ? "png" : "jpg"}`)} style={{ width: "100%", height: "100%", objectFit: "cover", ...suyo }} />;
 };
 
 type Capa = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string };
-type Clip = Capa & { html: string };
-type Video = Capa & { src: string; desde: number; velocidad?: number };
+type Clip = Capa & { html: string; editable?: boolean; hueco?: string };
+type Video = Capa & { src: string; desde: number; velocidad?: number; hueco?: string } & ConEncuadre;
 type Escena = { nombre: string; f0: number; f1: number };
 /** Las pistas del monitor en vivo y de la línea de tiempo (`sonido` de edicion.json, lo escribe hacer.py):
  *  la voz, la música en loop con su ducking bajo la voz y cada efecto en su golpe. El video final no las
@@ -38,6 +43,7 @@ type Datos = {
   css: string;
   clips: Clip[];
   videos: Video[];
+  huecos?: unknown;
   pre: string;
   js: string;
   escenas: Escena[];
@@ -75,6 +81,16 @@ const conRutas = (html: string) => html.replace(/(\ssrc=")([^"]+)"/g, (_, a: str
 
 const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/reddit/fonts/${f}`)}")`);
 
+/** En el monitor, un archivo del usuario que ya no está deja ver el del estilo. En el render no: ahí falta de verdad. */
+const enVivo = async (ed: Edicion) =>
+  getRemotionEnvironment().isRendering
+    ? ed
+    : sinPerdidos(ed, async (src) => {
+        const r = await fetch(staticFile(src));
+        void r.body?.cancel();
+        return r.ok;
+      });
+
 function estilo(texto: string, z: number): CSSProperties {
   const o: Record<string, string | number> = { zIndex: z };
   if (!texto) return o as CSSProperties;
@@ -99,27 +115,33 @@ function pieza(nombre: string) {
   return P;
 }
 
-const Capas = memo(({ cuadros }: { cuadros?: boolean }) => (
+/** Todas las capas, montadas siempre (GSAP las busca por su id). `clips` son las de la edición con lo que el Editor les
+ *  cambió. */
+const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]; cuadros?: boolean }) => (
   <>
-    {datos.clips.map((c) => {
+    {clips.map((c) => {
       const P = pieza(c.pieza);
       return <P key={c.id} id={c.id} className={c.cls} style={estilo(c.style, c.z)} data-f0={c.f0} data-f1={c.f1} dangerouslySetInnerHTML={{ __html: conRutas(c.html) }} />;
     })}
-    {datos.videos.map((v) => {
+    {videos.map((v) => {
       const P = pieza(v.pieza);
+      // Un .webm del estilo puede llevar transparencia; uno del usuario va opaco (`con_material.cjs`).
+      const alfa = /\.webm$/i.test(v.src) && !v.encuadre;
       return (
         <P key={v.id} id={v.id} className={v.cls} style={estilo(v.style, v.z)} data-f0={v.f0} data-f1={v.f1}>
           <Sequence from={v.f0} durationInFrames={Math.max(1, v.f1 - v.f0)} premountFor={30} showInTimeline={false} name={v.pieza}>
-            {cuadros === true ? (
-              <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={/\.webm$/i.test(v.src)} />
+            {v.foto ? (
+              <Img src={ruta(v.src)} style={{ width: "100%", height: "100%", ...v.encuadre }} />
+            ) : cuadros === true ? (
+              <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={alfa} suyo={v.encuadre} />
             ) : (
               <OffthreadVideo
                 src={ruta(v.src)}
                 trimBefore={v.desde > 0 ? v.desde : undefined}
                 playbackRate={v.velocidad && v.velocidad !== 1 ? v.velocidad : undefined}
                 muted
-                transparent={/\.webm$/i.test(v.src)}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                transparent={alfa}
+                style={{ width: "100%", height: "100%", objectFit: "cover", ...v.encuadre }}
               />
             )}
           </Sequence>
@@ -134,29 +156,47 @@ export const Reddit: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
-  const [fuentes] = useState(() => delayRender("Las fuentes del estilo Reddit"));
-  const [edicion, setEdicion] = useState<Edicion>({});
+  const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
+  // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
+  const [vista, setVista] = useState<{
+    edicion: Edicion;
+    clips: Clip[];
+    videos: Video[];
+    corridas: Record<string, number>;
+    finales: Record<string, number>;
+  } | null>(null);
 
+  // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
+  // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
+    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Reddit"));
+    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
+      ([, ed]) => {
+        const { clips, videos } = conMaterial(datos, ed);
+        setVista({ edicion: ed, ...conCapas(clips, ed, datos.duracion), videos });
+      },
+    );
+  }, []);
+
+  // La línea de tiempo, una vez montadas las capas. Con `gsap.context`, los `#id` se buscan solo dentro de este video.
+  // Lo que anima una capa movida (su entrada, el karaoke de una línea) se corre con su inicio; su salida (el fundido con
+  // que se va la tarjeta), con su fin.
+  useLayoutEffect(() => {
+    if (!vista) return;
     const ctx = gsap.context(() => {
       if (datos.pre) new Function("gsap", datos.pre)(gsap);
       const tl = gsap.timeline({ paused: true });
       if (datos.js) new Function("gsap", "tl", datos.js)(gsap, tl);
+      correr(tl, raiz.current!, vista, datos.fps);
+      repartir(tl, raiz.current!);
       linea.current = tl;
     }, raiz.current!);
-    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Reddit"));
-    // Las fuentes y la edición a mano (`public/edicion.json`, V8) se leen antes de soltar el cuadro: la entrada de
-    // escena elegida ya está puesta en el primer fotograma. Si el archivo no está, todo queda por omisión.
-    Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion()])
-      .then(([, ed]) => {
-        setEdicion(ed);
-        continueRender(fuentes);
-      });
+    continueRender(fuentes);
     return () => {
       ctx.revert();
       linea.current = null;
     };
-  }, [fuentes]);
+  }, [vista, fuentes]);
 
   useLayoutEffect(() => {
     linea.current?.seek(frame / fps + 1e-4, true);
@@ -174,21 +214,20 @@ export const Reddit: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
         img.addEventListener("error", listo, { once: true });
       });
     void Promise.all(pendientes.map(cargada)).then(() => continueRender(espera));
-  }, [frame, fps]);
+  }, [frame, fps, vista]);
 
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los textos.
-  const entrada = entradaEn(frame, datos.escenas, edicion);
-  const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
+  const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#000", filter: desenfoque(entrada) }}>
       <style>{css}</style>
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+      <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="reddit-frame" style={{ width: datos.ancho, height: datos.alto }}>
-          <Capas cuadros={cuadros} />
+          {vista ? <Capas clips={vista.clips} videos={vista.videos} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
-      {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
+      {entrada ? <Entrada entrada={entrada} /> : null}
       {/* Las pistas del sonido, cada una en su carril de la línea de tiempo; showInTimeline=false para que
           no se lean como escenas. Si la edición no trae `sonido` (una vieja), queda la mezcla única de `audio`. */}
       {S ? (
@@ -222,8 +261,66 @@ export const Reddit: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   );
 };
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
-const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
+/** Corre cada animación de la línea cuyo objetivo está dentro de una capa que el Editor movió o recortó, lo que diga
+ *  `corrimiento`: la entrada y el karaoke van con su inicio, la salida de la tarjeta con su fin. Así no se apaga antes
+ *  de tiempo si se alarga, ni se corta sin apagarse si se acorta. */
+function correr(
+  tl: gsap.core.Timeline,
+  raiz: HTMLElement,
+  cambios: { corridas: Record<string, number>; finales: Record<string, number> },
+  fps: number,
+) {
+  for (const id of new Set([...Object.keys(cambios.corridas), ...Object.keys(cambios.finales)])) {
+    const capa = raiz.querySelector(`#${CSS.escape(id)}`);
+    if (!capa) continue;
+    for (const tw of tl.getChildren(false, true, false)) {
+      const df = corrimiento(tw.vars, id, cambios);
+      if (df && tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
+        tw.startTime(Math.max(0, tw.startTime() + df / fps));
+    }
+  }
+}
+
+/** Las palabras de más de una línea de karaoke cambiada (las copias `data-de` de `conCapas`): la pieza copiada se
+ *  enciende y se apaga una vez, y su tramo se reparte a partes iguales entre ella y sus copias, en orden. Si no es así
+ *  (otra animación), las copias hacen lo mismo que ella a la vez. */
+function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
+  const grupos = new Map<Element, Element[]>();
+  for (const copia of raiz.querySelectorAll("[data-de]")) {
+    const de = copia.getAttribute("data-de") ?? "";
+    const fuente = copia.parentElement?.querySelector(`#${CSS.escape(de)}`);
+    if (fuente) grupos.set(fuente, [...(grupos.get(fuente) ?? []), copia]);
+  }
+  for (const [fuente, copias] of grupos) {
+    const tws = tl
+      .getChildren(false, true, false)
+      .filter((tw) => tw.targets().includes(fuente))
+      .sort((a, b) => a.startTime() - b.startTime());
+    if (tws.length === 2) {
+      const [enciende, apaga] = tws;
+      const ini = enciende.startTime();
+      const d = (apaga.startTime() - ini) / (copias.length + 1);
+      apaga.startTime(ini + d);
+      copias.forEach((c, j) => {
+        tl.set(c, { ...enciende.vars }, ini + (j + 1) * d);
+        tl.set(c, { ...apaga.vars }, ini + (j + 2) * d);
+      });
+    } else for (const tw of tws) for (const c of copias) tl.set(c, { ...tw.vars }, tw.startTime());
+  }
+}
+
+/** El `filter` de «Desenfoque», para el cuadro entero: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en
+ *  los bordes baja al mezclarse con lo que hay fuera y dejaría una línea gris. No es una capa con `backdrop-filter`: con el
+ *  cuadro reducido, como en la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (entrada: EntradaFx | null) => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px) url(#opaco)` : undefined);
+const Opaco: FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+);
+
+/** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
+ *  fundido desde el negro. */
+const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
+  if (entrada.tipo === "desenfoque") return <Opaco />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

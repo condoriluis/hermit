@@ -1,0 +1,235 @@
+{
+  "formato": "horizontal",
+  "version": "larga",
+  "aspecto": "noche",
+  "portada_titulo": "Por qué Roma dejó de crecer",
+  "momentos": [
+    {
+      "palabra": "por",
+      "territorio": "roma_t",
+      "desde": 100,
+      "hasta": 117,
+      "titulo": "¿Por qué Roma dejó de crecer?"
+    },
+    {
+      "palabra": "seis",
+      "territorio": "roma_t",
+      "desde": -500,
+      "hasta": 117,
+      "titulo": "Seis siglos creciendo"
+    },
+    {
+      "palabra": "muros",
+      "frente": "britania",
+      "desde": 122,
+      "hasta": 142,
+      "titulo": "Y de pronto, muros"
+    },
+    {
+      "palabra": "está",
+      "vez": 2,
+      "capitulo": "Una ciudad más"
+    },
+    {
+      "palabra": "hacia",
+      "territorio": "roma_t",
+      "desde": -500,
+      "hasta": -500,
+      "titulo": "Una ciudad con un poco de campo",
+      "con": ["etruscos@-500"]
+    },
+    {
+      "palabra": "sumando",
+      "territorio": "roma_t",
+      "desde": -500,
+      "hasta": -264,
+      "titulo": "Primero, las ciudades de al lado"
+    },
+    {
+      "palabra": "encuentra",
+      "territorio": ["roma_t", "cartago_t"],
+      "desde": -264,
+      "hasta": -264,
+      "titulo": "Al otro lado del mar, Cartago"
+    },
+    {
+      "palabra": "casi",
+      "capitulo": "La guerra que casi la acaba"
+    },
+    {
+      "palabra": "Aníbal",
+      "ruta": "anibal",
+      "desde": "cartago_nova",
+      "hasta": "trebia",
+      "titulo": "Aníbal entra por el norte",
+      "con": ["roma_t@-218", "cartago_t@-218"]
+    },
+    {
+      "palabra": "gana",
+      "ruta": "anibal",
+      "desde": "trebia",
+      "hasta": "cannas",
+      "titulo": "Tres victorias seguidas",
+      "con": ["roma_t@-218"]
+    },
+    {
+      "palabra": "rinde",
+      "ruta": "escipion",
+      "titulo": "Roma lleva la guerra a África",
+      "vista": ["roma", "zama"],
+      "con": ["roma_t@-204", "cartago_t@-204"]
+    },
+    {
+      "palabra": "202",
+      "lugar": "zama",
+      "cuando": "202 a. C.",
+      "escena": {
+        "suelo": "campo",
+        "piezas": { "legionario": 36, "estandarte": 2, "elefante": 4, "enemigo": 24, "cerro": 4 }
+      }
+    },
+    {
+      "palabra": "después",
+      "vez": 2,
+      "territorio": "roma_t",
+      "desde": -202,
+      "hasta": -36,
+      "titulo": "Ya no queda nadie de su tamaño"
+    },
+    {
+      "palabra": "rodeado",
+      "territorio": "roma_t",
+      "desde": -30,
+      "hasta": 14,
+      "titulo": "Un solo Estado alrededor del mar"
+    },
+    {
+      "palabra": "sostenía",
+      "capitulo": "El pan de Roma"
+    },
+    {
+      "palabra": "ciudad",
+      "flujo": "trigo",
+      "titulo": "Doce meses de pan, en barco"
+    },
+    {
+      "palabra": "red",
+      "lugares": [
+        "roma",
+        "cartago",
+        "alejandria",
+        "londinium",
+        "lutecia",
+        "lugdunum",
+        "colonia",
+        "tarraco",
+        "emerita",
+        "volubilis",
+        "salona",
+        "atenas",
+        "bizancio",
+        "efeso",
+        "antioquia"
+      ],
+      "titulo": "Una red de puertos y ciudades",
+      "con": ["roma_t@117"]
+    },
+    {
+      "palabra": "señal",
+      "capitulo": "El tope"
+    },
+    {
+      "palabra": "bosque",
+      "lugar": "teutoburgo",
+      "cuando": "Año 9",
+      "escena": {
+        "suelo": "campo",
+        "hora": "tormenta",
+        "piezas": { "pino": 18, "legionario": 24, "estandarte": 3, "germano": 20, "mata": 4 }
+      }
+    },
+    {
+      "palabra": "morir",
+      "territorio": "roma_t",
+      "desde": 14,
+      "hasta": 68,
+      "titulo": "El consejo de Augusto: no ir más allá",
+      "vista": ["lutecia", "colonia", "salona"]
+    },
+    {
+      "palabra": "Trajano",
+      "territorio": "roma_t",
+      "desde": 91,
+      "hasta": 117,
+      "titulo": "Trajano no hizo caso",
+      "vista": ["roma", "salona", "antioquia"]
+    },
+    {
+      "palabra": "cuánto",
+      "comparacion": {
+        "este": "roma_t@117",
+        "sobre": "BR"
+      },
+      "titulo": "Roma, encima de Brasil"
+    },
+    {
+      "palabra": "gobernaba",
+      "lugar": "alejandria",
+      "cuando": "A pie, a caballo y en barco de vela",
+      "escena": {
+        "suelo": "puerto",
+        "piezas": { "templo": 1, "casa": 5, "galera": 3, "legionario": 6, "caballo": 1, "camello": 1, "fardo": 3 }
+      }
+    },
+    {
+      "palabra": "mismo",
+      "territorio": "roma_t",
+      "desde": 117,
+      "hasta": 130,
+      "titulo": "Adriano devuelve lo recién conquistado"
+    },
+    {
+      "palabra": "entonces",
+      "capitulo": "Los muros"
+    },
+    {
+      "palabra": "122",
+      "frente": "britania",
+      "titulo": "Un muro, otro más arriba y vuelta al primero"
+    },
+    {
+      "palabra": "pasado",
+      "lugar": "adriano",
+      "cuando": "Desde el año 122",
+      "escena": {
+        "suelo": "frontera",
+        "hora": "noche",
+        "piezas": { "muralla": 8, "torre": 2, "legionario": 6, "pino": 12, "montana": 3, "hoguera": 2 }
+      }
+    },
+    {
+      "palabra": "desde",
+      "territorio": "roma_t",
+      "desde": 130,
+      "hasta": 390,
+      "titulo": "Ya no fue crecer: fue aguantar"
+    },
+    {
+      "palabra": "ciudades",
+      "vez": 3,
+      "lugares": [
+        "roma",
+        "londinium",
+        "lutecia",
+        "colonia",
+        "tarraco",
+        "atenas",
+        "bizancio",
+        "alejandria",
+        "antioquia"
+      ],
+      "titulo": "Las ciudades siguen en su sitio",
+      "fronteras": "hoy"
+    }
+  ]
+}

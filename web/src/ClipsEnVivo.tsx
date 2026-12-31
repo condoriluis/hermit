@@ -1,22 +1,35 @@
-import { Fragment, type CSSProperties, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  type CSSProperties,
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import Hls from 'hls.js'
 import { NAVEGADOR_CLIPS, type VivoClip, type VivoEstado, type VivoSegmento } from '../../shared/types'
 import { api, ErrorApi } from './api'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { ACENTOS_CLIP } from '../../shared/clips'
+import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
+import { urlPieza } from './archivos'
+import { pedirCara, seguirVivo, sinTexto } from './envivo'
+import { escuchar } from './senales'
+import { recordar } from './recordado'
 
 /**
  * La sección «En vivo» de Clips: pegas la URL de una emisión y Hermit la graba en un buffer circular de ~10
  * minutos, la transcribe trozo a trozo (Whisper/Parakeet del Python de Hermit) y deja cortar los últimos
  * segundos en vertical u horizontal con el mismo `hacer.py` de los clips por lote: subtítulos karaoke,
- * portada y -14 LUFS, todo local. El estado llega por `/api/en-vivo` y los avisos `hermit-envivo*` del
+ * portada y -14 LUFS, todo local. El estado llega por `/api/en-vivo` y los avisos `envivo` y `envivo-texto` del
  * WebSocket; los clips caen en `out/redes/` del proyecto y entran a «Mis videos».
  */
-
-/** Lo que devuelve `GET /api/en-vivo`: el estado público más la transcripción entera. */
-type VivoCompleto = VivoEstado & { texto: VivoSegmento[] }
 
 const FORMATOS = [
   { v: 'vertical', ico: 'vertical', nombre: 'Vertical', detalle: 'TikTok · Reels · Shorts' },
@@ -33,7 +46,10 @@ const SUBTITULOS = [
 ] as const
 
 // «Sin acento» no va en la paleta: es la opción de que el clip salga sin golpe de color.
-const ACENTOS = [{ v: '', nombre: 'Sin acento', hex: 'transparent' }, ...ACENTOS_CLIP.map((a) => ({ v: a.nombre, nombre: a.nombre[0].toUpperCase() + a.nombre.slice(1), hex: a.hex }))]
+const ACENTOS = [
+  { v: '', nombre: 'Sin acento', hex: 'transparent' },
+  ...ACENTOS_CLIP.map((a) => ({ v: a.nombre, nombre: a.nombre[0].toUpperCase() + a.nombre.slice(1), hex: a.hex }))
+]
 
 // El acento que cada estilo de subtítulo usa por defecto cuando no se elige uno: los `acento` de
 // subtitulos.py, centralizados como tokens en tokens.css. La maqueta pinta la palabra activa con ese
@@ -67,9 +83,6 @@ const PLATAFORMAS = [
 /** La plataforma de una URL de live, para el logo junto al título. */
 const plataformaDe = (url: string) => PLATAFORMAS.find((p) => p.prueba.test(url))
 
-/** `m:ss` para las marcas de la transcripción. */
-const marca = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-
 type StreamLive = NonNullable<VivoEstado['stream']>
 
 /**
@@ -83,7 +96,8 @@ function adjuntarLive(v: HTMLVideoElement, stream: StreamLive): (() => void) | u
     const headers = stream.headers
     if (headers && Object.keys(headers).length) {
       // Solo las que el navegador deja poner: User-Agent, Sec-*, Cookie y demás del navegador son intocables.
-      const PROHIBIDAS = /^(user-agent|sec-|host|cookie|origin|referer|connection|content-|accept-charset|accept-encoding|dnt|expect|keep-alive|te$|trailer|transfer-encoding|upgrade|via|proxy-)/i
+      const PROHIBIDAS =
+        /^(user-agent|sec-|host|cookie|origin|referer|connection|content-|accept-charset|accept-encoding|dnt|expect|keep-alive|te$|trailer|transfer-encoding|upgrade|via|proxy-)/i
       const puestas = Object.entries(headers).filter(([k]) => !PROHIBIDAS.test(k))
       if (puestas.length) {
         h.config.xhrSetup = (xhr) => {
@@ -109,7 +123,14 @@ function adjuntarLive(v: HTMLVideoElement, stream: StreamLive): (() => void) | u
  * entero nítido al 42 % del alto sobre su copia a cover desenfocada (~1,4 % del ancho, boxblur=24
  * proporcional). `directo` (el live ya tiene la proporción) sale entero, contain.
  */
-function pintarCuadro(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, w: number, h: number, modo: string, pos?: { x: number; y: number }) {
+function pintarCuadro(
+  ctx: CanvasRenderingContext2D,
+  v: HTMLVideoElement,
+  w: number,
+  h: number,
+  modo: string,
+  pos?: { x: number; y: number }
+) {
   const vw = v.videoWidth
   const vh = v.videoHeight
   ctx.imageSmoothingEnabled = true
@@ -207,17 +228,14 @@ function VistaClip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // La posición del crop «quien habla» (0–1 del recorrido), la que mide el servidor sobre el buffer.
   const posCara = useRef({ x: 0.5, y: 0.5 })
+  // Si hay stream, no cuál: cada aviso de estado trae un objeto nuevo, y con él se preguntaba otra vez.
+  const hayStream = !!stream
   useEffect(() => {
-    if (reencuadre !== 'persona' || directo || !stream) return
+    if (reencuadre !== 'persona' || directo || !hayStream) return
     let vivo = true
     const preguntar = async () => {
-      try {
-        const r = await fetch(`/api/en-vivo/cara?formato=${formato}`)
-        const d = (await r.json()) as { x?: number; y?: number }
-        if (vivo && typeof d?.x === 'number') posCara.current = { x: d.x, y: typeof d.y === 'number' ? d.y : 0.5 }
-      } catch {
-        /* el live puede estar reiniciando el buffer: se vuelve a preguntar en el siguiente turno */
-      }
+      const pos = await pedirCara(formato)
+      if (vivo && pos) posCara.current = pos
     }
     void preguntar()
     const t = setInterval(() => void preguntar(), 2500)
@@ -225,7 +243,7 @@ function VistaClip({
       vivo = false
       clearInterval(t)
     }
-  }, [reencuadre, formato, directo, stream])
+  }, [reencuadre, formato, directo, hayStream])
   useEffect(() => {
     const cv = canvasRef.current
     const v = video.current
@@ -261,7 +279,10 @@ function VistaClip({
   return (
     <div className="envivo-vista-campo">
       <span className="clips-grupo-titulo">Así quedará el clip</span>
-      <div className={`envivo-vista ${vertical ? 'v' : 'h'} re-${reencuadre}`} style={acentoColor ? ({ '--acento': acentoColor } as CSSProperties) : undefined}>
+      <div
+        className={`envivo-vista ${vertical ? 'v' : 'h'} re-${reencuadre}`}
+        style={acentoColor ? ({ '--acento': acentoColor } as CSSProperties) : undefined}
+      >
         <div className="envivo-vista-fondo" />
         {/* La maqueta vacía solo cuando NO hay live: el marco queda quieto con su texto, sin brillo de
             «cargando» — el hueso es para cuando el directo sí está llegando. */}
@@ -280,9 +301,9 @@ function VistaClip({
           <div className="envivo-vista-portada">
             <b>
               {resaltar
-                ? titulo.split(new RegExp(`(${resaltar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i')).map((p, i) =>
-                    p.toLowerCase() === resaltar.toLowerCase() ? <mark key={i}>{p}</mark> : p
-                  )
+                ? titulo
+                    .split(new RegExp(`(${resaltar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i'))
+                    .map((p, i) => (p.toLowerCase() === resaltar.toLowerCase() ? <mark key={i}>{p}</mark> : p))
                 : titulo}
             </b>
             {gancho.trim() && <span>{gancho.trim()}</span>}
@@ -299,7 +320,9 @@ function VistaClip({
                 </Fragment>
               ))
             ) : (
-              <>Mira cómo <mark style={{ color: colorMarca }}>quedan</mark> las palabras</>
+              <>
+                Mira cómo <mark style={{ color: colorMarca }}>quedan</mark> las palabras
+              </>
             )}
           </p>
         )}
@@ -323,10 +346,60 @@ function VistaClip({
 }
 
 /** El nombre del archivo de un clip listo, para su `<video>` (por `/api/piezas/archivo`, el mismo de las piezas). */
-const srcDe = (clip: VivoClip) => (clip.archivo ? `/api/piezas/archivo?ruta=${encodeURIComponent(clip.archivo)}&t=${clip.t}` : undefined)
+const srcDe = (clip: VivoClip) => (clip.archivo ? urlPieza(clip.archivo, { t: clip.t }) : undefined)
+
+/** Una frase. Recibe sus datos sueltos: solo se dibuja otra vez si el servidor la corrige. */
+const Frase = memo(function Frase({ start, text }: { start: number; text: string }) {
+  return (
+    <p className="envivo-frase">
+      <span className="envivo-marca muted">{mmss(start)}</span> {text}
+    </p>
+  )
+})
+
+/**
+ * La transcripción, aparte del formulario: un live de horas junta miles de frases, y escribir una letra o recibir un aviso
+ * de estado no debe dibujarlas. Por eso todo lo que recibe es estable (`cargando` y `nota`, lo de `sinTexto`, son valores
+ * sueltos y solo van sin frases).
+ */
+const Transcripcion = memo(function Transcripcion({
+  texto,
+  cargando,
+  nota,
+  caja,
+  onScroll
+}: {
+  texto: VivoSegmento[]
+  cargando?: boolean
+  nota?: string
+  caja: RefObject<HTMLDivElement | null>
+  onScroll(): void
+}) {
+  return (
+    <div className="envivo-texto" ref={caja} onScroll={onScroll} aria-live="polite" aria-label="Transcripción en vivo">
+      {texto.length ? (
+        texto.map((s, i) => <Frase key={i} start={s.start} text={s.text} />)
+      ) : cargando ? (
+        // Mientras el directo se estabiliza o llega la primera frase (~1 min), líneas-hueso como una transcripción de
+        // verdad (marca de tiempo + texto) en vez de un texto que parpadea.
+        <div className="envivo-huesos" aria-label="Cargando la transcripción">
+          {[0, 1].map((i) => (
+            <div key={i} className="envivo-hueso-linea">
+              <i className="envivo-hueso-marca" />
+              <i className="envivo-hueso-texto" style={{ width: `${84 - i * 22}%` }} />
+            </div>
+          ))}
+          <p className="muted small envivo-huesos-nota">{nota}</p>
+        </div>
+      ) : (
+        <p className="muted small envivo-texto-vacio">{nota}</p>
+      )}
+    </div>
+  )
+})
 
 export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
-  const [vivo, setVivo] = useState<VivoCompleto | null>(null)
+  const [vivo, setVivo] = useState<VivoEstado | null>(null)
   const [texto, setTexto] = useState<VivoSegmento[]>([])
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
@@ -368,42 +441,28 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     setSonado(!v.muted)
   }
 
-  // El estado al abrir la página (si ya había un live del servidor) y los avisos del WebSocket.
+  // El live y su transcripción: el estado al abrir la página y al reconectar, y los avisos del WebSocket.
+  const live = useRef<ReturnType<typeof seguirVivo>>(null)
   useEffect(() => {
-    api<{ vivo: VivoCompleto | null }>('/api/en-vivo')
-      .then((r) => {
-        setVivo(r.vivo)
-        setTexto(r.vivo?.texto ?? [])
-      })
-      .catch(() => {})
-    const alVivo = (e: Event) => {
-      const v = (e as CustomEvent<VivoEstado | null>).detail
-      // Live cerrado: la mesa vuelve a su estado vacío — la transcripción y la proporción no quedan de antes.
-      if (!v) {
-        setVivo(null)
-        setTexto([])
-        setRatio(0)
-        return
-      }
-      setVivo((antes) => {
-        // El estado no trae la transcripción: se conserva la que ya se tiene.
-        return { ...v, texto: antes?.texto ?? texto }
-      })
-    }
-    const alTexto = (e: Event) => {
-      const p = (e as CustomEvent<{ desde: number; segmentos: VivoSegmento[] }>).detail
-      setTexto((t) => {
-        if (p.desde > t.length) return t // un hueco: se resincroniza con el próximo GET
-        return [...t.slice(0, p.desde), ...p.segmentos]
-      })
-    }
-    addEventListener('hermit-envivo', alVivo)
-    addEventListener('hermit-envivo-texto', alTexto)
+    const seguir = seguirVivo((v) => {
+      setVivo(v)
+      // Live cerrado: la mesa vuelve a su estado vacío, sin la proporción de antes.
+      if (!v) setRatio(0)
+    }, setTexto)
+    live.current = seguir
+    void seguir.leer()
+    const dejar = [
+      escuchar('envivo', seguir.vivo),
+      escuchar('envivo-texto', seguir.texto),
+      // Sin hilo es que se reconectó: mientras no hubo conexión se pudieron perder avisos.
+      escuchar('etapas', (hilo) => {
+        if (!hilo) void seguir.leer()
+      }),
+      seguir.dejar
+    ]
     return () => {
-      removeEventListener('hermit-envivo', alVivo)
-      removeEventListener('hermit-envivo-texto', alTexto)
+      for (const fn of dejar) fn()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // La transcripción hace scroll sola mientras se mira el final; si subes a leer, deja de arrastrar.
@@ -412,10 +471,11 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     if (el && alFinal.current) el.scrollTop = el.scrollHeight
   }, [texto])
 
-  const alBajar = () => {
+  // Siempre la misma función: con una nueva en cada dibujo, `Transcripcion` se dibujaría también.
+  const alBajar = useCallback(() => {
     const el = textoRef.current
     alFinal.current = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 40
-  }
+  }, [])
 
   // La vista previa: el m3u8 del live con hls.js (Chromium no reproduce HLS solo); en Safari, nativo.
   useEffect(() => {
@@ -443,18 +503,17 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     setAviso('')
     try {
       const v = await api<VivoEstado>('/api/en-vivo', { url: u })
-      setVivo({ ...v, texto: [] })
-      setTexto([])
+      live.current?.vivo(v)
       setUrl('')
     } catch (e) {
       // El live pide sesión (Facebook): se fue a Opciones → Redes, donde está el navegador para entrar;
       // la señal la retoma la fila de Facebook al montar. En Edge la ventana ya se abrió sola.
       const datos = e instanceof ErrorApi ? e.datos : undefined
       if (datos?.navegador === 'redes' && datos.enLaApp) {
-        sessionStorage.setItem('hermit-fb-login', '1')
+        recordar('hermit-fb-login', '1', 'sessionStorage')
         location.hash = '/opciones/redes'
       }
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setConectando(false)
     }
@@ -464,7 +523,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     try {
       await api('/api/en-vivo/cerrar', {})
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -485,7 +544,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
       })
       setAviso(`Cortando los últimos ${segundos} s: el clip sale en cuanto el render acaba.`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -493,8 +552,18 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.key.toLowerCase() !== 'c' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return
-      if (vivo && (vivo.estado === 'en-vivo' || vivo.estado === 'conectando' || vivo.estado === 'terminado')) void hacerClip()
+      if (
+        e.key.toLowerCase() !== 'c' ||
+        t.tagName === 'INPUT' ||
+        t.tagName === 'TEXTAREA' ||
+        t.tagName === 'SELECT' ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
+      if (vivo && (vivo.estado === 'en-vivo' || vivo.estado === 'conectando' || vivo.estado === 'terminado'))
+        void hacerClip()
     }
     addEventListener('keydown', tecla)
     return () => removeEventListener('keydown', tecla)
@@ -507,6 +576,9 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
   // Las últimas palabras del segmento más reciente de la transcripción: la maqueta subtitula con lo que
   // el live está diciendo ahora mismo, no con un texto de ejemplo.
   const palabrasClip = useMemo(() => (texto.at(-1)?.text ?? '').split(/\s+/).filter(Boolean).slice(-7), [texto])
+
+  // Con frases no se dice nada: así un aviso de estado no vuelve a dibujar la transcripción.
+  const espera = texto.length ? undefined : sinTexto(vivo)
 
   return (
     <div className="envivo">
@@ -526,7 +598,8 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
         <>
           <section className="clips-panel envivo-entrar">
             <p className="envivo-nota">
-              Pega el enlace de un directo de TikTok, YouTube, Twitch o Kick: Hermit lo graba y te deja sacar clips al momento.
+              Pega el enlace de un directo de TikTok, YouTube, Twitch o Kick: Hermit lo graba y te deja sacar clips al
+              momento.
             </p>
             <div className={`clips-url ${url.trim() && !/^https?:\/\//i.test(url.trim()) ? 'mal' : ''}`}>
               <span className="clips-url-red">
@@ -556,7 +629,11 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
                   <Icono de="globo" /> {navAbierto ? 'Cerrar' : 'Buscar'}
                 </button>
               )}
-              <button className={`clips-pegar envivo-conectar${conectando ? ' on' : ''}`} onClick={() => void conectar()} disabled={conectando || !url.trim()}>
+              <button
+                className={`clips-pegar envivo-conectar${conectando ? ' on' : ''}`}
+                onClick={() => void conectar()}
+                disabled={conectando || !url.trim()}
+              >
                 {conectando && <i className="envivo-espera" aria-hidden />}
                 {conectando ? 'Conectando…' : 'Conectar'}
               </button>
@@ -573,314 +650,341 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
                 ))}
                 <span className="envivo-plataformas-mas muted">y cualquier otro directo</span>
               </span>
-              <button type="button" className="envivo-volver envivo-nav-cerrar" onClick={onVolver} title="Volver a los clips de video">
+              <button
+                type="button"
+                className="envivo-volver envivo-nav-cerrar"
+                onClick={onVolver}
+                title="Volver a los clips de video"
+              >
                 <Icono de="izquierda" /> Video
               </button>
             </div>
             <p className="envivo-pista muted small">
-              El video puede tardar unos segundos en aparecer. Los clips salen un poco detrás del directo: es la grabación.
+              El video puede tardar unos segundos en aparecer. Los clips salen un poco detrás del directo: es la
+              grabación.
             </p>
           </section>
 
           <div className="envivo-mesa">
-          {/* La emisión, a la izquierda: video + estado + cerrar. Si el navegador de la app está abierto
+            {/* La emisión, a la izquierda: video + estado + cerrar. Si el navegador de la app está abierto
               con el live, se pone ENCIMA del video (que sigue montado y grabando): al cerrarlo, el directo
               retoma donde quedó sin recargar el stream. Sin live, el panel queda en su estado vacío. */}
-          <section className="envivo-preview">
-            {vivo?.stream ? (
-              // El marco toma la proporción real del directo: un live vertical (TikTok) se ve como marco
-              // vertical, no como una caja ancha con bandas negras; `--ar` lo calculan las unidades cq*.
-              <div className="envivo-video" style={{ '--ar': String(arDirecto) } as CSSProperties}>
-                <div className={`envivo-video-marco ${arDirecto < 1 ? 'v' : 'h'}`}>
-                  <video
-                    ref={videoRef}
-                    muted
-                    autoPlay
-                    playsInline
-                    onClick={alternarSonido}
-                    onCanPlay={() => setVideoListo(true)}
-                    onLoadedMetadata={(e) => {
-                      const v = e.currentTarget
-                      if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight)
-                    }}
-                  />
-                  {!videoListo && (
-                    <div className="envivo-video-cargando" aria-label="Cargando el directo">
-                      <i />
-                      <p className="muted small">Cargando el directo…</p>
+            <section className="envivo-preview">
+              {vivo?.stream ? (
+                // El marco toma la proporción real del directo: un live vertical (TikTok) se ve como marco
+                // vertical, no como una caja ancha con bandas negras; `--ar` lo calculan las unidades cq*.
+                <div className="envivo-video" style={{ '--ar': String(arDirecto) } as CSSProperties}>
+                  <div className={`envivo-video-marco ${arDirecto < 1 ? 'v' : 'h'}`}>
+                    <video
+                      ref={videoRef}
+                      muted
+                      autoPlay
+                      playsInline
+                      onClick={alternarSonido}
+                      onCanPlay={() => setVideoListo(true)}
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget
+                        if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight)
+                      }}
+                    />
+                    {!videoListo && (
+                      <div className="envivo-video-cargando" aria-label="Cargando el directo">
+                        <i />
+                        <p className="muted small">Cargando el directo…</p>
+                      </div>
+                    )}
+                    <span className="envivo-vivo">
+                      <i />{' '}
+                      {vivo.estado === 'en-vivo'
+                        ? 'EN VIVO'
+                        : vivo.estado === 'conectando'
+                          ? 'CONECTANDO'
+                          : vivo.estado.toUpperCase()}
+                    </span>
+                    {/* Sonido siempre a la vista: toca para dar y para quitar; el video también alterna al clic. */}
+                    <button
+                      className="envivo-sonido"
+                      onClick={alternarSonido}
+                      title={sonado ? 'Quitar el sonido del directo' : 'Darle sonido al directo'}
+                    >
+                      <Icono de={sonado ? 'silencio' : 'sonido'} /> {sonado ? 'Silenciar' : 'Sonido'}
+                    </button>
+                  </div>
+                  {navAbierto && (
+                    <div className="envivo-navegador">
+                      <PanelNavegador hilo={NAVEGADOR_CLIPS} trabajando={false} />
                     </div>
                   )}
-                  <span className="envivo-vivo">
-                    <i /> {vivo.estado === 'en-vivo' ? 'EN VIVO' : vivo.estado === 'conectando' ? 'CONECTANDO' : vivo.estado.toUpperCase()}
-                  </span>
-                  {/* Sonido siempre a la vista: toca para dar y para quitar; el video también alterna al clic. */}
-                  <button className="envivo-sonido" onClick={alternarSonido} title={sonado ? 'Quitar el sonido del directo' : 'Darle sonido al directo'}>
-                    <Icono de={sonado ? 'silencio' : 'sonido'} /> {sonado ? 'Silenciar' : 'Sonido'}
+                </div>
+              ) : (
+                <div className="envivo-sinpreview">
+                  <i
+                    className="envivo-hueso-video"
+                    style={
+                      { '--ar': vivo && plataformaDe(vivo.url)?.id === 'tiktok' ? '9 / 16' : '16 / 9' } as CSSProperties
+                    }
+                    aria-hidden
+                  />
+                  <Icono de={vivo?.estado === 'conectando' ? 'recargar' : 'video'} />
+                  <p>
+                    {!vivo
+                      ? 'Conecta un live arriba: la vista del directo aparece aquí.'
+                      : vivo.estado === 'conectando'
+                        ? 'Conectando la vista previa: en unos segundos se ve el directo desde la propia grabación.'
+                        : 'Este live no suelta un stream que se pueda previsualizar aquí, pero la grabación y los clips funcionan igual.'}
+                  </p>
+                </div>
+              )}
+              {vivo && (
+                <div className="envivo-info">
+                  <div className="envivo-quien">
+                    {plataformaDe(vivo.url) && <Logo de={plataformaDe(vivo.url)!.id} chico />}
+                    <div className="envivo-quien-txt">
+                      <b>{vivo.titulo}</b>
+                      <span className="muted small">
+                        {vivo.canal ? `${vivo.canal} · ` : ''}
+                        {vivo.estado === 'conectando' && 'Conectando al live…'}
+                        {vivo.estado === 'en-vivo' && `Grabando · buffer de ~${vivo.minutos} min`}
+                        {vivo.estado === 'terminado' && 'El live terminó: puedes seguir cortando lo grabado.'}
+                        {vivo.estado === 'error' && `Error: ${vivo.error}`}
+                        {vivo.voz ? ' · transcribiendo' : ' · sin transcripción'}
+                      </span>
+                      {/* La URL del directo: en la app abre el navegador de Hermit en esa emisión (para
+                      investigarla sin salir); fuera de Electron, el enlace normal del sistema. */}
+                      {hayNavegador ? (
+                        <button
+                          type="button"
+                          className={`envivo-url muted small${navAbierto ? ' on' : ''}`}
+                          onClick={alternarNavegador}
+                          title={
+                            navAbierto
+                              ? 'Volver a la vista del directo'
+                              : `Abrir el live en el navegador de Hermit: ${vivo.url}`
+                          }
+                        >
+                          {vivo.url.replace(/^https?:\/\//, '')}
+                        </button>
+                      ) : (
+                        <a
+                          className="envivo-url muted small"
+                          href={vivo.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`Abrir el live: ${vivo.url}`}
+                        >
+                          {vivo.url.replace(/^https?:\/\//, '')}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <button className="clips-pegar envivo-cerrar" onClick={() => void cerrar()}>
+                    Cerrar live
                   </button>
                 </div>
-                {navAbierto && (
-                  <div className="envivo-navegador">
-                    <PanelNavegador hilo={NAVEGADOR_CLIPS} trabajando={false} />
+              )}
+            </section>
+
+            {/* La transcripción y los clips, a la derecha. */}
+            <section className="envivo-lado">
+              <Transcripcion texto={texto} {...espera} caja={textoRef} onScroll={alBajar} />
+
+              <div className="envivo-cuerpo">
+                <VistaClip
+                  formato={formato}
+                  subtitulos={subtitulos}
+                  acento={acento}
+                  portadaTitulo={portadaTitulo}
+                  portadaResaltar={portadaResaltar}
+                  gancho={gancho}
+                  ratio={ratio}
+                  palabras={palabrasClip}
+                  stream={vivo?.stream ?? null}
+                  listo={videoListo}
+                  cargando={
+                    !!vivo &&
+                    (vivo.estado === 'conectando' || vivo.estado === 'en-vivo') &&
+                    (!vivo.stream || !videoListo)
+                  }
+                  video={videoRef}
+                  reencuadre={reencuadre}
+                />
+                <div className="envivo-form">
+                  <div className="envivo-campo">
+                    <span className="clips-grupo-titulo">Clip de los últimos</span>
+                    <div className="envivo-duracion" role="radiogroup" aria-label="Duración del clip">
+                      {DURACIONES.map((d) => (
+                        <button
+                          key={d}
+                          role="radio"
+                          aria-checked={segundos === d}
+                          className={segundos === d ? 'on' : ''}
+                          onClick={() => setSegundos(d)}
+                        >
+                          {d}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="envivo-campo">
+                    <span className="clips-grupo-titulo">Formato</span>
+                    <div className="envivo-segmento" role="radiogroup" aria-label="Formato del clip">
+                      {FORMATOS.map((f) => (
+                        <button
+                          key={f.v}
+                          role="radio"
+                          aria-checked={formato === f.v}
+                          aria-label={`${f.nombre}: ${f.detalle}`}
+                          title={`${f.nombre} · ${f.detalle}`}
+                          className={formato === f.v ? 'on' : ''}
+                          onClick={() => setFormato(f.v)}
+                        >
+                          <Icono de={f.ico} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="envivo-filas">
+                    <div className="envivo-grupo">
+                      <span className="clips-grupo-titulo">Subtítulos</span>
+                      <div className="envivo-chips">
+                        {SUBTITULOS.map((s) => (
+                          <button
+                            key={s.v}
+                            className={subtitulos === s.v ? 'on' : ''}
+                            onClick={() => setSubtitulos(s.v)}
+                          >
+                            {s.nombre}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="envivo-grupo">
+                      <span className="clips-grupo-titulo">Acento</span>
+                      <div className="envivo-acento">
+                        {ACENTOS.map((a) => (
+                          <button
+                            key={a.v || 'ninguno'}
+                            className={`envivo-punto ${acento === a.v ? 'on' : ''}`}
+                            style={a.v ? { background: a.hex } : undefined}
+                            title={a.nombre}
+                            aria-label={a.nombre}
+                            onClick={() => setAcento(a.v)}
+                          >
+                            {!a.v && <Icono de="cerrar" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button className="envivo-extras" onClick={() => setExtras(!extras)} aria-expanded={extras}>
+                    <Icono de={extras ? 'cerrar' : 'mas'} /> Portada y reencuadre
+                  </button>
+                  {extras && (
+                    <div className="envivo-extras-campos">
+                      <input
+                        type="text"
+                        placeholder="Título de la portada (2 a 5 palabras)"
+                        value={portadaTitulo}
+                        onChange={(e) => setPortadaTitulo(e.target.value)}
+                        maxLength={60}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Gancho (tarjeta de los primeros segundos, ≤80)"
+                        value={gancho}
+                        onChange={(e) => setGancho(e.target.value)}
+                        maxLength={80}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Palabra de la portada en el acento (opcional)"
+                        value={portadaResaltar}
+                        onChange={(e) => setPortadaResaltar(e.target.value)}
+                        maxLength={40}
+                      />
+                      <select
+                        value={reencuadre}
+                        onChange={(e) => setReencuadre(e.target.value)}
+                        aria-label="Reencuadre"
+                      >
+                        {REENCUADRES.map((r) => (
+                          <option key={r.v} value={r.v}>
+                            Reencuadre: {r.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="envivo-acciones">
+                    {vivo && error && <p className="bad small">{error}</p>}
+                    {aviso && <p className="muted small envivo-aviso">{aviso}</p>}
+                    <button className="clips-mandar envivo-clip" onClick={() => void hacerClip()} disabled={!enMarcha}>
+                      Hacer clip de {segundos} s<kbd className="envivo-tecla">C</kbd>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="envivo-clips">
+                <div className="clips-hilos-titulo">Clips del live</div>
+                {(vivo?.clips ?? []).length === 0 ? (
+                  <p className="muted small envivo-clips-vacio">
+                    {!vivo
+                      ? 'Los clips del live salen aquí.'
+                      : enMarcha
+                        ? 'Los clips que hagas con C o el botón salen aquí, listos para ver.'
+                        : 'No hay clips de este live.'}
+                  </p>
+                ) : (
+                  <div className="envivo-clips-fila">
+                    {(vivo?.clips ?? []).map((c) => {
+                      const listo = c.estado === 'listo' && srcDe(c)
+                      return (
+                        <div
+                          key={c.id}
+                          className={`envivo-clip-tile ${c.formato === 'horizontal' ? 'h' : 'v'}${listo ? ' ver' : ''}`}
+                          onClick={listo ? () => setViendo(srcDe(c)!) : undefined}
+                          role={listo ? 'button' : undefined}
+                          title={listo ? 'Ver el clip' : undefined}
+                        >
+                          <div className={`envivo-clip-pieza ${c.formato === 'horizontal' ? 'h' : ''}`}>
+                            {listo ? (
+                              <video src={srcDe(c)} muted playsInline preload="metadata" />
+                            ) : c.estado === 'error' ? (
+                              <span className="envivo-clip-icono">
+                                <Icono de="cerrar" />
+                              </span>
+                            ) : (
+                              // En cola o renderizando: la pieza-hueso toma la proporción del clip que sale.
+                              <span className="envivo-clip-hueso" aria-label="El clip se está haciendo" />
+                            )}
+                          </div>
+                          <span className="envivo-clip-info">
+                            <b>Clip {Number(c.nombre.replace(/\D+/g, '')) || c.nombre}</b>
+                            <small
+                              className={
+                                c.estado === 'error' ? 'bad' : c.estado === 'listo' ? 'muted' : 'envivo-trabajando'
+                              }
+                            >
+                              {c.formato === 'horizontal' ? '16:9 · ' : '9:16 · '}
+                              {c.estado === 'cola' && 'en cola'}
+                              {c.estado === 'renderizando' && (c.detalle || 'renderizando…')}
+                              {c.estado === 'listo' && 'listo'}
+                              {c.estado === 'error' && (c.error || 'falló')}
+                            </small>
+                          </span>
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="envivo-sinpreview">
-                <i
-                  className="envivo-hueso-video"
-                  style={{ '--ar': vivo && plataformaDe(vivo.url)?.id === 'tiktok' ? '9 / 16' : '16 / 9' } as CSSProperties}
-                  aria-hidden
-                />
-                <Icono de={vivo?.estado === 'conectando' ? 'recargar' : 'video'} />
-                <p>
-                  {!vivo
-                    ? 'Conecta un live arriba: la vista del directo aparece aquí.'
-                    : vivo.estado === 'conectando'
-                      ? 'Conectando la vista previa: en unos segundos se ve el directo desde la propia grabación.'
-                      : 'Este live no suelta un stream que se pueda previsualizar aquí, pero la grabación y los clips funcionan igual.'}
-                </p>
-              </div>
-            )}
-            {vivo && (
-            <div className="envivo-info">
-              <div className="envivo-quien">
-                {plataformaDe(vivo.url) && <Logo de={plataformaDe(vivo.url)!.id} chico />}
-                <div className="envivo-quien-txt">
-                  <b>{vivo.titulo}</b>
-                  <span className="muted small">
-                    {vivo.canal ? `${vivo.canal} · ` : ''}
-                    {vivo.estado === 'conectando' && 'Conectando al live…'}
-                    {vivo.estado === 'en-vivo' && `Grabando · buffer de ~${vivo.minutos} min`}
-                    {vivo.estado === 'terminado' && 'El live terminó: puedes seguir cortando lo grabado.'}
-                    {vivo.estado === 'error' && `Error: ${vivo.error}`}
-                    {vivo.voz ? ' · transcribiendo' : ' · sin transcripción'}
-                  </span>
-                  {/* La URL del directo: en la app abre el navegador de Hermit en esa emisión (para
-                      investigarla sin salir); fuera de Electron, el enlace normal del sistema. */}
-                  {hayNavegador ? (
-                    <button
-                      type="button"
-                      className={`envivo-url muted small${navAbierto ? ' on' : ''}`}
-                      onClick={alternarNavegador}
-                      title={navAbierto ? 'Volver a la vista del directo' : `Abrir el live en el navegador de Hermit: ${vivo.url}`}
-                    >
-                      {vivo.url.replace(/^https?:\/\//, '')}
-                    </button>
-                  ) : (
-                    <a className="envivo-url muted small" href={vivo.url} target="_blank" rel="noreferrer" title={`Abrir el live: ${vivo.url}`}>
-                      {vivo.url.replace(/^https?:\/\//, '')}
-                    </a>
-                  )}
-                </div>
-              </div>
-              <button className="clips-pegar envivo-cerrar" onClick={() => void cerrar()}>
-                Cerrar live
-              </button>
-            </div>
-            )}
-          </section>
-
-          {/* La transcripción y los clips, a la derecha. */}
-          <section className="envivo-lado">
-            <div
-              className="envivo-texto"
-              ref={textoRef}
-              onScroll={alBajar}
-              aria-live="polite"
-              aria-label="Transcripción en vivo"
-            >
-              {texto.length === 0 ? (
-                !vivo ? (
-                  <p className="muted small envivo-texto-vacio">La transcripción del directo aparece aquí.</p>
-                ) : vivo.estado === 'conectando' || (vivo.voz && vivo.estado === 'en-vivo') ? (
-                  // Mientras el directo se estabiliza o llega la primera frase (~1 min), líneas-hueso como una
-                  // transcripción de verdad (marca de tiempo + texto) en vez de un texto que parpadea. Si los
-                  // trozos se amontonan, se dice cuántos van de retraso: la espera se entiende, no parece rota.
-                  <div className="envivo-huesos" aria-label="Cargando la transcripción">
-                    {[0, 1].map((i) => (
-                      <div key={i} className="envivo-hueso-linea">
-                        <i className="envivo-hueso-marca" />
-                        <i className="envivo-hueso-texto" style={{ width: `${84 - i * 22}%` }} />
-                      </div>
-                    ))}
-                    <p className="muted small envivo-huesos-nota">
-                      {vivo.vozPendientes && vivo.vozPendientes > 2
-                        ? `El transcriptor va con ${vivo.vozPendientes} trozos de retraso: la transcripción llega unos minutos detrás del directo.`
-                        : 'La primera frase tarda ~1 min: el audio se escucha en trozos de 20 s.'}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="muted small envivo-texto-vacio">
-                    {vivo.estado === 'terminado' ? 'El live terminó sin frases transcritas.' : 'Este live no trae voz transcribible: la grabación sigue.'}
-                  </p>
-                )
-              ) : (
-                texto.map((s, i) => (
-                  <p key={i} className="envivo-frase">
-                    <span className="envivo-marca muted">{marca(s.start)}</span> {s.text}
-                  </p>
-                ))
-              )}
-            </div>
-
-            <div className="envivo-cuerpo">
-              <VistaClip
-                formato={formato}
-                subtitulos={subtitulos}
-                acento={acento}
-                portadaTitulo={portadaTitulo}
-                portadaResaltar={portadaResaltar}
-                gancho={gancho}
-                ratio={ratio}
-                palabras={palabrasClip}
-                stream={vivo?.stream ?? null}
-                listo={videoListo}
-                cargando={!!vivo && (vivo.estado === 'conectando' || vivo.estado === 'en-vivo') && (!vivo.stream || !videoListo)}
-                video={videoRef}
-                reencuadre={reencuadre}
-              />
-              <div className="envivo-form">
-              <div className="envivo-campo">
-                <span className="clips-grupo-titulo">Clip de los últimos</span>
-                <div className="envivo-duracion" role="radiogroup" aria-label="Duración del clip">
-                  {DURACIONES.map((d) => (
-                    <button key={d} role="radio" aria-checked={segundos === d} className={segundos === d ? 'on' : ''} onClick={() => setSegundos(d)}>
-                      {d}s
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="envivo-campo">
-                <span className="clips-grupo-titulo">Formato</span>
-                <div className="envivo-segmento" role="radiogroup" aria-label="Formato del clip">
-                  {FORMATOS.map((f) => (
-                    <button
-                      key={f.v}
-                      role="radio"
-                      aria-checked={formato === f.v}
-                      aria-label={`${f.nombre}: ${f.detalle}`}
-                      title={`${f.nombre} · ${f.detalle}`}
-                      className={formato === f.v ? 'on' : ''}
-                      onClick={() => setFormato(f.v)}
-                    >
-                      <Icono de={f.ico} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="envivo-filas">
-                <div className="envivo-grupo">
-                  <span className="clips-grupo-titulo">Subtítulos</span>
-                  <div className="envivo-chips">
-                    {SUBTITULOS.map((s) => (
-                      <button key={s.v} className={subtitulos === s.v ? 'on' : ''} onClick={() => setSubtitulos(s.v)}>
-                        {s.nombre}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="envivo-grupo">
-                  <span className="clips-grupo-titulo">Acento</span>
-                  <div className="envivo-acento">
-                    {ACENTOS.map((a) => (
-                      <button
-                        key={a.v || 'ninguno'}
-                        className={`envivo-punto ${acento === a.v ? 'on' : ''}`}
-                        style={a.v ? { background: a.hex } : undefined}
-                        title={a.nombre}
-                        aria-label={a.nombre}
-                        onClick={() => setAcento(a.v)}
-                      >
-                        {!a.v && <Icono de="cerrar" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <button className="envivo-extras" onClick={() => setExtras(!extras)} aria-expanded={extras}>
-                <Icono de={extras ? 'cerrar' : 'mas'} /> Portada y reencuadre
-              </button>
-              {extras && (
-                <div className="envivo-extras-campos">
-                  <input type="text" placeholder="Título de la portada (2 a 5 palabras)" value={portadaTitulo} onChange={(e) => setPortadaTitulo(e.target.value)} maxLength={60} />
-                  <input type="text" placeholder="Gancho (tarjeta de los primeros segundos, ≤80)" value={gancho} onChange={(e) => setGancho(e.target.value)} maxLength={80} />
-                  <input type="text" placeholder="Palabra de la portada en el acento (opcional)" value={portadaResaltar} onChange={(e) => setPortadaResaltar(e.target.value)} maxLength={40} />
-                  <select value={reencuadre} onChange={(e) => setReencuadre(e.target.value)} aria-label="Reencuadre">
-                    {REENCUADRES.map((r) => (
-                      <option key={r.v} value={r.v}>
-                        Reencuadre: {r.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="envivo-acciones">
-                {vivo && error && <p className="bad small">{error}</p>}
-                {aviso && <p className="muted small envivo-aviso">{aviso}</p>}
-                <button className="clips-mandar envivo-clip" onClick={() => void hacerClip()} disabled={!enMarcha}>
-                  Hacer clip de {segundos} s
-                  <kbd className="envivo-tecla">C</kbd>
-                </button>
-              </div>
-              </div>
-            </div>
-
-            <div className="envivo-clips">
-              <div className="clips-hilos-titulo">Clips del live</div>
-              {(vivo?.clips ?? []).length === 0 ? (
-                <p className="muted small envivo-clips-vacio">
-                  {!vivo
-                    ? 'Los clips del live salen aquí.'
-                    : enMarcha
-                      ? 'Los clips que hagas con C o el botón salen aquí, listos para ver.'
-                      : 'No hay clips de este live.'}
-                </p>
-              ) : (
-                <div className="envivo-clips-fila">
-                  {(vivo?.clips ?? []).map((c) => {
-                    const listo = c.estado === 'listo' && srcDe(c)
-                    return (
-                    <div
-                      key={c.id}
-                      className={`envivo-clip-tile ${c.formato === 'horizontal' ? 'h' : 'v'}${listo ? ' ver' : ''}`}
-                      onClick={listo ? () => setViendo(srcDe(c)!) : undefined}
-                      role={listo ? 'button' : undefined}
-                      title={listo ? 'Ver el clip' : undefined}
-                    >
-                      <div className={`envivo-clip-pieza ${c.formato === 'horizontal' ? 'h' : ''}`}>
-                        {listo ? (
-                          <video src={srcDe(c)} muted playsInline preload="metadata" />
-                        ) : c.estado === 'error' ? (
-                          <span className="envivo-clip-icono">
-                            <Icono de="cerrar" />
-                          </span>
-                        ) : (
-                          // En cola o renderizando: la pieza-hueso toma la proporción del clip que sale.
-                          <span className="envivo-clip-hueso" aria-label="El clip se está haciendo" />
-                        )}
-                      </div>
-                      <span className="envivo-clip-info">
-                        <b>Clip {Number(c.nombre.replace(/\D+/g, '')) || c.nombre}</b>
-                        <small className={c.estado === 'error' ? 'bad' : c.estado === 'listo' ? 'muted' : 'envivo-trabajando'}>
-                          {c.formato === 'horizontal' ? '16:9 · ' : '9:16 · '}
-                          {c.estado === 'cola' && 'en cola'}
-                          {c.estado === 'renderizando' && (c.detalle || 'renderizando…')}
-                          {c.estado === 'listo' && 'listo'}
-                          {c.estado === 'error' && (c.error || 'falló')}
-                        </small>
-                      </span>
-                    </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
+            </section>
           </div>
         </>
       )}

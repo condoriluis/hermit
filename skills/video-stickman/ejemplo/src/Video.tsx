@@ -153,10 +153,16 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const blur = v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7);
   return (
     <AbsoluteFill style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px)` : ""}` }}>
-        <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
-          {ok ? <Escena t={t} revisar={revisar} subtitulos={!limpio} /> : null}
-        </ThreeCanvas>
+      {/* el barrido va en el `filter` del lienzo, con el alfa otra vez a 1: en los bordes baja al mezclarse con lo que hay fuera
+          y dejaría ver el fondo oscuro. Una capa con `backdrop-filter` refleja la imagen con el cuadro reducido (la previa) */}
+      <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+      <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px) url(#opaco)` : ""}` }}>
+        {/* el lienzo entra ya con su escena: si llega después, el primer cuadro de cada pestaña del render sale negro */}
+        {ok ? (
+          <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
+            <Escena t={t} revisar={revisar} subtitulos={!limpio} />
+          </ThreeCanvas>
+        ) : null}
       </AbsoluteFill>
       <Destello t={t} />
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(10,6,2,0.55) 100%)" }} />

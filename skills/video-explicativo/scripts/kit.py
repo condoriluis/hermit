@@ -27,6 +27,7 @@ KIT = SKILL / "KIT.md"
 # biblioteca de modelos (modelos-3d), que los copia a src/modelos/.
 ARCHIVOS = [
     (SRC / "tiempo.ts", "src/tiempo.ts", "El tiempo: todo se ata a la palabra que lo dispara, nunca a cuadros escritos a mano."),
+    (SRC / "idioma.ts", "src/idioma.ts", "El idioma del video, que lleva las cifras que escribe una pieza."),
     (SRC / "mundo" / "encuadra.ts", "src/mundo/encuadra.ts", "Las tomas: qué tiene que verse en cada idea; la cámara sale sola."),
     (SRC / "mundo" / "EnMundo.tsx", "src/mundo/EnMundo.tsx", "Lo 2D clavado en el mundo 3D: se mueve con la cámara."),
     (SRC / "piezas" / "ui.tsx", "src/piezas/ui.tsx", "Cómo entra y sale cada cosa, y lo que marca un texto."),
@@ -42,7 +43,7 @@ ARCHIVOS = [
 FUERA = {"Muestra"}
 
 # Una pieza que se guarda solo importa lo que es de todos los videos.
-PERMITIDOS = re.compile(r"^(react|remotion|three|@remotion/|@react-three/|@phosphor-icons/|\./|\.\./(tema|tiempo|marca|piezas/|mundo/(camara|EnMundo)|escenas/comun|modelos/comun))")
+PERMITIDOS = re.compile(r"^(react|remotion|three|@remotion/|@react-three/|@phosphor-icons/|\./|\.\./(tema|tiempo|idioma|marca|piezas/|mundo/(camara|EnMundo)|escenas/comun|modelos/comun))")
 
 DOC_EXPORT = re.compile(r"/\*\*((?:(?!\*/).)*?)\*/\s*\n\s*export\s+(?:const|function|type)\s+(\w+)", re.S)
 EXPORT = re.compile(r"^export\s+const\s+([A-Z]\w*)\s*:\s*React\.FC", re.M)

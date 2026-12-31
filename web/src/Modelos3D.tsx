@@ -1,9 +1,21 @@
-import { memo, useCallback, type KeyboardEvent as TeclaReact, type PointerEvent as PunteroReact, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  type KeyboardEvent as TeclaReact,
+  type PointerEvent as PunteroReact,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import type { Biblioteca3D, Modelo3D } from '../../shared/types'
+import { idioma } from '../../shared/idioma'
 import { api } from './api'
-import { buscar, indexar } from './buscar3d'
+import { buscar, indexar, nombreDeTipo, paraDeTipo, tipoGuardado } from './buscar3d'
 import { useDesplazando } from './desplazando'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { Acciones3D } from './Modelos3DAcciones'
 import { ANGOSTO, useVisor3D, type ListoVisor, type Visor3D } from './Visor3D'
 import './Modelos3D.css'
@@ -23,30 +35,34 @@ import './Modelos3D.css'
  * se mira, y lo que redibuja la app (los avisos de los hilos) no redibuja los carteles.
  */
 
-type Orden = 'tipo' | 'recientes' | 'nombre'
-const ORDENES: [Orden, string][] = [
-  ['tipo', 'Por tipo'],
-  ['recientes', 'Recientes'],
-  ['nombre', 'A–Z'],
-]
-/** Lo que no dice su tipo, o dice uno que ya no está en `categorias.json`. */
+const ORDENES = ['tipo', 'recientes', 'nombre'] as const
+type Orden = (typeof ORDENES)[number]
+/** Lo que no dice su tipo, o dice uno que ya no está en `categorias.json`. Se compara; se enseña con `nombreDeTipo`. */
 const SIN_TIPO = 'Otros'
 /** Los carteles que se ven al entrar: su foto se pide ya, sin esperar a que el navegador vea que están a la vista. */
 const PRIMEROS = 12
 
-const fecha = (iso?: string) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+const fecha = (iso?: string) =>
+  iso ? new Date(`${iso}T12:00`).toLocaleDateString(idioma(), { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 const porNombre = (a: Modelo3D, b: Modelo3D) => a.nombre.localeCompare(b.nombre, 'es')
 /** ¿Hay una ventana a la vista (la ficha, «Nuevo modelo», «Importar .glb» o un aviso de la app)? Menos `salvo`. */
 const hayVentana = (salvo?: Element | null) =>
-  [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].some((d) => d !== salvo && !salvo?.contains(d) && d.getClientRects().length > 0)
-const escribiendo = (e: Event) => e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].some(
+    (d) => d !== salvo && !salvo?.contains(d) && d.getClientRects().length > 0
+  )
+const escribiendo = (e: Event) =>
+  e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 
 /** La última biblioteca leída: al volver a la sección se ve al instante y se vuelve a leer detrás. */
 let guardada: Biblioteca3D | null = null
 /** Si Hermit abre en esta sección, la lista se pide al cargar el código, sin esperar a que React arme la app. */
-let pedida: Promise<Biblioteca3D> | null = typeof location !== 'undefined' && location.hash.startsWith('#/modelos-3d') ? api<Biblioteca3D>('/api/modelos3d') : null
+let pedida: Promise<Biblioteca3D> | null =
+  typeof location !== 'undefined' && location.hash.startsWith('#/modelos-3d')
+    ? api<Biblioteca3D>('/api/modelos3d')
+    : null
 
 export const Modelos3D = memo(function Modelos3D() {
+  const t = useTextos('galerias').modelos
   const [biblioteca, setBiblioteca] = useState<Biblioteca3D | null>(guardada)
   const [error, setError] = useState('')
   const [busca, setBusca] = useState('')
@@ -57,10 +73,12 @@ export const Modelos3D = memo(function Modelos3D() {
   const raiz = useRef<HTMLDivElement>(null)
   const rejilla = useRef<HTMLDivElement>(null)
   const cargar = () =>
-    (pedida ?? api<Biblioteca3D>('/api/modelos3d')).finally(() => (pedida = null)).then(
-      (b) => setBiblioteca((guardada = b)),
-      (e) => setError(e.message)
-    )
+    (pedida ?? api<Biblioteca3D>('/api/modelos3d'))
+      .finally(() => (pedida = null))
+      .then(
+        (b) => setBiblioteca((guardada = b)),
+        (e) => setError(e.message)
+      )
   useEffect(() => void cargar(), [])
   // Al entrar se arman primero los carteles que caben en la pantalla y los demás en el cuadro siguiente: los 103 de una
   // vez eran una tarea de 60 ms antes de ver el primero.
@@ -72,8 +90,8 @@ export const Modelos3D = memo(function Modelos3D() {
     const cuadro = requestAnimationFrame(() => (despues = window.setTimeout(() => setTodos(true))))
     return () => (cancelAnimationFrame(cuadro), clearTimeout(despues))
   }, [biblioteca, todos])
-  // `desplazando` mientras se mueve y hasta 200 ms después (el CSS quita el ratón a la rejilla).
-  useDesplazando(raiz)
+  // Solo la rejilla: el buscador, las pestañas y el orden siguen respondiendo al ratón.
+  useDesplazando(rejilla)
   const modelos = useMemo(() => biblioteca?.modelos ?? [], [biblioteca])
   // El visor 3D, uno solo mientras la sección está abierta (`Visor3D.tsx`). Con el ratón 350 ms sobre un cartel, ya
   // prepara su modelo: casi siempre es el que se va a abrir, y su ficha lo tiene al instante.
@@ -118,10 +136,17 @@ export const Modelos3D = memo(function Modelos3D() {
     },
     [visor]
   )
-  const nombres = biblioteca?.categorias.map((c) => c.nombre) ?? []
-  const tipoDe = (m: Modelo3D) => (m.categoria && nombres.includes(m.categoria) ? m.categoria : SIN_TIPO)
+  const nombres = biblioteca?.categorias.map((c) => tipoGuardado(c.nombre)) ?? []
+  const tipoDe = (m: Modelo3D) => {
+    const suyo = tipoGuardado(m.categoria ?? '')
+    return nombres.includes(suyo) ? suyo : SIN_TIPO
+  }
   const tipos = [...nombres, SIN_TIPO]
-    .map((nombre) => ({ nombre, para: biblioteca?.categorias.find((c) => c.nombre === nombre)?.para ?? '', cuantos: modelos.filter((m) => tipoDe(m) === nombre).length }))
+    .map((nombre) => ({
+      nombre,
+      para: biblioteca?.categorias.find((c) => tipoGuardado(c.nombre) === nombre)?.para ?? '',
+      cuantos: modelos.filter((m) => tipoDe(m) === nombre).length
+    }))
     .filter((t) => t.cuantos)
   const indices = useMemo(() => modelos.map(indexar), [modelos])
   const tipoExiste = !tipo || tipos.some((t) => t.nombre === tipo)
@@ -132,7 +157,11 @@ export const Modelos3D = memo(function Modelos3D() {
   const hayBusqueda = busca.trim().length > 0
   const posicion = (m: Modelo3D) => (nombres.includes(tipoDe(m)) ? nombres.indexOf(tipoDe(m)) : nombres.length)
   const comparar = (a: Modelo3D, b: Modelo3D) =>
-    orden === 'recientes' ? (b.actualizado ?? '').localeCompare(a.actualizado ?? '') || porNombre(a, b) : orden === 'nombre' ? porNombre(a, b) : posicion(a) - posicion(b) || porNombre(a, b)
+    orden === 'recientes'
+      ? (b.actualizado ?? '').localeCompare(a.actualizado ?? '') || porNombre(a, b)
+      : orden === 'nombre'
+        ? porNombre(a, b)
+        : posicion(a) - posicion(b) || porNombre(a, b)
   // El orden en que se ven, que es también el que siguen ← y → en la ficha: buscando, el más parecido primero.
   const enOrden = buscar(indices, busca)
     .filter((r) => !tipo || tipoDe(r.modelo) === tipo)
@@ -152,7 +181,11 @@ export const Modelos3D = memo(function Modelos3D() {
       } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= tipos.length + 1) {
         setTipo(e.key === '1' ? null : tipos[Number(e.key) - 2].nombre)
         // Si el cartel que tenía el foco ya no está, el foco va al primero de los que quedan.
-        requestAnimationFrame(() => document.activeElement === document.body && (rejilla.current?.querySelector<HTMLElement>('.m3d-cartel') ?? campo.current)?.focus())
+        requestAnimationFrame(
+          () =>
+            document.activeElement === document.body &&
+            (rejilla.current?.querySelector<HTMLElement>('.m3d-cartel') ?? campo.current)?.focus()
+        )
       }
     }
     addEventListener('keydown', tecla)
@@ -177,7 +210,9 @@ export const Modelos3D = memo(function Modelos3D() {
   function cerrar() {
     const id = abierto
     setAbierto(null)
-    requestAnimationFrame(() => (rejilla.current?.querySelector<HTMLElement>(`[data-id="${id}"]`) ?? campo.current)?.focus())
+    requestAnimationFrame(() =>
+      (rejilla.current?.querySelector<HTMLElement>(`[data-id="${id}"]`) ?? campo.current)?.focus()
+    )
   }
 
   /** En las pestañas, ← y → pasan a la de al lado y la eligen. */
@@ -196,17 +231,17 @@ export const Modelos3D = memo(function Modelos3D() {
     <div className="m3d" ref={raiz}>
       <header className="m3d-cabeza">
         <div>
-          <h1>Modelos 3D</h1>
+          <h1>{t.titulo}</h1>
           <p>
-            Lo que ya está hecho para tus videos. Antes de modelar algo, el agente busca aquí; lo nuevo que hace, lo guarda aquí.
-            {modelos.length > 0 && <span className="m3d-teclas"> Con el teclado, / busca y del 1 al {tipos.length + 1} se elige el tipo.</span>}
+            {t.intro}
+            {modelos.length > 0 && <span className="m3d-teclas"> {t.teclas(Math.min(tipos.length + 1, 9))}</span>}
           </p>
         </div>
-        <label className="m3d-busca" title="Tecla /">
+        <label className="m3d-busca" title={t.teclaBuscar}>
           <Icono de="buscar" />
           <input
             ref={campo}
-            placeholder="Buscar: caja, dinero, se abre…"
+            placeholder={t.buscar}
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             onKeyDown={(e) => {
@@ -221,7 +256,11 @@ export const Modelos3D = memo(function Modelos3D() {
             }}
           />
           {busca && (
-            <button title="Borrar la búsqueda" aria-label="Borrar la búsqueda" onClick={() => (setBusca(''), campo.current?.focus())}>
+            <button
+              title={t.borrarBusqueda}
+              aria-label={t.borrarBusqueda}
+              onClick={() => (setBusca(''), campo.current?.focus())}
+            >
               <Icono de="cerrar" />
             </button>
           )}
@@ -231,27 +270,27 @@ export const Modelos3D = memo(function Modelos3D() {
 
       {biblioteca && modelos.length > 0 && (
         <div className="m3d-barra">
-          <div className="m3d-tipos" role="tablist" aria-label="Tipos" onKeyDown={entrePestanas}>
-            {[{ nombre: null, para: '', cuantos: modelos.length }, ...tipos].map((t, i) => (
+          <div className="m3d-tipos" role="tablist" aria-label={t.tipos} onKeyDown={entrePestanas}>
+            {[{ nombre: null, para: '', cuantos: modelos.length }, ...tipos].map((x, i) => (
               <button
-                key={t.nombre ?? ''}
+                key={x.nombre ?? ''}
                 role="tab"
-                aria-selected={tipo === t.nombre}
-                tabIndex={tipo === t.nombre || (!tipoExiste && !t.nombre) ? 0 : -1}
-                className={tipo === t.nombre ? 'on' : ''}
-                title={`${t.para ? `${t.para} ` : ''}(tecla ${i + 1})`}
-                onClick={() => setTipo(t.nombre)}
+                aria-selected={tipo === x.nombre}
+                tabIndex={tipo === x.nombre || (!tipoExiste && !x.nombre) ? 0 : -1}
+                className={tipo === x.nombre ? 'on' : ''}
+                title={i < 9 ? t.tipoAyuda(paraDeTipo(x.para), i + 1) : paraDeTipo(x.para)}
+                onClick={() => setTipo(x.nombre)}
               >
-                {t.nombre ?? 'Todos'} <span>{t.cuantos}</span>
+                {x.nombre ? nombreDeTipo(x.nombre) : t.todos} <span>{x.cuantos}</span>
               </button>
             ))}
           </div>
-          <label className="m3d-orden" title="Ordenar">
+          <label className="m3d-orden" title={t.ordenar}>
             <Icono de="ordenar" />
-            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label="Ordenar">
-              {ORDENES.map(([o, texto]) => (
+            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label={t.ordenar}>
+              {ORDENES.map((o) => (
                 <option key={o} value={o}>
-                  {texto}
+                  {t.orden[o]}
                 </option>
               ))}
             </select>
@@ -260,11 +299,13 @@ export const Modelos3D = memo(function Modelos3D() {
       )}
       {biblioteca && (hayBusqueda || elegido) && enOrden.length > 0 && (
         <div className="m3d-cuenta">
-          <strong>{enOrden.length === 1 ? '1 modelo' : `${enOrden.length} modelos`}</strong>
-          {elegido && ` de ${elegido.nombre}`}
-          {hayBusqueda && ` con «${busca.trim()}»`}
-          {elegido?.para && !hayBusqueda && <span> · {elegido.para}</span>}
-          {hayBusqueda && <span className="m3d-pista"> · Enter abre el primero</span>}
+          {rico(t.cuenta(enOrden.length, !!elegido, hayBusqueda), {
+            b: (x) => <strong>{x}</strong>,
+            tipo: () => elegido && nombreDeTipo(elegido.nombre),
+            busca: () => busca.trim()
+          })}
+          {elegido?.para && !hayBusqueda && <span> · {paraDeTipo(elegido.para)}</span>}
+          {hayBusqueda && <span className="m3d-pista"> · {t.enter}</span>}
         </div>
       )}
       {error && <p className="bad small">{error}</p>}
@@ -276,17 +317,24 @@ export const Modelos3D = memo(function Modelos3D() {
           ))}
         </div>
       ) : biblioteca && !modelos.length ? (
-        <Vacio titulo="La biblioteca está vacía" texto="Cada video que haga un modelo 3D lo deja aquí, con su foto y para qué sirve." />
+        <Vacio titulo={t.vacia} texto={t.vaciaTexto} />
       ) : biblioteca && !enOrden.length ? (
-        <Vacio titulo={`Ningún modelo${tipo ? ` de ${tipo}` : ''}${hayBusqueda ? ` con «${busca.trim()}»` : ''}`} texto="El siguiente video que lo necesite lo hará y lo guardará aquí.">
+        <Vacio titulo={t.ninguno(tipo ? nombreDeTipo(tipo) : '', busca.trim())} texto={t.ningunoTexto}>
           <button className="m3d-boton" onClick={() => (setBusca(''), setTipo(null))}>
-            Ver todos
+            {t.verTodos}
           </button>
         </Vacio>
       ) : (
         <div className="m3d-rejilla" ref={rejilla} onKeyDown={moverse}>
           {(todos ? enOrden : enOrden.slice(0, 2 * PRIMEROS)).map((m, i) => (
-            <Cartel key={m.id} modelo={m} tipo={tipo ? undefined : tipoDe(m)} pronto={i < PRIMEROS} onAbrir={setAbierto} onPreparar={preparar} />
+            <Cartel
+              key={m.id}
+              modelo={m}
+              tipo={tipo ? undefined : tipoDe(m)}
+              pronto={i < PRIMEROS}
+              onAbrir={setAbierto}
+              onPreparar={preparar}
+            />
           ))}
         </div>
       )}
@@ -317,7 +365,9 @@ export const Modelos3D = memo(function Modelos3D() {
             setTipo(t === SIN_TIPO ? null : t)
             setBusca('')
             setAbierto(null)
-            requestAnimationFrame(() => raiz.current?.querySelector<HTMLElement>('.m3d-tipos [aria-selected="true"]')?.focus())
+            requestAnimationFrame(() =>
+              raiz.current?.querySelector<HTMLElement>('.m3d-tipos [aria-selected="true"]')?.focus()
+            )
           }}
         />
       )}
@@ -333,7 +383,14 @@ function useCopiar() {
     const t = setTimeout(() => setCopiado(null), 1600)
     return () => clearTimeout(t)
   }, [copiado])
-  return [copiado, (id: string) => navigator.clipboard.writeText(id).then(() => setCopiado(id), () => {})] as const
+  return [
+    copiado,
+    (id: string) =>
+      navigator.clipboard.writeText(id).then(
+        () => setCopiado(id),
+        () => {}
+      )
+  ] as const
 }
 
 /** Lo que el ratón se queda en un cartel antes de cargar su giro (ms): cruzarlo de camino a otro no lo carga. */
@@ -347,7 +404,20 @@ const PREPARA = 350
  * giros, y los que ya se vieron no se quedan ocupando memoria ni capas de la tarjeta gráfica. Con el teclado, la tecla C
  * copia su nombre. `tipo`, si no se está filtrando por uno; `pronto`, si se ve al entrar.
  */
-const Cartel = memo(function Cartel({ modelo, tipo, pronto, onAbrir, onPreparar }: { modelo: Modelo3D; tipo?: string; pronto: boolean; onAbrir(id: string): void; onPreparar(id: string): void }) {
+const Cartel = memo(function Cartel({
+  modelo,
+  tipo,
+  pronto,
+  onAbrir,
+  onPreparar
+}: {
+  modelo: Modelo3D
+  tipo?: string
+  pronto: boolean
+  onAbrir(id: string): void
+  onPreparar(id: string): void
+}) {
+  const t = useTextos('galerias').modelos
   const video = useRef<HTMLVideoElement>(null)
   const [vivo, setVivo] = useState(false)
   const [girando, setGirando] = useState(false)
@@ -378,7 +448,12 @@ const Cartel = memo(function Cartel({ modelo, tipo, pronto, onAbrir, onPreparar 
       aria-keyshortcuts="C"
       // Con el ratón abre al apretar, como los menús del sistema (un clic de persona dura unos 100 ms); con el teclado,
       // Enter. Copiar su nombre no la abre.
-      onPointerDown={(e) => e.pointerType === 'mouse' && e.button === 0 && !(e.target as HTMLElement).closest('.m3d-copiar') && onAbrir(modelo.id)}
+      onPointerDown={(e) =>
+        e.pointerType === 'mouse' &&
+        e.button === 0 &&
+        !(e.target as HTMLElement).closest('.m3d-copiar') &&
+        onAbrir(modelo.id)
+      }
       onClick={(e) => !(e.target as HTMLElement).closest('.m3d-copiar') && onAbrir(modelo.id)}
       onKeyDown={(e) => {
         if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -393,26 +468,45 @@ const Cartel = memo(function Cartel({ modelo, tipo, pronto, onAbrir, onPreparar 
     >
       <span className="m3d-foco" />
       {modelo.vista ? (
-        <img className="m3d-foto" src={modelo.vista} alt="" loading={pronto ? 'eager' : 'lazy'} fetchPriority={pronto ? 'high' : 'auto'} decoding="async" draggable={false} />
+        <img
+          className="m3d-foto"
+          src={modelo.vista}
+          alt=""
+          loading={pronto ? 'eager' : 'lazy'}
+          fetchPriority={pronto ? 'high' : 'auto'}
+          decoding="async"
+          draggable={false}
+        />
       ) : (
-        <span className="m3d-sin">Sin foto</span>
+        <span className="m3d-sin">{t.sinFoto}</span>
       )}
       {vivo && (
-        <video ref={video} className="m3d-giro" src={modelo.giro} muted loop autoPlay playsInline disablePictureInPicture disableRemotePlayback onPlaying={() => setGirando(true)} />
+        <video
+          ref={video}
+          className="m3d-giro"
+          src={modelo.giro}
+          muted
+          loop
+          autoPlay
+          playsInline
+          disablePictureInPicture
+          disableRemotePlayback
+          onPlaying={() => setGirando(true)}
+        />
       )}
-      {tipo && <span className="m3d-tipo">{tipo}</span>}
+      {tipo && <span className="m3d-tipo">{nombreDeTipo(tipo)}</span>}
       {/* Para el ratón; con el teclado es la tecla C, o «Copiar» en la ficha. */}
       <span
         aria-hidden="true"
         className={`m3d-copiar${copiado ? ' hecho' : ''}`}
-        title={`Copiar su nombre («${modelo.id}») para pedírselo al agente (tecla C)`}
+        title={t.copiarAyuda(modelo.id)}
         onClick={(e) => {
           e.stopPropagation()
           copiar(modelo.id)
         }}
       >
         <Icono de={copiado ? 'palomita' : 'copiar'} />
-        <span>{copiado ? 'Copiado' : modelo.id}</span>
+        <span>{copiado ? t.copiado : modelo.id}</span>
       </span>
       <span className="m3d-pie">
         <strong>{modelo.nombre}</strong>
@@ -460,7 +554,20 @@ const VAIVEN = 24
  * dejaste; un clic sin arrastrar no lo para; la rueda lo acerca hacia el ratón y el doble clic lo deja como estaba. Va
  * con la `key` del modelo: al pasar a otro, empieza de cero.
  */
-function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; listo: ListoVisor; modelo: Modelo3D; onPaso(paso: number): void; onTecla(tecla: string): void }) {
+function Escena({
+  visor,
+  listo,
+  modelo,
+  onPaso,
+  onTecla
+}: {
+  visor: Visor3D
+  listo: ListoVisor
+  modelo: Modelo3D
+  onPaso(paso: number): void
+  onTecla(tecla: string): void
+}) {
+  const t = useTextos('galerias').modelos
   const entera = !!modelo.vuelta
   const conVisor = visor.hay && !!modelo.visor
   const [visorListo, setVisorListo] = useState(false)
@@ -517,7 +624,14 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
   const mano = useRef<HTMLVideoElement>(null)
   /** El video que se recorre a mano: la vuelta, o sin ella el mismo giro. */
   const recorrido = () => (entera ? mano.current : solo.current)
-  const arrastre = useRef<{ x: number; y: number; ancho: number; seMovio: boolean; desde: { altura: number; paso: number }; fase: number } | null>(null)
+  const arrastre = useRef<{
+    x: number
+    y: number
+    ancho: number
+    seMovio: boolean
+    desde: { altura: number; paso: number }
+    fase: number
+  } | null>(null)
   const donde = useRef({ altura: ALTURA_FOTO, paso: 0 })
   const saltando = useRef(false)
   const pendiente = useRef<number | null>(null)
@@ -538,7 +652,10 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
       if (Math.abs(otra - antes) < 0.001) return
       e.preventDefault()
       const caja = el.getBoundingClientRect()
-      if (antes === 1) setHacia(`${(((e.clientX - caja.left) / caja.width) * 100).toFixed(1)}% ${(((e.clientY - caja.top) / caja.height) * 100).toFixed(1)}%`)
+      if (antes === 1)
+        setHacia(
+          `${(((e.clientX - caja.left) / caja.width) * 100).toFixed(1)}% ${(((e.clientY - caja.top) / caja.height) * 100).toFixed(1)}%`
+        )
       cercaYa.current = otra
       setCerca(otra)
     }
@@ -567,7 +684,10 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
   }
   /** Mueve la vuelta: `pasos` de 10° de lado y `alturas` de arriba abajo, desde `desde`. */
   function mover(desde: { altura: number; paso: number }, pasos: number, alturas: number) {
-    donde.current = { paso: (((desde.paso + pasos) % PASOS) + PASOS) % PASOS, altura: Math.max(0, Math.min(ALTURAS - 1, desde.altura + alturas)) }
+    donde.current = {
+      paso: (((desde.paso + pasos) % PASOS) + PASOS) % PASOS,
+      altura: Math.max(0, Math.min(ALTURAS - 1, desde.altura + alturas))
+    }
     ir(tiempoDe(donde.current))
   }
   // Con Mayús y las flechas, lo mismo que arrastrando: de lado gira 10°, arriba y abajo cambia de altura.
@@ -599,7 +719,7 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
         ancho: e.currentTarget.clientWidth,
         seMovio: false,
         desde: donde.current,
-        fase: s?.duration ? Math.sin((s.currentTime / s.duration) * 2 * Math.PI) : 0,
+        fase: s?.duration ? Math.sin((s.currentTime / s.duration) * 2 * Math.PI) : 0
       }
     },
     onPointerMove(e: PunteroReact<HTMLDivElement>) {
@@ -636,7 +756,7 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
       setCerca(1)
       setAMano(false)
       solo.current?.play().catch(() => {})
-    },
+    }
   }
   const acercado = cerca > 1 ? { transform: `scale(${cerca})`, transformOrigin: hacia } : undefined
   const alSaltar = () => {
@@ -646,7 +766,11 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
     if (t !== null) ir(t)
   }
   return (
-    <div ref={escena} className={`m3d-ficha-escena${sola && !visorListo ? ' se-gira' : ''}`} {...(sola && !visorListo ? eventos : {})}>
+    <div
+      ref={escena}
+      className={`m3d-ficha-escena${sola && !visorListo ? ' se-gira' : ''}`}
+      {...(sola && !visorListo ? eventos : {})}
+    >
       <div className="m3d-foco" />
       {sola ? (
         <video
@@ -686,13 +810,13 @@ function Escena({ visor, listo, modelo, onPaso, onTecla }: { visor: Visor3D; lis
       {sola && !aMano && cerca === 1 && (
         <span className="m3d-arrastra">
           <Icono de="girar" />
-          {visorListo || entera ? (matchMedia(ANGOSTO).matches ? 'Arrastra para verlo por todos lados' : 'Arrastra para verlo por todos lados; la rueda lo acerca') : 'Arrastra para girarlo'}
+          {visorListo || entera ? (matchMedia(ANGOSTO).matches ? t.arrastra : t.arrastraYRueda) : t.arrastraGirar}
         </span>
       )}
-      <button className="m3d-paso izq" title="El anterior (←)" aria-label="El anterior" onClick={() => onPaso(-1)}>
+      <button className="m3d-paso izq" title={t.anteriorTecla} aria-label={t.anterior} onClick={() => onPaso(-1)}>
         <Icono de="anterior" />
       </button>
-      <button className="m3d-paso der" title="El siguiente (→)" aria-label="El siguiente" onClick={() => onPaso(1)}>
+      <button className="m3d-paso der" title={t.siguienteTecla} aria-label={t.siguiente} onClick={() => onPaso(1)}>
         <Icono de="siguiente" />
       </button>
     </div>
@@ -710,7 +834,7 @@ function Ficha({
   onIr,
   onPaso,
   onBuscar,
-  onTipo,
+  onTipo
 }: {
   visor: Visor3D
   listo: ListoVisor
@@ -723,6 +847,8 @@ function Ficha({
   onBuscar(texto: string): void
   onTipo(tipo: string): void
 }) {
+  const t = useTextos('galerias').modelos
+  const base = useTextos('base')
   const [copiado, copiar] = useCopiar()
   const dialogo = useRef<HTMLDivElement>(null)
   // Al abrir, el foco entra a la ficha: lo que se teclea ya no va al buscador ni a la rejilla de atrás.
@@ -733,7 +859,9 @@ function Ficha({
   /** Pasa al de al lado sin que el foco se salga: el botón que lo tenía se va con el modelo de antes. */
   const pasar = (paso: number) => {
     onPaso(paso)
-    requestAnimationFrame(() => dialogo.current?.contains(document.activeElement) || dialogo.current?.focus({ preventScroll: true }))
+    requestAnimationFrame(
+      () => dialogo.current?.contains(document.activeElement) || dialogo.current?.focus({ preventScroll: true })
+    )
   }
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -748,7 +876,10 @@ function Ficha({
     return () => removeEventListener('keydown', tecla)
   })
   /** Lo que toma el foco en la ficha, en orden. */
-  const enfocables = () => [...(dialogo.current?.querySelectorAll<HTMLElement>('button, [href], select, input, [tabindex="0"]') ?? [])].filter((x) => x.offsetParent)
+  const enfocables = () =>
+    [...(dialogo.current?.querySelectorAll<HTMLElement>('button, [href], select, input, [tabindex="0"]') ?? [])].filter(
+      (x) => x.offsetParent
+    )
   /** Tab da la vuelta dentro de la ficha, sin salir a la rejilla de atrás. */
   function sinSalir(e: TeclaReact<HTMLDivElement>) {
     if (e.key !== 'Tab' || !dialogo.current) return
@@ -764,8 +895,20 @@ function Ficha({
   const necesita = modelo.usa.map((id) => todos.find((m) => m.id === id) ?? { id, nombre: id, fuera: true })
 
   return (
-    <div className="m3d-velo" onPointerDown={(e) => (desdeElVelo.current = e.target === e.currentTarget)} onClick={(e) => desdeElVelo.current && e.target === e.currentTarget && onCerrar()}>
-      <div ref={dialogo} className="m3d-ficha" role="dialog" aria-modal="true" aria-label={modelo.nombre} tabIndex={-1} onKeyDown={sinSalir}>
+    <div
+      className="m3d-velo"
+      onPointerDown={(e) => (desdeElVelo.current = e.target === e.currentTarget)}
+      onClick={(e) => desdeElVelo.current && e.target === e.currentTarget && onCerrar()}
+    >
+      <div
+        ref={dialogo}
+        className="m3d-ficha"
+        role="dialog"
+        aria-modal="true"
+        aria-label={modelo.nombre}
+        tabIndex={-1}
+        onKeyDown={sinSalir}
+      >
         <Escena
           key={modelo.id}
           visor={visor}
@@ -781,11 +924,11 @@ function Ficha({
           }}
         />
         <div className="m3d-ficha-texto">
-          <button className="m3d-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
+          <button className="m3d-cerrar" title={t.cerrarTecla} aria-label={base.cerrar} onClick={onCerrar}>
             <Icono de="cerrar" />
           </button>
-          <button className="m3d-ficha-tipo" title={`Ver los de ${tipo}`} onClick={() => onTipo(tipo)}>
-            {tipo}
+          <button className="m3d-ficha-tipo" title={t.verTipo(nombreDeTipo(tipo))} onClick={() => onTipo(tipo)}>
+            {nombreDeTipo(tipo)}
           </button>
           <div>
             <h2>{modelo.nombre}</h2>
@@ -795,7 +938,7 @@ function Ficha({
 
           {modelo.hace?.length ? (
             <div className="m3d-bloque">
-              <h3>Qué puede hacer</h3>
+              <h3>{t.puede}</h3>
               <ul className="m3d-puede">
                 {modelo.hace.map((h) => (
                   <li key={h}>
@@ -808,10 +951,10 @@ function Ficha({
           ) : null}
 
           <div className="m3d-bloque">
-            <h3>Se encuentra por</h3>
+            <h3>{t.seEncuentra}</h3>
             <p className="m3d-etiquetas">
               {modelo.etiquetas.map((e) => (
-                <button key={e} title={`Buscar «${e}»`} onClick={() => onBuscar(e)}>
+                <button key={e} title={t.buscarEtiqueta(e)} onClick={() => onBuscar(e)}>
                   {e}
                 </button>
               ))}
@@ -819,7 +962,7 @@ function Ficha({
           </div>
 
           <dl className="m3d-datos">
-            <dt>En el código</dt>
+            <dt>{t.codigo}</dt>
             <dd>
               {modelo.exporta.map((n) => (
                 <code key={n}>{n}</code>
@@ -827,12 +970,12 @@ function Ficha({
             </dd>
             {necesita.length > 0 && (
               <>
-                <dt>Necesita</dt>
+                <dt>{t.necesita}</dt>
                 <dd>
                   {/* Los de la plantilla (como icono-3d) no se enseñan aquí: van de nombre, sin enlace. */}
                   {necesita.map((m) =>
                     'fuera' in m ? (
-                      <code key={m.id} title="Viene con la plantilla de los videos">
+                      <code key={m.id} title={t.deLaPlantilla}>
                         {m.nombre}
                       </code>
                     ) : (
@@ -844,26 +987,24 @@ function Ficha({
                 </dd>
               </>
             )}
-            <dt>Salió de</dt>
+            <dt>{t.salio}</dt>
             <dd>
               {modelo.origen ?? '—'}
               {modelo.creado && <span className="m3d-suave"> · {fecha(modelo.creado)}</span>}
             </dd>
             {modelo.actualizado && modelo.actualizado !== modelo.creado && (
               <>
-                <dt>Mejorado</dt>
+                <dt>{t.mejorado}</dt>
                 <dd>{fecha(modelo.actualizado)}</dd>
               </>
             )}
           </dl>
 
           <div className="m3d-usar">
-            <span>
-              Para usarlo, pídeselo al agente por su nombre: <code>{modelo.id}</code>
-            </span>
+            <span>{rico(t.usar, { id: () => <code>{modelo.id}</code> })}</span>
             <button className="m3d-boton" onClick={() => copiar(modelo.id)}>
               <Icono de={copiado ? 'palomita' : 'copiar'} />
-              {copiado ? 'Copiado' : 'Copiar'}
+              {copiado ? t.copiado : base.copiar}
             </button>
           </div>
         </div>

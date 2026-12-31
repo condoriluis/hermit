@@ -5,6 +5,8 @@
 // El monitor de Hermit (web/src/Monitor.tsx) la mueve con mensajes:
 //   { vivo: 'ir', t } · { vivo: 'play' } · { vivo: 'pausa' } · { vivo: 'velocidad', x } · { vivo: 'silencio', si }
 //   { vivo: 'bucle', si, desde?, hasta? } · { vivo: 'soltar' } (quita lo elegido)
+//   { vivo: 'edicion', edicion? } (la edición a mano nueva; sin ella, se relee `public/edicion.json`)
+//   { vivo: 'sondear', si } (que recorra el video para avisar sus piezas, o que pare: solo mientras alguien las muestra)
 // y ella le avisa:
 //   { vivo: 'listo', duracion, fps, ancho, alto } · { vivo: 'tiempo', t, playing } · { vivo: 'escenas', escenas, audios }
 //   { vivo: 'elegido', elemento } · { vivo: 'tecla', code, shift } · { vivo: 'error', mensaje }
@@ -21,9 +23,42 @@ import 'hermit:raiz'
 // en vivo oiga y muestre todas las pistas. 50 cubre cualquier edición real; cada etiqueta es un <audio> quieto.
 const MAX_AUDIOS = 50
 
-const avisar = (m) => parent.postMessage(m, '*')
+const VENTANA = globalThis.__hermitVentana ?? '*'
+const avisar = (m) => parent.postMessage(m, VENTANA)
 // Los errores sueltos ya los avisa la página (server/motor.ts), desde antes de que cargue el proyecto; aquí, los de React.
 const fallo = (e) => avisar({ vivo: 'error', mensaje: String(e?.message ?? e ?? 'Error').slice(0, 400) })
+
+/**
+ * La edición a mano (`public/edicion.json`, V8) sin recargar la página. El Inspector la manda al cambiarla, antes de
+ * guardarla: desde ese momento es la que vale aquí, y la plantilla que la pida (`fetch(staticFile('edicion.json'))`)
+ * recibe esa y no la del disco, que llega un rato después. Lo que se haya apuntado en `__hermitEdicion` (lo pone
+ * server/motor.ts) la recibe en el acto; si nadie se apuntó (una plantilla que la lee una vez al montar), se vuelve a
+ * montar el video en el mismo cuadro, sin recargar el código.
+ */
+const URL_EDICION = new URL(`${globalThis.remotion_staticBase ?? ''}/edicion.json`, location.href).href
+const fetchDelDisco = globalThis.fetch.bind(globalThis)
+let edicionViva
+globalThis.fetch = (pedido, opciones) => {
+  const url = typeof pedido === 'string' || pedido instanceof URL ? String(pedido) : pedido?.url
+  if (edicionViva === undefined || new URL(url, location.href).href !== URL_EDICION)
+    return fetchDelDisco(pedido, opciones)
+  return Promise.resolve(new Response(JSON.stringify(edicionViva), { headers: { 'content-type': 'application/json' } }))
+}
+/** Pone la edición nueva (la del mensaje o, sin ella, la del disco). Dice si alguien la recibió en el acto. */
+async function ponerEdicion(m) {
+  const ed =
+    'edicion' in m
+      ? m.edicion
+      : await fetchDelDisco(URL_EDICION, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => undefined)
+  if (ed === undefined) return true
+  edicionViva = ed && typeof ed === 'object' && !Array.isArray(ed) ? ed : {}
+  const oyentes = globalThis.__hermitEdicion
+  if (!oyentes?.size) return false
+  for (const f of oyentes) f(edicionViva)
+  return true
+}
 
 /**
  * El video que registra el proyecto: `registerRoot` y `<Composition>` solo lo anotan (los cambia server/motor.ts). Es el
@@ -31,16 +66,24 @@ const fallo = (e) => avisar({ vivo: 'error', mensaje: String(e?.message ?? e ?? 
  */
 async function composicion() {
   const Raiz = globalThis.__hermitRaiz
-  if (!Raiz) throw new Error('El proyecto no llama a registerRoot.')
+  if (!Raiz) throw new Error(globalThis.__hermitTextos.sinRegisterRoot)
   globalThis.__hermitComposiciones = []
   const r = createRoot(document.createElement('div'))
   flushSync(() => r.render(<Raiz />))
   r.unmount()
   const todas = globalThis.__hermitComposiciones
   const c = todas.find((x) => !x.still) ?? todas[0]
-  if (!c) throw new Error('El proyecto no registra ningún video (<Composition>).')
+  if (!c) throw new Error(globalThis.__hermitTextos.sinComposicion)
   const props = c.defaultProps ?? {}
-  const meta = c.calculateMetadata ? ((await c.calculateMetadata({ defaultProps: props, props, abortSignal: new AbortController().signal, compositionId: c.id, isRendering: false })) ?? {}) : {}
+  const meta = c.calculateMetadata
+    ? ((await c.calculateMetadata({
+        defaultProps: props,
+        props,
+        abortSignal: new AbortController().signal,
+        compositionId: c.id,
+        isRendering: false
+      })) ?? {})
+    : {}
   return {
     component: c.component ?? lazy(c.lazyComponent),
     props: meta.props ?? props,
@@ -91,16 +134,30 @@ function leer(seqs, c) {
         .sort((a, b) => a.desde - b.desde),
       audios: seqs
         .filter((s) => (s.type === 'audio' || s.type === 'video') && typeof s.src === 'string' && !s.muted)
-        .map((s) => ({ src: s.src, desde: seg(abs(s)), hasta: seg(abs(s) + s.duration), recorte: seg(s.startMediaFrom ?? 0) })),
+        .map((s) => ({
+          src: s.src,
+          desde: seg(abs(s)),
+          hasta: seg(abs(s) + s.duration),
+          recorte: seg(s.startMediaFrom ?? 0)
+        }))
     }
   }
   return {
     escenas: escenas
-      .map((s) => ({ nombre: s.displayName || nombreDe(s.singleChildComponent), desde: seg(abs(s)), hasta: seg(abs(s) + s.duration) }))
+      .map((s) => ({
+        nombre: s.displayName || nombreDe(s.singleChildComponent),
+        desde: seg(abs(s)),
+        hasta: seg(abs(s) + s.duration)
+      }))
       .sort((a, b) => a.desde - b.desde),
     audios: seqs
       .filter((s) => (s.type === 'audio' || s.type === 'video') && typeof s.src === 'string' && !s.muted)
-      .map((s) => ({ src: s.src, desde: seg(abs(s)), hasta: seg(abs(s) + s.duration), recorte: seg(s.startMediaFrom ?? 0) }))
+      .map((s) => ({
+        src: s.src,
+        desde: seg(abs(s)),
+        hasta: seg(abs(s) + s.duration),
+        recorte: seg(s.startMediaFrom ?? 0)
+      }))
   }
 }
 
@@ -108,7 +165,8 @@ const tieneFondo = (n) => {
   const cs = getComputedStyle(n)
   return cs.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(cs.backgroundColor)
 }
-const propio = (n) => /^(IMG|VIDEO|CANVAS|svg)$/.test(n.tagName) || [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())
+const propio = (n) =>
+  /^(IMG|VIDEO|CANVAS|svg)$/.test(n.tagName) || [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())
 
 /** Los componentes de los que sale un nodo, del más cercano al más lejano, hasta el del video: su nombre y su fibra. */
 function cadena(n, c) {
@@ -117,7 +175,12 @@ function cadena(n, c) {
   for (let f = k && n[k]; f && todos.length < 40; f = f.return) {
     const t = f.type
     if (t === c.component) break
-    const nombre = typeof t === 'function' ? t.displayName || t.name : t && typeof t === 'object' ? nombreDe(t.render) || nombreDe(t.type) || t.displayName : ''
+    const nombre =
+      typeof t === 'function'
+        ? t.displayName || t.name
+        : t && typeof t === 'object'
+          ? nombreDe(t.render) || nombreDe(t.type) || t.displayName
+          : ''
     if (nombre && /^[A-Z]/.test(nombre) && !todos.some((x) => x.nombre === nombre)) todos.push({ nombre, f })
   }
   return todos
@@ -142,7 +205,8 @@ function elegirCon(p, c) {
     const d = document.createElement('div')
     d.style.cssText = `position:fixed;pointer-events:none;z-index:10;display:none;box-sizing:border-box;border-radius:3px;border:1.5px ${fija ? 'solid' : 'dashed'} #e8a33d;${fija ? 'box-shadow:0 0 0 9999px rgba(15,14,12,0.18)' : ''}`
     const l = document.createElement('span')
-    l.style.cssText = 'position:absolute;left:-1.5px;padding:1px 6px;border-radius:4px;background:#e8a33d;color:#1b1408;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+    l.style.cssText =
+      'position:absolute;left:-1.5px;padding:1px 6px;border-radius:4px;background:#e8a33d;color:#1b1408;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
     d.append(l)
     document.body.append(d)
     return d
@@ -194,7 +258,10 @@ function elegirCon(p, c) {
   }
 
   const archivo = (src) => decodeURIComponent(String(src).split(/[?#]/)[0].split('/').pop() ?? '')
-  const limpio = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+  const limpio = (s) =>
+    String(s ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
   /** El trozo de `r` que cae dentro del cuadro del video. */
   const dentro = (r, m) => {
     const x = Math.max(r.left, m.x)
@@ -207,24 +274,64 @@ function elegirCon(p, c) {
     const tag = n.tagName
     const todos = cadena(n, c).map((x) => x.nombre)
     // Un lienzo puede ser el 3D o un video que Remotion dibuja ahí.
-    const lienzo = todos.some((x) => /Video/.test(x)) ? 'video' : todos.some((x) => /Three|Canvas|Fiber/.test(x)) ? '3d' : 'imagen'
-    const tipo = tag === 'IMG' ? 'imagen' : tag === 'VIDEO' ? 'video' : tag === 'CANVAS' ? lienzo : tag === 'svg' ? 'dibujo' : propio(n) ? 'texto' : 'forma'
-    const texto = tag === 'IMG' ? n.alt || archivo(n.currentSrc || n.src) : tag === 'VIDEO' ? archivo(n.currentSrc || n.src) : tag === 'CANVAS' ? '' : limpio(n.innerText || n.textContent)
+    const lienzo = todos.some((x) => /Video/.test(x))
+      ? 'video'
+      : todos.some((x) => /Three|Canvas|Fiber/.test(x))
+        ? '3d'
+        : 'imagen'
+    const tipo =
+      tag === 'IMG'
+        ? 'imagen'
+        : tag === 'VIDEO'
+          ? 'video'
+          : tag === 'CANVAS'
+            ? lienzo
+            : tag === 'svg'
+              ? 'dibujo'
+              : propio(n)
+                ? 'texto'
+                : 'forma'
+    const texto =
+      tag === 'IMG'
+        ? n.alt || archivo(n.currentSrc || n.src)
+        : tag === 'VIDEO'
+          ? archivo(n.currentSrc || n.src)
+          : tag === 'CANVAS'
+            ? ''
+            : limpio(n.innerText || n.textContent)
     const caja = { x: (r.x - m.x) / m.w, y: (r.y - m.y) / m.h, w: r.w / m.w, h: r.h / m.h }
     const componentes = todos.filter((x) => !INTERNOS.test(x)).slice(0, 3)
     return { tipo, texto: texto.slice(0, 90), componentes, caja, t: p.getCurrentFrame() / c.fps, clave: claveDe(n, c) }
   }
-  const etiqueta = (d) => [d.componentes[0], d.texto || { imagen: 'Imagen', video: 'Video', '3d': 'El 3D', dibujo: 'Dibujo', forma: 'Forma', texto: 'Texto' }[d.tipo]].filter(Boolean).join(' · ')
+  const etiqueta = (d) =>
+    [
+      d.componentes[0],
+      d.texto ||
+        { imagen: 'Imagen', video: 'Video', '3d': 'El 3D', dibujo: 'Dibujo', forma: 'Forma', texto: 'Texto' }[d.tipo]
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   function poner(caja, n) {
     const m = marco()
     const r = dentro(n.getBoundingClientRect(), m)
-    Object.assign(caja.style, { display: 'block', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` })
+    Object.assign(caja.style, {
+      display: 'block',
+      left: `${r.x}px`,
+      top: `${r.y}px`,
+      width: `${r.w}px`,
+      height: `${r.h}px`
+    })
     const l = caja.firstChild
     l.textContent = etiqueta(describir(n))
     l.style.maxWidth = `${Math.max(80, m.x + m.w - r.x - 4)}px`
     // Arriba del contorno si cabe; si no, por dentro.
-    Object.assign(l.style, r.y > 22 ? { bottom: '100%', top: 'auto', marginBottom: '3px' } : { top: '2px', bottom: 'auto', marginBottom: '0' })
+    Object.assign(
+      l.style,
+      r.y > 22
+        ? { bottom: '100%', top: 'auto', marginBottom: '3px' }
+        : { top: '2px', bottom: 'auto', marginBottom: '0' }
+    )
   }
   const quitar = (caja) => (caja.style.display = 'none')
 
@@ -272,15 +379,18 @@ function elegirCon(p, c) {
 }
 
 /** Los componentes de Remotion, React y el Player, que no dicen nada de qué es lo elegido. */
-const INTERNOS = /RefForwarding|Inner$|^(Inner|Native|Regular|AbsoluteFill|Sequence|Series|Img|Audio|Video|OffthreadVideo|Html5|IFrame|Freeze|Loop|Still|Folder|ThreeCanvas|Canvas|Suspense|Fragment|Player|Remotion|Internal|Shared|Composition|Premount|Postmount|Timeline|Media|Buffer|Error|Lazy|Memo|ForwardRef|Context|Provider|Wrapper|Calculate|Portal|Root$)/
+const INTERNOS =
+  /RefForwarding|Inner$|^(Inner|Native|Regular|AbsoluteFill|Sequence|Series|Img|Audio|Video|OffthreadVideo|Html5|IFrame|Freeze|Loop|Still|Folder|ThreeCanvas|Canvas|Suspense|Fragment|Player|Remotion|Internal|Shared|Composition|Premount|Postmount|Timeline|Media|Buffer|Error|Lazy|Memo|ForwardRef|Context|Provider|Wrapper|Calculate|Portal|Root$)/
 
 /**
  * Las piezas del video y cuándo se ven, para la línea de tiempo: un segundo reproductor, escondido fuera de la vista,
  * recorre el video a saltos y anota en cada uno lo que se ve (un texto, una imagen, el 3D), juntado por el componente que
  * lo dibuja. Así cualquier video tiene sus piezas en la línea, aunque sea una sola toma sin secuencias. Solo avanza con
- * el video en pausa, para no robarle cuadros al que se ve. Devuelve cómo pararlo.
+ * el video en pausa, para no robarle cuadros al que se ve, y solo si el monitor lo pide (`sondear`): es un segundo
+ * video entero que monta y recorre. `principal` da el reproductor que se ve; `alAcabar`, a quién avisar al terminar.
+ * Devuelve cómo pararlo.
  */
-function sondear(c, principal) {
+function sondear(c, principal, alAcabar) {
   const k = Math.min(1, 320 / c.alto)
   const caja = document.createElement('div')
   caja.style.cssText = `position:fixed;left:-99999px;top:0;width:${Math.round(c.ancho * k)}px;height:${Math.round(c.alto * k)}px;overflow:hidden;pointer-events:none`
@@ -302,7 +412,7 @@ function sondear(c, principal) {
     /** Por pieza: su componente, qué es, su texto y en qué saltos se vio. */
     const piezas = new Map()
     for (let i = 0; i * paso < dura && vivo; i++) {
-      while (vivo && principal.isPlaying()) await espera(400)
+      while (vivo && principal()?.isPlaying()) await espera(400)
       p.seekTo(Math.min(c.duracion - 1, Math.round(i * paso * c.fps)))
       // Un par de vueltas para que React pinte el cuadro (y lo que espera a un efecto).
       for (let j = 0; j < 3; j++) await espera(0)
@@ -327,14 +437,42 @@ function sondear(c, principal) {
         let x = piezas.get(id)
         if (!x) {
           const componentes = cad.map((y) => y.nombre).filter((y) => !INTERNOS.test(y))
-          piezas.set(id, (x = { clave: componentes.join(' › '), componentes: componentes.slice(0, 3), tipos: new Set(), texto: '', primera: i, vistas: [] }))
+          piezas.set(
+            id,
+            (x = {
+              clave: componentes.join(' › '),
+              componentes: componentes.slice(0, 3),
+              tipos: new Set(),
+              texto: '',
+              primera: i,
+              vistas: []
+            })
+          )
         }
         if (x.vistas.at(-1) !== i) x.vistas.push(i)
         const tag = el.tagName
-        x.tipos.add(tag === 'IMG' ? 'imagen' : tag === 'VIDEO' ? 'video' : tag === 'CANVAS' ? '3d' : tag === 'svg' ? 'dibujo' : suyo ? 'texto' : 'forma')
+        x.tipos.add(
+          tag === 'IMG'
+            ? 'imagen'
+            : tag === 'VIDEO'
+              ? 'video'
+              : tag === 'CANVAS'
+                ? '3d'
+                : tag === 'svg'
+                  ? 'dibujo'
+                  : suyo
+                    ? 'texto'
+                    : 'forma'
+        )
         // Su texto, el del primer salto en que se ve.
         if (x.primera === i && x.texto.length < 80) {
-          const t = tag === 'IMG' ? '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
+          const t =
+            tag === 'IMG'
+              ? ''
+              : [...el.childNodes]
+                  .filter((n) => n.nodeType === 3)
+                  .map((n) => n.textContent)
+                  .join(' ')
           x.texto = `${x.texto} ${t}`.replace(/\s+/g, ' ').trim()
         }
       }
@@ -345,13 +483,15 @@ function sondear(c, principal) {
     const claves = new Set([...piezas.values()].map((x) => x.clave))
     const afuera = (clave) => {
       let k = clave
-      for (let i = clave.indexOf(' › '); i >= 0; i = clave.indexOf(' › ', i + 1)) if (claves.has(clave.slice(i + 3))) k = clave.slice(i + 3)
+      for (let i = clave.indexOf(' › '); i >= 0; i = clave.indexOf(' › ', i + 1))
+        if (claves.has(clave.slice(i + 3))) k = clave.slice(i + 3)
       return k
     }
     const juntas = new Map()
     for (const x of [...piezas.values()].sort((a, b) => a.clave.split(' › ').length - b.clave.split(' › ').length)) {
       const k = afuera(x.clave)
-      if (!juntas.has(k)) juntas.set(k, { clave: k, componentes: x.componentes, tipos: x.tipos, vistas: new Set(), partes: [] })
+      if (!juntas.has(k))
+        juntas.set(k, { clave: k, componentes: x.componentes, tipos: x.tipos, vistas: new Set(), partes: [] })
       const j = juntas.get(k)
       x.vistas.forEach((i) => j.vistas.add(i))
       j.partes.push({ ...x, propia: x.clave === k })
@@ -365,7 +505,10 @@ function sondear(c, principal) {
         const en = x.partes.filter((y) => y.texto && y.vistas.some((i) => i >= a && i <= b))
         const propias = en.filter((y) => y.propia)
         const visual = ['imagen', 'video', '3d'].some((t) => x.tipos.has(t))
-        return (propias.length ? propias : visual ? [] : en).map((y) => y.texto).join(' ').slice(0, 80)
+        return (propias.length ? propias : visual ? [] : en)
+          .map((y) => y.texto)
+          .join(' ')
+          .slice(0, 80)
       }
       const vistas = [...x.vistas].sort((a, b) => a - b)
       let a = vistas[0]
@@ -375,7 +518,14 @@ function sondear(c, principal) {
           b = i
           continue
         }
-        lista.push({ clave: x.clave, componentes: x.componentes, tipo, texto: textoEn(a, b), desde: seg(a * paso), hasta: seg((b + 1) * paso) })
+        lista.push({
+          clave: x.clave,
+          componentes: x.componentes,
+          tipo,
+          texto: textoEn(a, b),
+          desde: seg(a * paso),
+          hasta: seg((b + 1) * paso)
+        })
         a = b = i
       }
     }
@@ -384,12 +534,15 @@ function sondear(c, principal) {
   function parar() {
     if (!vivo) return
     vivo = false
+    alAcabar()
     setTimeout(() => {
       raiz.unmount()
       caja.remove()
     })
   }
-  recorrer().catch(() => {}).finally(parar)
+  recorrer()
+    .catch(() => {})
+    .finally(parar)
   return parar
 }
 
@@ -428,9 +581,15 @@ function Motor({ c }) {
   const ref = useRef(null)
   const [velocidad, setVelocidad] = useState(1)
   const [bucle, setBucle] = useState(null)
+  // Cada vuelta es un montaje del video: sube cuando la edición a mano cambia y la plantilla no la recibe en el acto.
+  // Vuelve en el mismo cuadro (`desde`), sonando si sonaba y con el mismo silencio.
+  const [vuelta, setVuelta] = useState(0)
+  const desde = useRef({ cuadro: 0, sonaba: false })
+  const silencio = useRef(false)
   const elegir = useRef(null)
   const ultimo = useRef('')
 
+  // Lo del reproductor de esta vuelta: su segundo y elegir en el cuadro.
   useEffect(() => {
     const p = ref.current
     const e = elegirCon(p, c)
@@ -441,39 +600,60 @@ function Motor({ c }) {
     }
     const eventos = ['frameupdate', 'play', 'pause', 'seeked', 'ended']
     for (const x of eventos) p.addEventListener(x, tiempo)
+    // Al volver a montarse, suena si sonaba.
+    if (vuelta && desde.current.sonaba) p.play()
+    return () => {
+      for (const x of eventos) p.removeEventListener(x, tiempo)
+      e.cerrar()
+    }
+  }, [c, vuelta])
+
+  // Lo de la página: los mensajes del monitor y las teclas.
+  useEffect(() => {
+    let parar
+    const remontar = () => {
+      const p = ref.current
+      desde.current = { cuadro: p.getCurrentFrame(), sonaba: p.isPlaying() }
+      setVuelta((v) => v + 1)
+    }
     const oir = (ev) => {
-      if (ev.source !== parent) return
+      if (ev.source !== parent || (VENTANA !== '*' && ev.origin !== VENTANA)) return
       const m = ev.data ?? {}
+      const p = ref.current
       if (m.vivo === 'ir') p.seekTo(Math.max(0, Math.min(c.duracion - 1, Math.round(m.t * c.fps))))
       else if (m.vivo === 'play') p.play()
       else if (m.vivo === 'pausa') p.pause()
       else if (m.vivo === 'velocidad') setVelocidad(m.x)
-      else if (m.vivo === 'silencio') m.si ? p.mute() : p.unmute()
-      else if (m.vivo === 'bucle') setBucle(m.si ? { desde: m.desde, hasta: m.hasta } : null)
-      else if (m.vivo === 'soltar') e.soltar()
+      else if (m.vivo === 'silencio') {
+        silencio.current = !!m.si
+        m.si ? p.mute() : p.unmute()
+      } else if (m.vivo === 'bucle') setBucle(m.si ? { desde: m.desde, hasta: m.hasta } : null)
+      else if (m.vivo === 'soltar') elegir.current?.soltar()
+      else if (m.vivo === 'edicion') void ponerEdicion(m).then((enElActo) => enElActo || remontar())
+      else if (m.vivo === 'sondear' && !m.si) parar?.()
+      else if (m.vivo === 'sondear')
+        parar ??= sondear(
+          c,
+          () => ref.current,
+          () => (parar = undefined)
+        )
     }
     // Con el foco en el video, las teclas del monitor siguen sirviendo: se le pasan.
     const tecla = (ev) => {
       if (!TECLAS.includes(ev.code)) return
       ev.preventDefault()
-      if (ev.code === 'Escape') e.soltar()
+      if (ev.code === 'Escape') elegir.current?.soltar()
       avisar({ vivo: 'tecla', code: ev.code, shift: ev.shiftKey })
     }
     addEventListener('message', oir)
     addEventListener('keydown', tecla)
     avisar({ vivo: 'listo', duracion: c.duracion / c.fps, fps: c.fps, ancho: c.ancho, alto: c.alto })
-    // Las piezas, un momento después: primero que se vea.
-    let parar = () => {}
-    const sondeo = setTimeout(() => (parar = sondear(c, p)), 1000)
     return () => {
-      clearTimeout(sondeo)
-      parar()
-      for (const x of eventos) p.removeEventListener(x, tiempo)
+      parar?.()
       removeEventListener('message', oir)
       removeEventListener('keydown', tecla)
-      e.cerrar()
     }
-  }, [])
+  }, [c])
 
   const secuencias = useCallback((seqs) => {
     const leido = leer(seqs, c)
@@ -486,6 +666,7 @@ function Motor({ c }) {
   const rango = bucle?.hasta > bucle?.desde
   const player = (
     <Player
+      key={vuelta}
       ref={ref}
       component={c.component}
       inputProps={c.props}
@@ -494,6 +675,8 @@ function Motor({ c }) {
       compositionWidth={c.ancho}
       compositionHeight={c.alto}
       style={{ width: '100%', height: '100%' }}
+      initialFrame={desde.current.cuadro}
+      initiallyMuted={silencio.current}
       playbackRate={velocidad}
       loop={!!bucle}
       inFrame={rango ? Math.round(bucle.desde * c.fps) : null}

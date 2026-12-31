@@ -5,10 +5,13 @@
  * se vino; la IP solo entra en el hash de `sesion`, que cambia cada día y no se puede deshacer). Cada descarga
  * real cuenta `/descargar` con su `?so=`.
  *
- * Leerlas es solo del creador: `GET /panel?llave=` es la página (se actualiza sola cada 30 s) y
- * `GET /estadisticas/datos?llave=` lo que consulta, con la llave `PUBLICAR`. Sin ella o con otra, 404.
+ * Leerlas es solo del creador. `GET /panel` es la página, sin datos ni llave (se actualiza sola cada 30 s); el
+ * marcador es `/panel#llave=…`: el fragmento no llega al servidor ni a sus registros, y la página guarda la llave en
+ * `sessionStorage` y la borra de la barra. `GET /estadisticas/datos` es lo que consulta, con la llave `PUBLICAR` en
+ * `Authorization: Bearer` (`delCreador`, que compara con `iguales`). Sin ella o con otra, 401; `?llave=` no cuenta.
  */
-import { Env, Rechazo, cupo, iguales, json, type Sistema } from './index.ts'
+import { type Env, Rechazo, cupo, delCreador, json } from './comun.ts'
+import type { Sistema } from './descargas.ts'
 
 /** Lo más que anota una misma sesión al día: una persona navega, no genera cientos de páginas. */
 const VISITAS_AL_DIA = 300
@@ -33,8 +36,14 @@ const agente = (req: Request) => req.headers.get('user-agent') ?? ''
 /** La sesión es la conexión y el día, resumidos: cuenta visitantes sin guardar su IP. */
 async function sesion(req: Request): Promise<string> {
   const dia = new Date().toISOString().slice(0, 10)
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`hermit:${req.headers.get('cf-connecting-ip') ?? ''}:${agente(req)}:${dia}`))
-  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')
+  const h = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`hermit:${req.headers.get('cf-connecting-ip') ?? ''}:${agente(req)}:${dia}`)
+  )
+  return [...new Uint8Array(h)]
+    .slice(0, 12)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
 }
 
 /** El sistema en que navega quien visita, por su User-Agent. */
@@ -77,7 +86,8 @@ const REDES = [
   ['pinterest', 'Pinterest']
 ] as const
 /** Si `host` es ese dominio o cuelga de él (`google.com.mx`, `m.youtube.com`), sin confundir `notgoogle.com`. */
-const esDominio = (host: string, dominio: string) => host === dominio || host.startsWith(`${dominio}.`) || host.endsWith(`.${dominio}`) || host.includes(`.${dominio}.`)
+const esDominio = (host: string, dominio: string) =>
+  host === dominio || host.startsWith(`${dominio}.`) || host.endsWith(`.${dominio}`) || host.includes(`.${dominio}.`)
 
 /**
  * De dónde se vino, como dominio o nombre conocido: el `referer` se queda en su host (nada de la ruta ni del
@@ -99,10 +109,29 @@ export function refDe(cabecera: string | null): string | null {
 }
 
 /** Una fila de `visitas`, con lo que se sabe de la conexión. */
-async function anotar(req: Request, env: Env, ses: string, tipo: 'pagina' | 'descarga', ruta: string | null, so: string | null): Promise<void> {
+async function anotar(
+  req: Request,
+  env: Env,
+  ses: string,
+  tipo: 'pagina' | 'descarga',
+  ruta: string | null,
+  so: string | null
+): Promise<void> {
   const cf = cfDe(req)
-  await env.DB.prepare('INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(new Date().toISOString(), ses, tipo, ruta, refDe(req.headers.get('referer')), cf.country ?? null, cf.city ?? null, so ?? soDe(agente(req)), dispDe(agente(req)))
+  await env.DB.prepare(
+    'INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  )
+    .bind(
+      new Date().toISOString(),
+      ses,
+      tipo,
+      ruta,
+      refDe(req.headers.get('referer')),
+      cf.country ?? null,
+      cf.city ?? null,
+      so ?? soDe(agente(req)),
+      dispDe(agente(req))
+    )
     .run()
 }
 
@@ -128,37 +157,58 @@ export async function descarga(req: Request, env: Env, so: Sistema): Promise<voi
   await anotar(req, env, ses, 'descarga', null, so)
 }
 
-/** La llave `PUBLICAR` por `?llave=`: sin ella o con otra, como si la ruta no existiera. */
-function delCreador(req: Request, env: Env, url: URL): boolean {
-  const llave = url.searchParams.get('llave') ?? ''
-  return !!env.PUBLICAR && iguales(llave, env.PUBLICAR)
+/**
+ * `GET /panel`: la página de las estadísticas, que se actualiza sola cada 30 s. No lleva datos ni llave, así que no la
+ * pide: los datos los trae ella con la llave en la cabecera. La firma es la de las demás rutas de `index.ts`.
+ */
+export async function panel(_req: Request, _env: Env, _url: URL): Promise<Response> {
+  return new Response(pagina(), {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer'
+    }
+  })
 }
 
-/** `GET /panel?llave=`: las estadísticas en una página que se actualiza sola cada 30 s. */
-export async function panel(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
-  return new Response(pagina(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
-}
-
-/** `GET /estadisticas/datos?llave=`: lo que el panel consulta para dibujarse y refrescarse. */
-export async function datos(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
+/** `GET /estadisticas/datos`: lo que el panel consulta para dibujarse y refrescarse, con la llave en la cabecera. */
+export async function datos(req: Request, env: Env, _url: URL): Promise<Response> {
+  if (!delCreador(req, env)) throw new Rechazo(401, 'No autorizado.')
   const hoy = new Date().toISOString().slice(0, 10)
-  const q = <T>(sql: string, ...binds: (string | number)[]) => env.DB.prepare(sql).bind(...binds).all<T>()
+  const q = <T>(sql: string, ...binds: (string | number)[]) =>
+    env.DB.prepare(sql)
+      .bind(...binds)
+      .all<T>()
   const [totales, ultimos, paises, ciudades, horas, sistemas_, dispositivos, referentes, porSo] = await Promise.all([
     q<{ total: number; unicos: number; hoy: number; descargas: number }>(
       `SELECT COUNT(*) AS total, COUNT(DISTINCT sesion) AS unicos,
               SUM(CASE WHEN substr(ts, 1, 10) = ? THEN 1 ELSE 0 END) AS hoy,
               SUM(CASE WHEN tipo = 'descarga' THEN 1 ELSE 0 END) AS descargas
-       FROM visitas`, hoy),
+       FROM visitas`,
+      hoy
+    ),
     q<Vista>(`SELECT ts, tipo, ruta, pais, ciudad, ref, so, disp FROM visitas ORDER BY id DESC LIMIT ${EN_VIVO}`),
-    q<Grupo>(`SELECT COALESCE(pais, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`),
-    q<Ciudad>(`SELECT COALESCE(pais, '??') AS pais, COALESCE(ciudad, '??') AS ciudad, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY pais, ciudad ORDER BY n DESC LIMIT ${LISTA}`),
-    q<{ h: number; n: number }>(`SELECT CAST(strftime('%H', ts) AS INTEGER) AS h, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY h`),
-    q<Grupo>(`SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`),
-    q<Grupo>(`SELECT COALESCE(disp, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`),
-    q<Grupo>(`SELECT COALESCE(ref, 'directo') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`),
-    q<Grupo>(`SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'descarga' GROUP BY clave ORDER BY n DESC`)
+    q<Grupo>(
+      `SELECT COALESCE(pais, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<Ciudad>(
+      `SELECT COALESCE(pais, '??') AS pais, COALESCE(ciudad, '??') AS ciudad, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY pais, ciudad ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<{ h: number; n: number }>(
+      `SELECT CAST(strftime('%H', ts) AS INTEGER) AS h, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY h`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(disp, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(ref, 'directo') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'descarga' GROUP BY clave ORDER BY n DESC`
+    )
   ])
   const horas24 = Array.from({ length: 24 }, (_, h) => horas.results.find((r) => r.h === h)?.n ?? 0)
   // Los previews de Vercel guardados antes del cambio se leen como el dominio real, juntos.
@@ -167,7 +217,10 @@ export async function datos(req: Request, env: Env, url: URL): Promise<Response>
     const clave = f.clave.endsWith('.vercel.app') ? 'myhermit.vercel.app' : f.clave
     refMap.set(clave, (refMap.get(clave) ?? 0) + f.n)
   }
-  const referentesLimpios = [...refMap.entries()].map(([clave, n]) => ({ clave, n })).sort((a, b) => b.n - a.n).slice(0, LISTA)
+  const referentesLimpios = [...refMap.entries()]
+    .map(([clave, n]) => ({ clave, n }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, LISTA)
   return json({
     ahora: new Date().toISOString(),
     total: totales.results[0]?.total ?? 0,
@@ -208,11 +261,39 @@ interface Vista {
 
 /** Nombres de los países que más llegan, para leer el panel sin buscar códigos ISO. */
 const PAISES: Record<string, string> = {
-  BO: 'Bolivia', CO: 'Colombia', AR: 'Argentina', CL: 'Chile', PE: 'Perú', VE: 'Venezuela', EC: 'Ecuador',
-  PY: 'Paraguay', UY: 'Uruguay', CR: 'Costa Rica', PA: 'Panamá', DO: 'Rep. Dominicana', GT: 'Guatemala', HN: 'Honduras',
-  SV: 'El Salvador', NI: 'Nicaragua', CU: 'Cuba', PR: 'Puerto Rico', ES: 'España', US: 'Estados Unidos',
-  BR: 'Brasil', PT: 'Portugal', DE: 'Alemania', FR: 'Francia', IT: 'Italia', GB: 'Reino Unido', NL: 'Países Bajos',
-  CA: 'Canadá', IN: 'India', CN: 'China', JP: 'Japón', KR: 'Corea del Sur', AU: 'Australia'
+  BO: 'Bolivia',
+  CO: 'Colombia',
+  AR: 'Argentina',
+  CL: 'Chile',
+  PE: 'Perú',
+  VE: 'Venezuela',
+  EC: 'Ecuador',
+  PY: 'Paraguay',
+  UY: 'Uruguay',
+  CR: 'Costa Rica',
+  PA: 'Panamá',
+  DO: 'Rep. Dominicana',
+  GT: 'Guatemala',
+  HN: 'Honduras',
+  SV: 'El Salvador',
+  NI: 'Nicaragua',
+  CU: 'Cuba',
+  PR: 'Puerto Rico',
+  ES: 'España',
+  US: 'Estados Unidos',
+  BR: 'Brasil',
+  PT: 'Portugal',
+  DE: 'Alemania',
+  FR: 'Francia',
+  IT: 'Italia',
+  GB: 'Reino Unido',
+  NL: 'Países Bajos',
+  CA: 'Canadá',
+  IN: 'India',
+  CN: 'China',
+  JP: 'Japón',
+  KR: 'Corea del Sur',
+  AU: 'Australia'
 }
 
 /**
@@ -260,11 +341,17 @@ tr:last-child td{border-bottom:0}
 .hora-eje{stroke:var(--borde);stroke-width:1}
 .hora-etiqueta{fill:var(--suave);font-size:11px;font-family:ui-monospace,Consolas,monospace}
 .vacio{color:var(--suave);font-size:14px;padding:12px 0}
+.entrar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:16px;margin-bottom:16px}
+.entrar[hidden]{display:none}
+.entrar label{color:var(--suave);font-size:13px}
+.entrar input{flex:1;min-width:200px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:8px;padding:8px 10px;font:inherit}
+.entrar button{background:var(--acento);color:var(--fondo);border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
 #error{display:none;background:#3a1d1d;border:1px solid #7a3535;color:#f3b8b8;border-radius:10px;padding:12px;margin-bottom:16px;font-size:14px}
 @media(max-width:640px){.barra{grid-template-columns:1fr auto}.pista{grid-column:1/-1;order:3}}
 @media(prefers-reduced-motion:reduce){.caja,.tarjeta{animation:none!important}.pista i,.hora-linea,.hora-area{transition:none!important}}
 </style></head><body><main>
 <div id="error">No se pudieron leer las estadísticas. Si es la primera vez, aplica la migración 0013 y despliega el Worker.</div>
+<form class="entrar" id="entrar" hidden><label for="llave">Llave del creador</label><input id="llave" type="password" autocomplete="current-password" required><button>Entrar</button></form>
 <div class="cab"><h1>Hermit · Estadísticas</h1><small id="actualizado"></small></div>
 <div class="tarjetas" id="tarjetas"></div>
 <div class="rejilla">
@@ -282,7 +369,8 @@ tr:last-child td{border-bottom:0}
 const PAISES=${JSON.stringify(PAISES)};
 const $=id=>document.getElementById(id);
 const num=n=>Number(n||0).toLocaleString('es');
-const esc=s=>String(s??'').slice(0,80);
+// Lo que dice quien visita (ruta, ciudad, sistema) entra como texto: se recorta y se escapa antes de ir al HTML.
+const esc=s=>String(s??'').slice(0,80).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function pais(c){return c==='??'?'—':(PAISES[c]||c)}
 function barras(el,filas,{etiqueta=f=>f.clave}={}){
   if(!filas.length){el.innerHTML='<div class="vacio">Todavía no hay datos.</div>';return}
@@ -302,9 +390,29 @@ function tabla(el,head,filas){
 }
 const hora=t=>new Date(t).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 const NOMBRES_SO={windows:'Windows',mac:'Mac Intel','mac-arm64':'Mac Apple Silicon',linux:'Linux'};
+// La llave del creador: del fragmento #llave= (no llega al servidor ni a sus registros) o del campo. Vive en
+// sessionStorage, se borra de la barra de direcciones y viaja solo en la cabecera.
+const GUARDA='hermit-panel-llave';
+const frag=/(?:^#|&)llave=([^&]*)/.exec(location.hash);
+if(frag){try{sessionStorage.setItem(GUARDA,decodeURIComponent(frag[1]))}catch(e){}}
+if(frag||location.search)history.replaceState(null,'',location.pathname);
+const llave=()=>sessionStorage.getItem(GUARDA)||'';
+function pedirLlave(){$('entrar').hidden=false;$('llave').focus()}
+$('entrar').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const v=$('llave').value.trim();
+  if(!v)return;
+  sessionStorage.setItem(GUARDA,v);
+  $('llave').value='';$('entrar').hidden=true;
+  cargar();
+});
 async function cargar(){
+  const k=llave();
+  if(!k){pedirLlave();return}
   try{
-    const r=await fetch('/estadisticas/datos?llave='+encodeURIComponent(new URLSearchParams(location.search).get('llave')||''));
+    const r=await fetch('/estadisticas/datos',{headers:{authorization:'Bearer '+k},cache:'no-store'});
+    // Otra llave o ya no vale: se olvida y se vuelve a pedir.
+    if(r.status===401){sessionStorage.removeItem(GUARDA);$('error').style.display='none';pedirLlave();return}
     if(!r.ok)throw 0;
     const d=await r.json();
     $('error').style.display='none';

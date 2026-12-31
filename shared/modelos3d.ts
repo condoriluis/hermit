@@ -1,3 +1,4 @@
+import { textos } from './textos/index.ts'
 import type { Card } from './types.ts'
 
 /**
@@ -6,8 +7,12 @@ import type { Card } from './types.ts'
  */
 export const MODELO3D_CARD: Card = {
   id: 'modelo-3d',
-  title: 'Modelo 3D',
-  description: 'Un modelo 3D nuevo para la biblioteca, hecho a partir de lo que describes.',
+  get title() {
+    return textos('galerias').modelo3d
+  },
+  get description() {
+    return textos('galerias').modelo3dDescripcion
+  },
   skill: 'modelos-3d',
   icon: 'cubo',
   cwd: ''

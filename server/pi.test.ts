@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { precioPi } from './pi.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 test('Pi: un modelo solo es gratis si consta; el 0 de un plan de pago no cuenta', () => {
   const m = (provider: string, id: string, input = 0, output = 0) => precioPi({ provider, id, cost: { input, output } })
@@ -11,4 +14,6 @@ test('Pi: un modelo solo es gratis si consta; el 0 de un plan de pago no cuenta'
   assert.equal(m('qwen-token-plan', 'qwen3.8-max'), 'precio desconocido')
   assert.equal(m('nvidia', 'z-ai/glm-5.3'), 'precio desconocido')
   assert.equal(m('openrouter', 'openrouter/auto'), 'precio desconocido')
+  ponerIdioma('en')
+  assert.equal(m('openrouter', 'openrouter/auto'), 'unknown price')
 })

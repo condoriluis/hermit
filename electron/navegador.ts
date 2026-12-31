@@ -22,17 +22,36 @@
  * hilo que siguió abierto vuelve a encontrarlo.
  */
 import { randomBytes } from 'node:crypto'
+import { mensaje } from '../shared/errores.ts'
+import { alCambiarIdioma } from '../shared/idioma.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { app, ipcMain, session, shell, WebContentsView, type BrowserWindow, type Session, type WebContents } from 'electron'
+import {
+  app,
+  ipcMain,
+  session,
+  shell,
+  WebContentsView,
+  type BrowserWindow,
+  type Session,
+  type WebContents
+} from 'electron'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { guardar } from '../server/disco.ts'
 import { crearRelevo, type Relevo } from './relevo.ts'
+import { soloHermit, soloHermitResponde } from './remitente.ts'
 import { actividadNavegador } from './actividad-navegador.ts'
 import { type EnGoogle, vigilarGoogle } from './google.ts'
-import { type AccionNavegador, type EstadoNavegador, NAVEGADOR_REDES, NAVEGADOR_VOZ, type PantallaNavegador } from '../shared/types.ts'
+import { enIdioma, textos } from './textos.ts'
+import {
+  type AccionNavegador,
+  type EstadoNavegador,
+  NAVEGADOR_REDES,
+  NAVEGADOR_VOZ,
+  type PantallaNavegador
+} from '../shared/types.ts'
 
 const PARTICION = 'persist:navegador'
 const PARTICION_REDES = 'persist:redes'
@@ -72,8 +91,8 @@ interface Hoja {
   usada: number
   /** El navegador donde estás entrando con Google (`google.ts`), mientras tanto. */
   google?: string
-  /** Por qué no abrió la última dirección, y cuál fue. */
-  error?: string
+  /** Por qué no abrió la última dirección, en el idioma de cuando se lee, y cuál fue. */
+  error?: () => string
   fallida?: string
   /** El icono de su sitio. */
   icono?: string
@@ -121,7 +140,7 @@ const enGoogle: EnGoogle = {
     h.google = navegador
     avisar(h)
   },
-  listo(wc, url, error) {
+  listo(wc, url, error, suyo) {
     const h = [...hojas.values()].find((x) => x.vista.webContents === wc)
     if (!h) {
       if (error) return wc.close()
@@ -130,7 +149,7 @@ const enGoogle: EnGoogle = {
     }
     h.google = undefined
     if (error) {
-      h.error = `${error} · ${url}`
+      h.error = () => `${enIdioma(error, suyo)} · ${url}`
       h.fallida = url
       return avisar(h)
     }
@@ -146,16 +165,35 @@ export function iniciarNavegador(appDir: string) {
     prepararPerfil(session.fromPartition(p))
   }
 
-  ipcMain.on('navegador:ver', (_e, hilo: string | null, caja?: Caja, pantalla?: PantallaNavegador | null) => ver(hilo, caja, pantalla))
-  ipcMain.on('navegador:ir', (_e, hilo: string, url: string) => {
-    if (!/^https?:\/\//i.test(url)) return
-    llevar(hojas.get(hilo) ?? abrir(hilo), url)
-  })
-  ipcMain.on('navegador:hacer', (_e, hilo: string, accion: AccionNavegador) => hacer(hilo, accion))
-  ipcMain.handle('navegador:estados', () => [...hojas.values()].map(estado))
+  ipcMain.on(
+    'navegador:ver',
+    soloHermit((_e, hilo: string | null, caja?: Caja, pantalla?: PantallaNavegador | null) => ver(hilo, caja, pantalla))
+  )
+  ipcMain.on(
+    'navegador:ir',
+    soloHermit((_e, hilo: string, url: string) => {
+      if (!/^https?:\/\//i.test(url)) return
+      llevar(hojas.get(hilo) ?? abrir(hilo), url)
+    })
+  )
+  ipcMain.on(
+    'navegador:hacer',
+    soloHermit((_e, hilo: string, accion: AccionNavegador) => hacer(hilo, accion))
+  )
+  ipcMain.handle(
+    'navegador:estados',
+    soloHermitResponde(() => [...hojas.values()].map(estado))
+  )
   setInterval(() => {
-    for (const h of hojas.values()) if (vista?.hilo !== h.hilo && !h.conexiones.size && !h.actividad.ocupada() && Date.now() - h.usada > OCIOSA) cerrar(h)
+    for (const h of hojas.values())
+      if (vista?.hilo !== h.hilo && !h.conexiones.size && !h.actividad.ocupada() && Date.now() - h.usada > OCIOSA)
+        cerrar(h)
   }, 60_000).unref()
+
+  // Lo que dice por qué una página no abrió, otra vez en el idioma nuevo.
+  alCambiarIdioma(() => {
+    for (const h of hojas.values()) if (h.error) avisar(h)
+  })
 
   mkdirSync(join(appDir, 'data'), { recursive: true })
   relevar(join(appDir, 'data', 'navegador-integrado.json'))
@@ -164,7 +202,12 @@ export function iniciarNavegador(appDir: string) {
 /** Un perfil de las páginas: cómo se presenta a los sitios, qué permisos da y dónde van las descargas. */
 function prepararPerfil(perfil: Session) {
   // Sin «Electron» ni el nombre de la app: algunos sitios no dejan entrar a un navegador que no conocen.
-  perfil.setUserAgent(perfil.getUserAgent().replace(/ Electron\/\S+/, '').replace(new RegExp(` ${app.getName().replace(/\W/g, '\\$&')}/\\S+`, 'i'), ''))
+  perfil.setUserAgent(
+    perfil
+      .getUserAgent()
+      .replace(/ Electron\/\S+/, '')
+      .replace(new RegExp(` ${app.getName().replace(/\W/g, '\\$&')}/\\S+`, 'i'), '')
+  )
   // Ningún permiso que pida una página (cámara, ubicación, avisos), salvo copiar y la pantalla completa.
   const permitidos = new Set(['clipboard-sanitized-write', 'fullscreen'])
   perfil.setPermissionRequestHandler((_wc, permiso, responder) => responder(permitidos.has(permiso)))
@@ -174,7 +217,8 @@ function prepararPerfil(perfil: Session) {
   // va con su nombre.
   perfil.on('will-download', (_e, item, wc) => {
     const h = [...hojas.values()].find((x) => x.vista.webContents === wc)
-    if (h?.descargas) item.setSavePath(join(h.descargas, h.guid ?? `${Date.now()}-${item.getFilename().replace(/[^\w.-]+/g, '-')}`))
+    if (h?.descargas)
+      item.setSavePath(join(h.descargas, h.guid ?? `${Date.now()}-${item.getFilename().replace(/[^\w.-]+/g, '-')}`))
     if (h) h.guid = null
     if (h) {
       const terminada = new Promise<void>((ok) => item.once('done', () => ok()))
@@ -219,7 +263,8 @@ function abrir(hilo: string): Hoja {
   const actividad = actividadNavegador(async (ahorro) => {
     if (wc.isDestroyed()) return
     wc.setBackgroundThrottling(frenable(hilo) && ahorro)
-    if (wc.debugger.isAttached()) await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: !ahorro })
+    if (wc.debugger.isAttached())
+      await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: !ahorro })
   })
   // La de las redes publica escondida: el video que sube no suena. La de la voz tampoco suena al generar.
   if (perfil) wc.setAudioMuted(true)
@@ -236,7 +281,20 @@ function abrir(hilo: string): Hoja {
     wc.once('did-navigate', () => r())
     wc.once('did-stop-loading', () => r())
   })
-  const h: Hoja = { hilo, vista: v, conexiones: new Map(), actividad, usada: Date.now(), zoom: 1, escala: 1, emulada: '', caidas: [], descargas: null, guid: null, lista }
+  const h: Hoja = {
+    hilo,
+    vista: v,
+    conexiones: new Map(),
+    actividad,
+    usada: Date.now(),
+    zoom: 1,
+    escala: 1,
+    emulada: '',
+    caidas: [],
+    descargas: null,
+    guid: null,
+    lista
+  }
   hojas.set(hilo, h)
   void wc.loadURL('about:blank')
   wc.setWindowOpenHandler(({ url, disposition, postBody }) => {
@@ -247,7 +305,16 @@ function abrir(hilo: string): Hoja {
     if (!perfil && !h.conexiones.size) {
       // Los inicios de sesión con ventana (OAuth) necesitan que esta siga viva y conectada a la suya.
       if (disposition === 'new-window')
-        return { action: 'allow', overrideBrowserWindowOptions: { parent: ventana, width: 520, height: 680, autoHideMenuBar: true, backgroundColor: FONDO } }
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: ventana,
+            width: 520,
+            height: 680,
+            autoHideMenuBar: true,
+            backgroundColor: FONDO
+          }
+        }
       if (!postBody && (disposition === 'foreground-tab' || disposition === 'background-tab')) {
         ventana?.webContents.send('navegador:pestana', hilo, url)
         return { action: 'deny' }
@@ -274,7 +341,7 @@ function abrir(hilo: string): Hoja {
   wc.on('did-fail-load', (_e, codigo, descripcion, url, principal) => {
     // -3 es una carga que otra cortó: no es un error.
     if (!principal || codigo === -3) return
-    h.error = `${descripcion || `Error ${codigo}`} · ${url}`
+    h.error = () => `${descripcion || textos('electron').errorDeCarga(codigo)} · ${url}`
     h.fallida = url
     avisar(h)
   })
@@ -300,8 +367,9 @@ function abrir(hilo: string): Hoja {
     h.emulada = ''
     if (h.caidas.length <= 3) setTimeout(() => wc.isDestroyed() || wc.reload(), 250 * 2 ** h.caidas.length)
     else {
-      h.error = `La página se cerró varias veces seguidas · ${wc.getURL()}`
-      h.fallida = wc.getURL()
+      const url = wc.getURL()
+      h.error = () => `${textos('electron').paginaCaida} · ${url}`
+      h.fallida = url
       avisar(h)
     }
   })
@@ -357,11 +425,12 @@ function estado(h: Hoja): EstadoNavegador {
     zoom: h.zoom,
     ...(h.icono ? { icono: h.icono } : {}),
     ...(h.google ? { google: h.google } : {}),
-    ...(h.error ? { error: h.error } : {})
+    ...(h.error ? { error: h.error() } : {})
   }
 }
 
-const mandar = (e: EstadoNavegador) => ventana && !ventana.isDestroyed() && ventana.webContents.send('navegador:estado', e)
+const mandar = (e: EstadoNavegador) =>
+  ventana && !ventana.isDestroyed() && ventana.webContents.send('navegador:estado', e)
 
 /** Le dice a la interfaz cómo va la página, y la enseña o la esconde. */
 function avisar(h: Hoja) {
@@ -432,7 +501,14 @@ function emular(h: Hoja, pantalla: PantallaNavegador | null) {
   }
   h.escala = Math.min(1, medida.width / pantalla.ancho)
   const tamano = { width: pantalla.ancho, height: pantalla.alto }
-  wc.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: tamano, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: tamano, scale: h.escala })
+  wc.enableDeviceEmulation({
+    screenPosition: 'desktop',
+    screenSize: tamano,
+    viewPosition: { x: 0, y: 0 },
+    deviceScaleFactor: 0,
+    viewSize: tamano,
+    scale: h.escala
+  })
 }
 
 function hacer(hilo: string, accion: AccionNavegador) {
@@ -442,7 +518,11 @@ function hacer(hilo: string, accion: AccionNavegador) {
   if (accion === 'atras') wc.navigationHistory.goBack()
   if (accion === 'adelante') wc.navigationHistory.goForward()
   if (accion === 'recargar' || accion === 'recargarSinCache')
-    void (h.fallida ? wc.loadURL(h.fallida).catch(() => {}) : accion === 'recargarSinCache' ? wc.reloadIgnoringCache() : wc.reload())
+    void (h.fallida
+      ? wc.loadURL(h.fallida).catch(() => {})
+      : accion === 'recargarSinCache'
+        ? wc.reloadIgnoringCache()
+        : wc.reload())
   if (accion === 'parar') wc.stop()
   if (accion === 'fuera' && /^https?:\/\//i.test(wc.getURL())) void shell.openExternal(wc.getURL())
   if (accion === 'acercar' || accion === 'alejar' || accion === 'zoomNormal') {
@@ -475,7 +555,7 @@ function relevar(archivo: string) {
   // `ws` re-emite el error del servidor HTTP: sin este manejador sale como excepción suelta y tumba el proceso.
   wss.on('error', (e) => console.error('El navegador integrado no puede escuchar al agente:', e.message))
   wss.on('connection', (ws, req) => {
-    const [, s, hilo] = new URL(req.url ?? '/', 'http://x').pathname.split('/')
+    const [, s, hilo] = URL.parse(req.url ?? '/', 'http://x')?.pathname.split('/') ?? []
     if (s !== secreto || !hilo || req.headers.origin) return ws.close(1008)
     void conectar(ws, decodeURIComponent(hilo))
   })
@@ -488,7 +568,16 @@ function relevar(archivo: string) {
   })
   http.listen(puerto, '127.0.0.1', () => {
     // `redes` y `voz`: tiene esas páginas, cada una con su perfil y sus cookies (una ventana de antes no).
-    guardar(archivo, JSON.stringify({ puerto: (http.address() as AddressInfo).port, secreto, pid: process.pid, redes: true, voz: true }))
+    guardar(
+      archivo,
+      JSON.stringify({
+        puerto: (http.address() as AddressInfo).port,
+        secreto,
+        pid: process.pid,
+        redes: true,
+        voz: true
+      })
+    )
   })
 }
 
@@ -508,21 +597,32 @@ async function conectar(ws: WebSocket, hilo: string) {
   try {
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
   } catch (e) {
-    console.error('El agente no pudo tomar el navegador del hilo:', e instanceof Error ? e.message : e)
+    console.error('El agente no pudo tomar el navegador del hilo:', mensaje(e))
     return ws.close(1011)
   }
-  h.id ??= wc.debugger.sendCommand('Target.getTargetInfo').then((r: { targetInfo: { targetId: string } }) => r.targetInfo.targetId)
+  h.id ??= wc.debugger
+    .sendCommand('Target.getTargetInfo')
+    .then((r: { targetInfo: { targetId: string } }) => r.targetInfo.targetId)
   h.actividad.refrescar()
   const relevo = crearRelevo(
     {
       // Cerrar la página la deja en blanco: es la del hilo, y el panel la sigue enseñando.
-      enviar: (metodo, params, sesion) => h.actividad.usar(async () => {
-        h.usada = Date.now()
-        if (metodo === 'Page.close' && !sesion) return wc.loadURL('about:blank').then(() => ({}), () => ({}))
-        // Con la página encogida, Chromium toma los clics en píxeles de la caja; el agente los manda en los de la página.
-        const clic = metodo === 'Input.dispatchMouseEvent' && h.escala !== 1
-        return wc.debugger.sendCommand(metodo, clic ? { ...params, x: Number(params.x) * h.escala, y: Number(params.y) * h.escala } : params, sesion)
-      }),
+      enviar: (metodo, params, sesion) =>
+        h.actividad.usar(async () => {
+          h.usada = Date.now()
+          if (metodo === 'Page.close' && !sesion)
+            return wc.loadURL('about:blank').then(
+              () => ({}),
+              () => ({})
+            )
+          // Con la página encogida, Chromium toma los clics en píxeles de la caja; el agente los manda en los de la página.
+          const clic = metodo === 'Input.dispatchMouseEvent' && h.escala !== 1
+          return wc.debugger.sendCommand(
+            metodo,
+            clic ? { ...params, x: Number(params.x) * h.escala, y: Number(params.y) * h.escala } : params,
+            sesion
+          )
+        }),
       id: () => h.id!,
       url: () => wc.getURL(),
       titulo: () => wc.getTitle(),

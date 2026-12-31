@@ -34,8 +34,9 @@ probó el 29 de octubre de 2026:
 
 ## Consecuencias
 
-- Si AI Studio cambia su página, la voz falla con una captura en `data/voz/error.png` y el agente pide la voz al
-  usuario. Los botones se buscan por su texto en inglés, que no cambia con el idioma de la cuenta.
+- Si AI Studio cambia su página, la voz falla con una captura en `data/voz/error.png` y los nombres de sus controles
+  en `error.txt`, y el agente pide la voz al usuario. Los botones se buscan por su texto en inglés, que no cambia con el
+  idioma de la cuenta.
 - Usar la página de forma automática no está dicho en los términos de Google: es una zona gris, con la cuenta de cada
   quien y a su ritmo (una voz a la vez).
 - La cuota de la página no se conoce; si se acaba, el agente lo dice y pide la voz.

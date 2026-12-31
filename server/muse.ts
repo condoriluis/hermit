@@ -1,13 +1,16 @@
 import { entornoSinLlaves } from './acceso.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { conRutas, IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
+import { aviso, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Muse Code, el agente de Meta, por su protocolo (MSP: JSON-RPC por líneas, `muse serve`), como en T3 Code. Lo instala
@@ -40,9 +43,22 @@ function raiz(cwd: string) {
 /** Abre `muse serve` y se presenta. */
 async function abrir(args: string[], cwd: string, eventos: Partial<ConstructorParameters<typeof RpcLineas>[4]>) {
   const exe = rutaAgente('muse')
-  if (!exe) throw new Error('Muse Code aún no está descargado.')
-  const r = new RpcLineas('Muse Code', exe, ['serve', ...args], { cwd, env: entorno() }, { alAvisar() {}, alPedir: () => ({}), alCerrar() {}, ...eventos })
-  const ini = await r.request('initialize', { clientInfo: { name: 'hermit', title: 'Hermit', version: '1' }, capabilities: { requestedCapabilities: ['sessionMcp'] } }, 60_000)
+  if (!exe) throw fallaAgente('sinDescargar', 'Muse Code')
+  const r = new RpcLineas(
+    'Muse Code',
+    exe,
+    ['serve', ...args],
+    { cwd, env: entorno() },
+    { alAvisar() {}, alPedir: () => ({}), alCerrar() {}, ...eventos }
+  )
+  const ini = await r.request(
+    'initialize',
+    {
+      clientInfo: { name: 'hermit', title: 'Hermit', version: '1' },
+      capabilities: { requestedCapabilities: ['sessionMcp'] }
+    },
+    60_000
+  )
   r.notify('initialized', {})
   return { r, ini }
 }
@@ -50,7 +66,8 @@ async function abrir(args: string[], cwd: string, eventos: Partial<ConstructorPa
 /** Los nombres de herramientas de Muse, como los de Claude que ya dibuja la interfaz. */
 function herramienta(tool: string, args: Record<string, any>): { name: string; input: unknown } {
   const ruta = args.file_path ?? args.path
-  if (/shell|bash|exec_command/i.test(tool)) return { name: 'Bash', input: { command: args.command ?? args.cmd, description: args.description } }
+  if (/shell|bash|exec_command/i.test(tool))
+    return { name: 'Bash', input: { command: args.command ?? args.cmd, description: args.description } }
   if (/^write/i.test(tool)) return { name: 'Write', input: { ...args, file_path: ruta } }
   if (/edit|patch/i.test(tool)) return { name: 'Edit', input: { ...args, file_path: ruta } }
   if (/^read/i.test(tool)) return { name: 'Read', input: { ...args, file_path: ruta } }
@@ -58,13 +75,22 @@ function herramienta(tool: string, args: Record<string, any>): { name: string; i
   if (/glob|list_dir|^ls$/i.test(tool)) return { name: 'Glob', input: args }
   if (/web_search/i.test(tool)) return { name: 'WebSearch', input: args }
   if (/fetch|browse/i.test(tool)) return { name: 'WebFetch', input: args }
-  if (/write_todos/i.test(tool)) return { name: 'TodoWrite', input: { todos: (args.todos ?? []).map((t: any) => ({ content: t.content ?? t.text, status: t.status === 'inProgress' ? 'in_progress' : t.status })) } }
+  if (/write_todos/i.test(tool))
+    return {
+      name: 'TodoWrite',
+      input: {
+        todos: (args.todos ?? []).map((t: any) => ({
+          content: t.content ?? t.text,
+          status: t.status === 'inProgress' ? 'in_progress' : t.status
+        }))
+      }
+    }
   return { name: tool, input: args }
 }
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 
-export function startMuse(opts: AgentOptions): AgentRun {
+export function startMuse(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   const modelo = opts.model.replace(/^muse:/, '')
   let rpc: RpcLineas | undefined
@@ -78,11 +104,11 @@ export function startMuse(opts: AgentOptions): AgentRun {
   /** Los elementos que se ven: su tipo, por su id (las herramientas ya dibujadas, para no repetirlas). */
   const vistos = new Map<string, string>()
 
-  const terminar = (ok: boolean, error?: string) => {
+  const terminar = (ok: boolean, malo?: Motivo) => {
     if (!busy) return
     busy = false
     turnoId = ''
-    emit({ t: 'turn_end', at: Date.now(), ok, error, tokens })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, tokens })
     tokens = CERO
   }
 
@@ -96,18 +122,35 @@ export function startMuse(opts: AgentOptions): AgentRun {
       try {
         args = typeof item.args === 'string' ? JSON.parse(item.args) : (item.args ?? {})
       } catch {}
-      const h = herramienta(item.tool ?? 'herramienta', args)
+      const h = herramienta(item.tool ?? textos('agentes').herramientaSuelta, args)
       emit({ t: 'tool', id: item.id, name: h.name, input: h.input })
     }
     if (item.kind === 'subagent' && !vistos.has(item.id)) {
       vistos.set(item.id, 'subagent')
-      emit({ t: 'tool', id: item.id, name: 'Agent', input: { description: item.objective ?? item.role ?? 'Subagente de Muse' } })
+      emit({
+        t: 'tool',
+        id: item.id,
+        name: 'Agent',
+        input: { description: item.objective ?? item.role ?? textos('agentes').subagente('Muse') }
+      })
       emit({ t: 'subagent', id: item.id, status: 'running', at: Date.now() })
     }
     if (!fin) return
-    if (item.kind === 'toolCall') emit({ t: 'tool_update', id: item.id, done: true, error: item.status === 'failed', output: String(item.visibleOutput ?? item.output ?? '') })
+    if (item.kind === 'toolCall')
+      emit({
+        t: 'tool_update',
+        id: item.id,
+        done: true,
+        error: item.status === 'failed',
+        output: String(item.visibleOutput ?? item.output ?? '')
+      })
     if (item.kind === 'subagent') {
-      emit({ t: 'tool_update', id: item.id, done: true, output: String(item.result?.text ?? item.result?.summary ?? '') })
+      emit({
+        t: 'tool_update',
+        id: item.id,
+        done: true,
+        output: String(item.result?.text ?? item.result?.summary ?? '')
+      })
       emit({ t: 'subagent', id: item.id, status: item.status === 'failed' ? 'failed' : 'completed', at: Date.now() })
     }
     vistos.delete(item.id)
@@ -141,23 +184,50 @@ export function startMuse(opts: AgentOptions): AgentRun {
       case 'session/tokenUsage': {
         const u = p.usage ?? {}
         const cache = u.cacheReadTokens ?? u.cachedTokens ?? 0
-        tokens = { input: tokens.input + (p.promptTokens ?? u.inputTokens ?? 0) - cache, output: tokens.output + (u.outputTokens ?? 0), cacheRead: tokens.cacheRead + cache }
+        tokens = {
+          input: tokens.input + (p.promptTokens ?? u.inputTokens ?? 0) - cache,
+          output: tokens.output + (u.outputTokens ?? 0),
+          cacheRead: tokens.cacheRead + cache
+        }
         return
       }
       case 'turn/retryScheduled':
-        emit({ t: 'info', text: `Muse no pudo hablar con el modelo; lo intenta otra vez (${p.nextAttempt} de ${p.maxAttempts}).` })
+        emit({ t: 'info', ...aviso('museReintenta', p.nextAttempt, p.maxAttempts) })
         return
       case 'turn/completed':
         if (p.turnId !== turnoId && turnoId) return
-        return terminar(p.terminal === 'completed', p.terminal === 'cancelled' || detenido ? 'lo detuviste' : p.terminal === 'completed' ? undefined : errorDe(p.error?.message ?? p.reason, p.error?.kind))
+        return terminar(
+          p.terminal === 'completed',
+          p.terminal === 'cancelled' || detenido
+            ? motivo('detenido')
+            : p.terminal === 'completed'
+              ? undefined
+              : enPalabras(p.error?.message ?? p.reason ?? '', p.error?.kind)
+        )
       case 'approval/requested': {
         // Con `allowAll` no pregunta; los subagentes y los flujos sí (T3 Code): se aceptan una vez.
-        const elegida = (p.availableChoices ?? []).find((c: any) => c.decision === 'approved') ?? (p.availableChoices ?? [])[0]
-        if (elegida) void rpc?.request('approval/decide', { commandId: uuid7(), approvalId: p.approvalId, requirementId: p.currentRequirementId, choiceId: elegida.choiceId }).catch(() => {})
+        const elegida =
+          (p.availableChoices ?? []).find((c: any) => c.decision === 'approved') ?? (p.availableChoices ?? [])[0]
+        if (elegida)
+          void rpc
+            ?.request('approval/decide', {
+              commandId: uuid7(),
+              approvalId: p.approvalId,
+              requirementId: p.currentRequirementId,
+              choiceId: elegida.choiceId
+            })
+            .catch(() => {})
         return
       }
       case 'userInput/requested':
-        void rpc?.request('userInput/cancel', { commandId: uuid7(), userInputId: p.userInputId, reason: 'Hermit no puede contestar formularios. Pregunta al usuario en un mensaje normal.' }).catch(() => {})
+        void rpc
+          ?.request('userInput/cancel', {
+            commandId: uuid7(),
+            userInputId: p.userInputId,
+            // texto-fijo: lo lee el agente
+            reason: 'Hermit no puede contestar formularios. Pregunta al usuario en un mensaje normal.'
+          })
+          .catch(() => {})
         return
     }
   }
@@ -169,79 +239,139 @@ export function startMuse(opts: AgentOptions): AgentRun {
         const habia = busy
         if (busy) {
           busy = false
-          emit({ t: 'turn_end', at: Date.now(), ok: false, error: detenido ? 'lo detuviste' : (error?.message ?? 'Se cerró Muse Code.'), caida: !detenido })
+          emit({
+            t: 'turn_end',
+            at: Date.now(),
+            ok: false,
+            ...(detenido ? motivo('detenido') : error ? errorDe(error) : motivo('seCerro', 'Muse Code')),
+            caida: !detenido
+          })
         }
         opts.onExit?.(cerrado || !error ? undefined : { error: error.message, turno: habia })
       }
     })
     rpc = r
-    const config = { mcpServers: Object.fromEntries(Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([n, s]) => [n, { transport: 'stdio', mode: 'optional', ...s }])) }
+    const config = {
+      mcpServers: Object.fromEntries(
+        Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([n, s]) => [
+          n,
+          { transport: 'stdio', mode: 'optional', ...s }
+        ])
+      )
+    }
     if (opts.resume) {
       sesion = opts.resume
-      const ok = await r.request('session/resume', { commandId: uuid7(), sessionId: sesion, excludeItems: true, config, permissionProfile: ':unrestricted', ...(modelo ? { modelId: modelo } : {}) }).then(
-        () => true,
-        () => false
-      )
-      if (ok) await r.request('session/setApprovalMode', { commandId: uuid7(), sessionId: sesion, mode: 'allowAll' }).catch(() => {})
+      const ok = await r
+        .request('session/resume', {
+          commandId: uuid7(),
+          sessionId: sesion,
+          excludeItems: true,
+          config,
+          permissionProfile: ':unrestricted',
+          ...(modelo ? { modelId: modelo } : {})
+        })
+        .then(
+          () => true,
+          () => false
+        )
+      if (ok)
+        await r
+          .request('session/setApprovalMode', { commandId: uuid7(), sessionId: sesion, mode: 'allowAll' })
+          .catch(() => {})
       else sesion = ''
     }
     if (!sesion) {
       sesion = uuid7()
-      await r.request('session/start', { commandId: uuid7(), sessionId: sesion, workspaceRoot: realpathSync.native(opts.cwd), approvalMode: 'allowAll', permissionProfile: ':unrestricted', providerId: 'meta', ...(modelo ? { modelId: modelo } : {}), config })
+      await r.request('session/start', {
+        commandId: uuid7(),
+        sessionId: sesion,
+        workspaceRoot: realpathSync.native(opts.cwd),
+        approvalMode: 'allowAll',
+        permissionProfile: ':unrestricted',
+        providerId: 'meta',
+        ...(modelo ? { modelId: modelo } : {}),
+        config
+      })
     }
     opts.onProviderSession(sesion)
   })()
   void ready.catch(() => {})
 
   function partes(text: string, images: string[]) {
-    const texto = conRutas(primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${text}` : text, images)
+    const texto = primero ? `<hermit>\n${conEstudio(instrucciones(), opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
-    return [{ type: 'text', text: texto }, ...images.map((p) => ({ type: 'image', mediaType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png', base64Data: readFileSync(p).toString('base64') }))]
+    return [
+      { type: 'text', text: texto },
+      ...images.map((p) => ({
+        type: 'image',
+        mediaType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png',
+        base64Data: readFileSync(p).toString('base64')
+      }))
+    ]
   }
 
-  async function mandar(text: string, images: string[], steer = false) {
+  async function mandar(text: string, images: string[], visto: string, steer = false) {
     try {
       await ready
       if (cerrado) return
       if (steer && busy && turnoId) {
-        await rpc!.request('turn/steer', { commandId: uuid7(), sessionId: sesion, expectedTurnId: turnoId, input: partes(text, images) })
+        await rpc!.request('turn/steer', {
+          commandId: uuid7(),
+          sessionId: sesion,
+          expectedTurnId: turnoId,
+          input: partes(text, images)
+        })
         return
       }
       busy = true
       const commandId = uuid7()
       turnoId = commandId
-      await rpc!.request('turn/start', { commandId, sessionId: sesion, input: partes(text, images), displayText: text, workspaceRoots: [raiz(opts.cwd)], ifBusy: 'queue', ...(opts.effort ? { reasoningEffort: opts.effort } : {}) })
+      await rpc!.request('turn/start', {
+        commandId,
+        sessionId: sesion,
+        input: partes(text, images),
+        // Lo que enseña Muse en su lado: sin el bloque del estudio, el resumen de un relevo ni las rutas.
+        // texto-fijo: se le manda a Muse
+        displayText: visto.trim() || 'Imagen',
+        workspaceRoots: [raiz(opts.cwd)],
+        ifBusy: 'queue',
+        ...(opts.effort ? { reasoningEffort: opts.effort } : {})
+      })
     } catch (e) {
       busy = true
-      terminar(false, errorDe(e instanceof Error ? e.message : String(e)))
+      terminar(false, enPalabras(mensaje(e), undefined, e))
     }
   }
 
   return {
-    send(text, skill?: SkillRef, images = []) {
+    send(text, skill?: SkillRef, images = [], visto = text) {
       detenido = false
       try {
-        void mandar(conSkill(text, skill), images)
+        void mandar(conSkill(text, skill), images, visto)
       } catch (e) {
         busy = true
-        terminar(false, e instanceof Error ? e.message : String(e))
+        terminar(false, errorDe(e))
       }
     },
-    steer(text, images = []) {
-      void mandar(text, images, true)
+    // `turn/steer` lo mete en el turno, pero su protocolo no nos dice cuándo lo lee.
+    entrega: 'enviado',
+    steer(text, images = [], visto = text) {
+      void mandar(text, images, visto, true)
     },
     compact() {
       busy = true
       void ready
         .then(() => rpc!.request('session/compact', { commandId: uuid7(), sessionId: sesion }))
         .then((r) => r?.status === 'noop' && terminar(true))
-        .catch((e) => terminar(false, e instanceof Error ? e.message : String(e)))
+        .catch((e) => terminar(false, errorDe(e)))
     },
     async interrupt() {
       detenido = true
       await ready.catch(() => {})
       if (!rpc || !sesion) return
-      await rpc.request('turn/interrupt', { commandId: uuid7(), sessionId: sesion, ...(turnoId ? { turnId: turnoId } : {}) }).catch(() => rpc?.close())
+      await rpc
+        .request('turn/interrupt', { commandId: uuid7(), sessionId: sesion, ...(turnoId ? { turnId: turnoId } : {}) })
+        .catch(() => rpc?.close())
       // Si en 30 segundos no corta, se cierra Muse: el siguiente mensaje retoma la sesión.
       const r = rpc
       setTimeout(() => busy && rpc === r && r.close(), 30_000).unref()
@@ -253,12 +383,13 @@ export function startMuse(opts: AgentOptions): AgentRun {
   }
 }
 
-/** Los errores de Muse, en palabras de Hermit. */
-function errorDe(error = '', tipo?: string): string {
-  if (tipo === 'authRequired' || /not logged in|login required|unauthenticated/i.test(error)) return 'Conecta tu cuenta de Meta en Opciones → Muse Code.'
-  if (/quota|usage limit|\b429\b/i.test(error)) return 'Llegaste al límite de uso de Muse Code. Espera a que se reinicie.'
-  if (/lack access|does not exist/i.test(error)) return 'Tu cuenta de Meta no tiene ese modelo. Elige otro de Muse Code.'
-  return error || 'Muse Code falló.'
+/** Los errores de Muse, en palabras de Hermit. `e`: el que se atrapó, por si ya era de Hermit y trae su `clave`. */
+function enPalabras(error: string, tipo?: string, e?: unknown): Motivo {
+  if (tipo === 'authRequired' || /not logged in|login required|unauthenticated/i.test(error))
+    return motivo('museSinCuenta')
+  if (/quota|usage limit|\b429\b/i.test(error)) return motivo('museLimite')
+  if (/lack access|does not exist/i.test(error)) return motivo('museSinModelo')
+  return error ? (e ? errorDe(e) : { error }) : motivo('fallo', 'Muse Code')
 }
 
 interface ModeloMuse {
@@ -279,7 +410,12 @@ export async function modelosMuse(): Promise<Model[]> {
     // El predeterminado primero.
     return [...models]
       .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault))
-      .map((m) => ({ id: `muse:${m.modelId}`, label: `Muse · ${m.displayLabel ?? m.modelId}`, efforts: (m.reasoningEffortVariants ?? []).map((v) => v.tier), defaultEffort: m.defaultReasoningEffort }))
+      .map((m) => ({
+        id: `muse:${m.modelId}`,
+        label: `Muse · ${m.displayLabel ?? m.modelId}`,
+        efforts: (m.reasoningEffortVariants ?? []).map((v) => v.tier),
+        defaultEffort: m.defaultReasoningEffort
+      }))
   } catch {
     return []
   } finally {

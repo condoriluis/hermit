@@ -29,7 +29,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { buscarChrome } = await import(pathToFileURL(join(process.env.HERMIT_SKILLS || join(homedir(), '.claude', 'skills'), 'video-base', 'scripts', 'chrome.mjs')).href);
+const deBase = (script) => import(pathToFileURL(join(process.env.HERMIT_SKILLS || join(homedir(), '.claude', 'skills'), 'video-base', 'scripts', script)).href);
+const { buscarChrome } = await deBase('chrome.mjs');
+const { guardar } = await deBase('disco.mjs');
 
 const [jobsPath, outDir] = process.argv.slice(2);
 if (!jobsPath || !outDir) { console.error('usage: node capture.mjs <jobs.json> <outdir>'); process.exit(1); }
@@ -87,6 +89,44 @@ const MARCA = `(q) => {
   return [];
 }`;
 
+// El texto que cae dentro de una caja de la página (x, y, ancho, alto).
+const LEE = `([x, y, w, h]) => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = [];
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    if ([...r.getClientRects()].some((b) => b.width > 1 && b.x + scrollX < x + w && b.x + scrollX + b.width > x && b.y + scrollY < y + h && b.y + scrollY + b.height > y)) out.push(n.nodeValue.trim());
+  }
+  return out.join(' ');
+}`;
+
+// Cuánto hay que subir para que el borde de arriba no parta un renglón (0: no parte ninguno).
+const PARTIDO = `() => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let sube = 0;
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1 && b.top < 8 && b.bottom > 0) sube = Math.max(sube, 14 - b.top);
+  }
+  return Math.min(sube, scrollY);
+}`;
+
+// Cuánto hay que bajar para dejar fuera el renglón que parte el borde de arriba (0: no parte ninguno).
+const SALTA = `() => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let baja = 0;
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1 && b.top < 0 && b.bottom > 0) baja = Math.max(baja, b.bottom + 4);
+  }
+  return baja;
+}`;
+
 for (const j of jobs) {
   const w = j.w || 1280, h = j.h || 900, dsf = j.dsf || 2;
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile: !!j.mobile });
@@ -116,6 +156,27 @@ for (const j of jobs) {
     const cajas = () => evalJs(`(${MARCA})(${JSON.stringify(j.marca)})`);
     let r = await cajas();
     if (r?.length && !clip) { await evalJs(`scrollTo(0, Math.max(0, ${r[0][1]} - innerHeight * 0.33))`); await sleep(350); r = await cajas(); }
+    // Con `renglon`, sube hasta que el primer renglón se ve entero (como mucho, un cuarto de la pantalla).
+    for (let k = 0, resta = h / 4; j.renglon && r?.length && !clip && k < 5; k++) {
+      const sube = await evalJs(`(${PARTIDO})()`);
+      if (!(sube > 0) || sube > resta) break;
+      resta -= sube;
+      await evalJs(`scrollBy(0, ${-sube})`); await sleep(200); r = await cajas();
+    }
+    // Lo resaltado manda: si su último renglón queda cortado por abajo (en el pie de una página corta no se podía bajar más, o
+    // lo empujó el renglón de arriba), se baja hasta verlo entero, y el renglón que parta el borde de arriba se deja fuera.
+    if (j.renglon && r?.length && !clip) {
+      const bordes = async () => { const y = await evalJs('scrollY'); return [r[0][1] - y, Math.max(...r.map((b) => b[1] + b[3])) - y]; };
+      const [, pie] = await bordes(), sobra = pie - h * 0.9;
+      if (sobra > 0) {
+        await evalJs(`(() => { document.body.style.paddingBottom = innerHeight + 'px'; scrollBy(0, ${sobra}); })()`); await sleep(200); r = await cajas();
+        for (let k = 0; k < 5; k++) {
+          const baja = await evalJs(`(${SALTA})()`), [techo] = await bordes();
+          if (!(baja > 0) || baja > techo - 8) break;
+          await evalJs(`scrollBy(0, ${baja})`); await sleep(200); r = await cajas();
+        }
+      }
+    }
     const [ox, oy] = clip ? [clip.x, clip.y] : await evalJs('[scrollX, scrollY]');
     marcas = (r || []).map(([x, y, bw, bh]) => [Math.round((x - ox) * dsf), Math.round((y - oy) * dsf), Math.round(bw * dsf), Math.round(bh * dsf)])
       .filter(([x, y]) => x >= 0 && y >= 0);
@@ -126,7 +187,11 @@ for (const j of jobs) {
   const data = shot.result?.data;
   if (!data) { console.log('FAIL', j.name); continue; }
   const buf = Buffer.from(data, 'base64'); writeFileSync(join(outDir, `${j.name}.png`), buf);
-  if (j.marca) writeFileSync(join(outDir, `${j.name}.marcas.json`), JSON.stringify(marcas));
+  // Lo que se lee en la captura: con eso se comparan las cifras que se dicen (cuidado.py).
+  const caja = clip ? [clip.x, clip.y, clip.width, clip.height] : await evalJs('[scrollX, scrollY, innerWidth, innerHeight]');
+  const leido = await evalJs(`(${LEE})(${JSON.stringify(caja)})`);
+  if (typeof leido === 'string') guardar(join(outDir, `${j.name}.texto.json`), JSON.stringify(leido.slice(0, 20000)));
+  if (j.marca) guardar(join(outDir, `${j.name}.marcas.json`), JSON.stringify(marcas));
   console.log('OK', j.name, buf.length, 'bytes', clip ? `${Math.round(clip.width)}x${Math.round(clip.height)}@${dsf}x` : `${w}x${h}@${dsf}x`);
 }
 ws.close(); chrome.kill('SIGKILL');

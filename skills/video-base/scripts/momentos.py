@@ -11,13 +11,15 @@ Solo la biblioteca estándar y FFmpeg: corre con el `python` del sistema y con e
 
 import atexit
 import json
-import os
 import re
 import subprocess
 import sys
 import time
 import unicodedata
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
 
 
 def normal(s: str) -> str:
@@ -139,11 +141,9 @@ def parar(errores: list[str], de: str = "momentos.json") -> None:
 
 
 def guardar(archivo: Path, datos) -> None:
-    """Un JSON entero o nada: temporal y reemplazo, que el estudio lo relee en cuanto cambia."""
+    """`guardar_json` de disco.py, creando la carpeta si falta: el estudio relee el JSON en cuanto cambia."""
     archivo.parent.mkdir(parents=True, exist_ok=True)
-    tmp = archivo.with_name(archivo.name + ".tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, archivo)
+    guardar_json(archivo, datos)
 
 
 def opcion(args: list[str], nombre: str) -> str | None:
@@ -161,12 +161,13 @@ def opcion(args: list[str], nombre: str) -> str | None:
 def con_imagenes(raiz: Path, pedido: str | None) -> str:
     """
     Con qué se genera la portada de este video: lo de la línea `Imágenes:` del mensaje, que llega a `hacer.py` con
-    `--imagenes chatgpt` o `--imagenes "<modelo de Flow>"` (`pedido`) y se queda apuntado en `portada/imagenes.json`
+    `--imagenes chatgpt`, `gemini` o `"<modelo de Flow>"` (`pedido`) y se queda apuntado en `portada/imagenes.json`
     para las corridas que sigan sin él. Vacío si el usuario no eligió con qué: el estilo pone su portada de respaldo.
     """
     apunte = raiz / "portada" / "imagenes.json"
     if pedido is not None:
-        con = "chatgpt" if pedido.strip().lower() in ("chatgpt", "codex") else pedido.strip()
+        con = pedido.strip()
+        con = {"chatgpt": "chatgpt", "codex": "chatgpt", "gemini": "gemini"}.get(con.lower(), con)
         guardar(apunte, {"con": con})
         return con
     try:
@@ -179,15 +180,26 @@ def _decir(texto: str) -> None:
     print("  " + texto, flush=True)
 
 
+def idioma_portada(pedido: str) -> str:
+    """Cómo se dice en el pedido de la portada el idioma de su título; con uno que no hay, para y dice qué escribir."""
+    idiomas = {"es-419": "Spanish", "en": "English"}
+    if pedido not in idiomas:
+        sys.exit(f"✗ El idioma de la portada es {json.dumps(pedido, ensure_ascii=False)}: escribe \"en\" (inglés) o \"es-419\" "
+                 "(español), o quítalo: sin él va en español.")
+    return idiomas[pedido]
+
+
 def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs: list[Path] | tuple = (),
-                  horizontal: bool = False, decir=None) -> subprocess.Popen | None:
+                  horizontal: bool = False, decir=None, idioma: str = "es-419") -> subprocess.Popen | None:
     """
     La portada con IA de todo estilo, de fondo desde ya (portada_ia.py), con lo que el usuario eligió en «Imágenes»
-    (`con`: `chatgpt` o un modelo de Flow; vacío, nada). No mira el video, que aún no existe: va del `titulo` (de dos a
+    (`con`: `chatgpt`, `gemini` o un modelo de Flow; vacío, nada). No mira el video, que aún no existe: va del `titulo` (de dos a
     cinco palabras), de cómo se ve el estilo (`estilo`, en inglés: su mundo, sus colores, su letra), de lo que cuenta
     este video (`que`) y de las imágenes de referencia que ya haya (`refs`: el personaje, el protagonista, una foto).
+    El título va en el `idioma` de la pieza, `es-419` o `en`: lo lee el estilo y lo pasa.
     Queda en `portada/ia.png`, a 1080×1920 o a 1280×720 con `horizontal`; se recoge con `esperar_portada`.
     """
+    idioma_portada(idioma)
     titulo = re.sub(r"[.,;:]+$", "", " ".join(titulo.split()))
     if not con or not titulo:
         return None
@@ -195,10 +207,10 @@ def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs
     salida = raiz / "portada" / "ia.png"
     salida.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("portada_ia.py")), con, str(salida),
-           "--titulo", titulo, "--estilo", estilo, "--que", que,
+           "--titulo", titulo, "--estilo", estilo, "--que", que, "--idioma", idioma,
            *[x for r in refs if Path(r).is_file() for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")
-    decir(f"portada con IA ({'ChatGPT' if con == 'chatgpt' else 'Flow, ' + con}), de fondo mientras se hace el video")
+    decir(f"portada con IA ({ {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(con, 'Flow, ' + con) }), de fondo mientras se hace el video")
     return subprocess.Popen(cmd, cwd=raiz, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
 
@@ -333,6 +345,25 @@ def texto_guion(raiz: Path) -> str:
             continue
         lineas.append(s)
     return " ".join(lineas)
+
+
+def segmentos_de(voz: Path, cache: Path, transcribir, reloj: Reloj | None = None) -> list[dict]:
+    """
+    Los segmentos de la voz: los de `cache` si es más nueva que ella, o los de `transcribir` (el de hermit.py), que quedan
+    en `cache`. Una caché dañada, de una escritura que se cortó, se hace otra vez.
+    """
+    segmentos = None
+    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
+        try:
+            segmentos = json.loads(cache.read_text(encoding="utf-8"))
+            if reloj:
+                reloj.nota("transcripcion", "la de antes, la voz no cambió")
+        except ValueError:
+            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
+    if segmentos is None:
+        segmentos = transcribir(voz).get("segmentos", [])
+        guardar_json(cache, segmentos, salto=False)
+    return segmentos
 
 
 def tiempos_de_escenas(escenas: list[dict], segmentos: list[dict], total: float, de: str = "escenas.json") -> list[dict]:

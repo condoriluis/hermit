@@ -1,8 +1,7 @@
 """
 El disco de los estilos de video: un solo node_modules por plantilla, los temporales que deja Remotion y el espacio
-antes de renderizar. Lo usan `video-explicativo`, `video-documental` y `reel-collage` (El Diff tiene lo suyo en su
-`comun.py`, igual que esto). Hermit hace lo mismo desde Opciones → Espacio en disco (`server/espacio.ts`): si cambias
-dónde vive algo aquí, cámbialo allí.
+antes de renderizar. Lo usan todos los estilos con plantilla; El Diff, a través de su `comun.py`. Hermit hace lo mismo
+desde Opciones → Espacio en disco (`server/espacio.ts`): si cambias dónde vive algo aquí, cámbialo allí.
 
     from espacio import comprobar_disco, enlazar_modulos, limpiar_temporales
 """
@@ -12,17 +11,20 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
-from hermit import turno
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from hermit import turno  # noqa: E402
 
 TEMP = Path(tempfile.gettempdir())
 # Un render deja varios GB de temporales; con el disco lleno se cae todo (el render, los agentes y Hermit).
 DISCO_MINIMO_GB = 8
-# Las carpetas node_modules compartidas, una por plantilla y versión de su package-lock.
-MODULOS = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "hermit-modulos"
+# Donde viven las carpetas node_modules compartidas, una por plantilla y versión de su package-lock (`casa_de`).
+LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache")
 # Las cachés de webpack que se guardan por carpeta de módulos: Remotion hace una nueva (~210 MB) cada vez que cambia su
 # configuración y no borra nunca las viejas. En nuevo-12 llegaron a 27 (5.7 GB).
 CACHES_QUE_QUEDAN = 2
@@ -57,8 +59,13 @@ def _completo(nm: Path) -> bool:
     return (nm / "remotion").is_dir() and (nm / "@remotion" / "cli").is_dir()
 
 
+def es_union(p: Path) -> bool:
+    """Si es una unión (junction) de Windows. `Path.is_junction` llegó con Python 3.12; antes, no se sabe."""
+    return hasattr(p, "is_junction") and p.is_junction()
+
+
 def _es_enlace(p: Path) -> bool:
-    return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+    return p.is_symlink() or es_union(p)
 
 
 def podar_cache(nm: Path, quedan: int = CACHES_QUE_QUEDAN) -> None:
@@ -88,14 +95,19 @@ def _arbol(lock: bytes) -> dict:
 
 
 def casa_de(estilo: str, plantilla: Path) -> Path:
-    """La carpeta compartida de una plantilla: `<estilo>-<huella de su package-lock>`. Hermit la calcula igual."""
-    huella = hashlib.sha1((plantilla / "package-lock.json").read_bytes()).hexdigest()[:10]
-    return MODULOS / f"{estilo}-{huella}"
-
-
-def _compartidos(estilo: str, plantilla: Path, vecinos: list[Path]) -> Path:
     """
-    El node_modules compartido de la plantilla. La primera vez lo llena: con el de un video viejo del mismo árbol (copiar
+    La carpeta compartida de una plantilla: `hermit-modulos/<estilo>-<huella de su package-lock>`. La de El Diff es la que
+    tuvo siempre, `video-el-diff/modulos/<huella>`: con otra, quien ya lo usa bajaría todo de nuevo. Hermit la calcula igual.
+    """
+    huella = hashlib.sha1((plantilla / "package-lock.json").read_bytes()).hexdigest()[:10]
+    if estilo == "video-el-diff":
+        return LOCAL / "video-el-diff" / "modulos" / huella
+    return LOCAL / "hermit-modulos" / f"{estilo}-{huella}"
+
+
+def _compartidos(estilo: str, plantilla: Path, copias: Iterable[Path], podar: bool) -> Path:
+    """
+    El node_modules compartido de la plantilla. La primera vez lo llena: con la primera de `copias` del mismo árbol (copiar
     tarda menos que `npm ci`) o, si no hay, con `npm ci`. Los videos de un lote esperan su turno.
     """
     lock = (plantilla / "package-lock.json").read_bytes()
@@ -108,15 +120,16 @@ def _compartidos(estilo: str, plantilla: Path, vecinos: list[Path]) -> Path:
             for archivo in ("package.json", "package-lock.json"):
                 shutil.copy2(plantilla / archivo, casa / archivo)
             arbol = _arbol(lock)
-            origen = next((v for v in vecinos if _completo(v) and not _es_enlace(v) and (v.parent / "package-lock.json").exists()
-                           and _arbol((v.parent / "package-lock.json").read_bytes()) == arbol), None)
+            origen = next((c for c in copias if _completo(c) and (c.parent / "package-lock.json").exists()
+                           and _arbol((c.parent / "package-lock.json").read_bytes()) == arbol), None)
             if origen:
                 print(f"copiando node_modules de {origen.parent.name} a {nm} (una sola vez) ...")
                 _copiar(origen, nm)
             else:
                 print(f"instalando node_modules en {nm} (una sola vez, tarda unos minutos) ...")
                 subprocess.run("npm ci --no-audit --no-fund --loglevel=error", cwd=casa, shell=True, check=True)
-        podar_cache(nm)
+        if podar:
+            podar_cache(nm)
     return nm
 
 
@@ -126,7 +139,15 @@ def enlazar_modulos(raiz: Path, estilo: str, plantilla: Path, vecinos: list[Path
     plantilla, en %LOCALAPPDATA%/hermit-modulos/<estilo>-<huella>. Antes cada video copiaba el suyo (~1 GB): 14 videos
     explicativos eran 17 GB. Si alguien lo borró para hacer espacio, se vuelve a enlazar. Un video con su propia carpeta
     completa se queda como está (Hermit la cambia por el enlace al liberar espacio, si su package-lock es el mismo).
-    `vecinos`: node_modules de otros videos de donde copiarlo la primera vez, en vez de bajarlo.
+    `vecinos`: node_modules de otros videos de donde copiarlo la primera vez, en vez de bajarlo; los enlazados no cuentan.
+    """
+    enlazar_con_copias(raiz, estilo, plantilla, (v for v in vecinos if not _es_enlace(v)), podar=True)
+
+
+def enlazar_con_copias(raiz: Path, estilo: str, plantilla: Path, copias: Iterable[Path], podar: bool) -> None:
+    """
+    Lo de `enlazar_modulos` cuando el estilo decide qué `copias` valen (se recorren solo si falta el compartido, ya con el
+    turno) y si al enlazar se podan las cachés viejas (`podar_cache`).
     """
     propio = raiz / "node_modules"
     if _completo(propio):
@@ -137,7 +158,7 @@ def enlazar_modulos(raiz: Path, estilo: str, plantilla: Path, vecinos: list[Path
         os.rmdir(propio)
     elif propio.exists():
         shutil.rmtree(propio)  # una copia a medias
-    nm = _compartidos(estilo, plantilla, list(vecinos))
+    nm = _compartidos(estilo, plantilla, copias, podar)
     if os.name != "nt":
         os.symlink(nm, propio, target_is_directory=True)
     else:

@@ -6,7 +6,7 @@ Una app local donde cada skill es una card: describes el trabajo y el agente lo 
 
 Antes de explorar un área, lee su entrada en `docs/agents/mapa.md`: servidor y proveedores, sesiones, estudio de video,
 galerías, redes, navegador, Ideas, radar, comunidad, requisitos y React. Cada módulo amplía lo suyo en su cabecera.
-Los campos de una card están en `Card` (`shared/types.ts`).
+Los campos de una card están en `Card` (`shared/tipos/cards.ts`).
 
 Para mirar o mover la cola de TikTok e Instagram, o decidir qué se publica, lee `docs/agents/redes.md`. Para ver cómo va
 o fue un hilo (turnos, costo, errores, lo que sigue de fondo, disco libre): `npm run hilo -- <id>`.
@@ -21,6 +21,8 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
 - El servidor escucha en `$PORT`: la app instalada usa 4848, y la copia donde trabajas puede usar otro.
 - Comprueba con `npm run typecheck` y `npm test` antes de dar algo por hecho, y con `npm run comprobar-skills` si tocaste
   `skills/`. Un solo test: `node --import tsx --test <archivo>`.
+- Un archivo sin el formato de Biome se formatea en su propio commit antes de cambiarlo (`npm run formato -- <archivo>`);
+  las ramas salen de `desarrollo` y vuelven a ella por PR (`CONTRIBUTING.md`).
 - La app que se vende es de Electron (`electron/main.ts`, ADR 0004) y sale de `npm run compilar`, para Windows, Mac y
   Linux (ADR 0006: lo de un sistema lleva su par en los otros); lo que solo sirve aquí
   se esconde con `VENTA` (`shared/venta.ts`); lo que en la venta es solo tuyo (Ideas, cards `soloCreador`) lo abre tu
@@ -47,7 +49,8 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
   fin va con `steps()`: suave, gasta CPU siempre.
 - La paleta es la de Hermit (variables en `web/src/tokens.css`); no inventes colores. La excepción son los logos de otras
   marcas (`web/src/Logos.tsx`). El logo es `web/public/icon.svg`. Los iconos son de trazo (`web/src/Iconos.tsx`), nunca emojis.
-- La interfaz y los comentarios van en español.
+- La interfaz va en español y en inglés (`docs/agents/idiomas.md`). El código, los comentarios y lo que lee el agente, en
+  español.
 - Las skills viven en `skills/`. Hermit dev las lee de ahí (su Claude usa `data/claude`); `~/.claude/skills` es de la
   Hermit instalada, como en la compu de cualquier cliente. En los scripts, las demás skills se buscan en `HERMIT_SKILLS`.
   Mejorar una skill es editar su carpeta y hacer commit en este repo.
@@ -60,11 +63,24 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
   usuario a mano y no se toca desde la base.
 - Este archivo entra en cada hilo que programa Hermit, y un test lo para en 1.000 palabras. Lo que entra, saca otra cosa.
 
+## Equipo de agentes
+
+Toda sesión lee antes `.claude/lecciones.md` (las reglas del equipo) y `.claude/traspaso.md` (dónde quedó el trabajo).
+`.claude/settings.json` prohíbe a toda sesión etiquetas, versiones, push forzado, borrar ramas remotas y la configuración
+del repo. Cada rol tiene su skill en `.claude/skills/`:
+
+| Rol                      | Skill               |
+| ------------------------ | ------------------- |
+| Implementar una issue    | `implementar-issue` |
+| Revisar un PR            | `revisar-pr`        |
+| Partir un plan en issues | `crear-issues`      |
+| Cerrar una spec          | `cerrar-spec`       |
+
 ## Agent skills
 
 ### Issue tracker
 
-GitHub (`condoriluis/Hermit-app`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
+GitHub (`condoriluis/hermit`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
 Para el autor de los commits, usar el correo `noreply` de esa cuenta.
 Issues, sub-issues y bloqueos nativos: `docs/agents/issue-tracker.md`.
 

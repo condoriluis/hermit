@@ -2,7 +2,7 @@
 
 El mundo 3D es un escenario de Blender: hay lugares, profundidad, luz y una cámara con lentes. El director de la
 plantilla hace lo que le digas en `momentos.json`; sin decirle nada, hace un plano medio tras otro, y eso es lo que
-aburre. Aquí está cómo se dirige. La vara son los videos de [`REFERENCIAS.md`](REFERENCIAS.md).
+aburre. Aquí está cómo se dirige. La vara, en [`REFERENCIAS.md`](REFERENCIAS.md).
 
 ## 1. Las escenas: dónde pasa
 
@@ -64,7 +64,7 @@ De una caja cerrada solo se ve el techo: el microondas fue varios segundos de su
 | `grua` (sube) | Pasar de lo cercano a lo general, un final |
 | `travelling` | Acompañar de lado, recorrer |
 
-`"corte": true` salta al plano sin viajar: para un remate o un golpe (el plano de antes era general y el corte va a un
+`"corte": true` (nunca en la larga) salta al plano sin viajar: para un remate o un golpe (el plano de antes era general y el corte va a un
 primer plano).
 
 **Una secuencia tipo**, para cada idea: `general` al entrar a la escena → `medio` al explicar → `primer` o `detalle`

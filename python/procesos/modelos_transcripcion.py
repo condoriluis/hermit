@@ -1,7 +1,7 @@
 """
-Los modelos de la transcripción, fijados: el Whisper, el Parakeet y los dos alineadores para el español. Viven en
+Los modelos de la transcripción, fijados: el Whisper, el Parakeet y los alineadores. Viven en
 `%APPDATA%/youtube/modelos` (`MODELOS` de `hermit.py` y `comun.py`), cada uno en una carpeta que lleva su versión: si se
-cambia la versión fijada, hay que ponerlo de nuevo. Los procesos no bajan nada: los baja `instalarPythonHermit` de
+cambia la versión fijada, hay que ponerlo de nuevo. Los procesos no bajan nada, menos el alineador del inglés: los baja `instalarPythonHermit` de
 `server/requisitos.ts` con `download` («Descargar todo» de Hermit), y `installed()` le dice si faltan.
 
 Los alineadores dan los tiempos por palabra. El que se usa lo elige quien lanza `transcribir.py` (`alineador`; El Diff,
@@ -11,6 +11,9 @@ en `scripts/voz.py`):
   uso no comercial. El de hoy.
 - `xlsr-53-es`: wav2vec2 XLSR-53 afinado para el español, Apache-2.0. Hoy sin usar: es al que cambiar si un Canal
   llega a ganar dinero.
+- `base-960h-en`: el del inglés, wav2vec2 base de Facebook afinado con 960 h de LibriSpeech, Apache-2.0. Son los pesos de
+  `WAV2VEC2_ASR_BASE_960H` de torchaudio (el que WhisperX usa por defecto), aquí desde Hugging Face, que deja fijar la
+  versión. Lo baja `transcribir.py` con la primera voz en inglés, y no cuenta como algo que falte (`check`).
 """
 
 import os
@@ -30,9 +33,12 @@ class HuggingFaceModel:
     repo: str
     revision: str
     files: dict[str, int]
+    # La versión con la que se guardó por primera vez, si los mismos archivos se piden ahora por otra: así quien ya los
+    # tiene no los baja de nuevo.
+    saved_as: str = ""
 
     def folder(self, models: Path) -> Path:
-        return models / f"{self.name}-{self.revision[:8]}"
+        return models / f"{self.name}-{(self.saved_as or self.revision)[:8]}"
 
     def size(self) -> int:
         return sum(self.files.values())
@@ -46,6 +52,11 @@ class HuggingFaceModel:
 
         for file in self.files:
             hf_hub_download(self.repo, file, revision=self.revision, local_dir=self.folder(models))
+
+
+@dataclass(frozen=True)
+class Wav2Vec2Base(HuggingFaceModel):
+    """Un wav2vec2 base de Hugging Face que `alineador.py` abre con torchaudio, sin transformers ni WhisperX."""
 
 
 @dataclass(frozen=True)
@@ -97,11 +108,13 @@ WHISPER = HuggingFaceModel(
 )
 
 # El transcriptor de las computadoras sin NVIDIA (`parakeet.py`): Parakeet TDT 0.6B v3 de NVIDIA (CC-BY-4.0, se puede
-# vender), en ONNX y en int8, sin torch.
+# vender), en ONNX y en int8, sin torch. La versión es la de la etiqueta `onnx-asr-v0.13` del repo: la que se pedía antes
+# (`saved_as`) la borraron de Hugging Face, con estos mismos archivos.
 PARAKEET = HuggingFaceModel(
     name="parakeet-tdt-0.6b-v3",
     repo="istupakov/parakeet-tdt-0.6b-v3-onnx",
-    revision="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+    revision="a332dd0b85e0d8c8486ef1b833aea3e89213d725",
+    saved_as="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
     files={
         "config.json": 97,
         "decoder_joint-model.int8.onnx": 18202004,
@@ -131,6 +144,19 @@ ALIGNERS: dict[str, Model] = {
         file_size=377686809,
         sha256="272a92b156b78e697e6c7cf7c64f274250a36d0047440e27a895a377d3af818f",
     ),
+    "base-960h-en": Wav2Vec2Base(
+        name="base-960h-en",
+        repo="facebook/wav2vec2-base-960h",
+        revision="22aad52d435eb6dbaf354bdad9b0da84ce7d6156",
+        files={
+            "config.json": 1596,
+            "model.safetensors": 377607901,
+            "preprocessor_config.json": 159,
+            "special_tokens_map.json": 85,
+            "tokenizer_config.json": 163,
+            "vocab.json": 291,
+        },
+    ),
 }
 
 
@@ -153,7 +179,8 @@ def check(models: Path, engine: str) -> dict:
     """
     Lo que le falta al Python de Hermit con ese motor (`falta`: sin eso no transcribe) y lo que lo haría más rápido
     (`mejora`). Sin NVIDIA basta con uno de los dos transcriptores: uno que ya transcribe con Whisper (instalado antes de
-    Parakeet) puede bajar Parakeet, que es la mejora; uno nuevo baja solo Parakeet. Lo pregunta server/requisitos.ts.
+    Parakeet) puede bajar Parakeet, que es la mejora; uno nuevo baja solo Parakeet. `ingles` es el alineador del inglés,
+    que no falta nunca: si está y cuánto pesa. Lo pregunta server/requisitos.ts.
     """
     from importlib.util import find_spec
 
@@ -165,11 +192,15 @@ def check(models: Path, engine: str) -> dict:
 
     if engine == "parakeet-solo":
         return {"falta": modules("onnx_asr", "yt_dlp") + files(PARAKEET), "mejora": []}
+    english = aligner("base-960h-en")
+    ingles = {"listo": english.installed(models), "bytes": english.size()}
     missing = modules("torch", "whisperx", "yt_dlp", "transformers") + files(aligner("voxpopuli-es"))
     if engine == "whisper":
-        return {"falta": missing + files(WHISPER), "mejora": []}
+        return {"falta": missing + files(WHISPER), "mejora": [], "ingles": ingles}
     parakeet = modules("onnx_asr") + files(PARAKEET)
-    return {"falta": missing, "mejora": parakeet} if not files(WHISPER) else {"falta": missing + parakeet, "mejora": []}
+    if files(WHISPER):
+        return {"falta": missing + parakeet, "mejora": [], "ingles": ingles}
+    return {"falta": missing, "mejora": parakeet, "ingles": ingles}
 
 
 def downloaded_bytes(models: Path, model: Model) -> int:

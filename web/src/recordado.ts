@@ -1,5 +1,38 @@
 import { type DependencyList, useEffect, useState } from 'react'
 
+/** `localStorage` es de esta computadora; `sessionStorage` dura lo que la ventana. */
+type Almacen = 'localStorage' | 'sessionStorage'
+
+/**
+ * Guarda `valor` en el navegador y dice si se pudo. Lleno, el navegador lanza al guardar: eso paraba lo que se estaba
+ * haciendo y, desde un efecto, dejaba la app en blanco. Aquí no lanza: lo que no cabe no se recuerda, y nada más. Todo lo
+ * que se guarda pasa por aquí (`almacen-lleno.test.ts`); donde se puede perder un texto, se mira la respuesta y se avisa.
+ */
+export function recordar(clave: string, valor: string, donde: Almacen = 'localStorage'): boolean {
+  try {
+    globalThis[donde].setItem(clave, valor)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Lo que guardó `recordar`, o `null`; también si el navegador no deja usar su almacén, que entonces lanza. */
+export function recordado(clave: string, donde: Almacen = 'localStorage'): string | null {
+  try {
+    return globalThis[donde].getItem(clave)
+  } catch {
+    return null
+  }
+}
+
+/** Quita lo guardado. */
+export function olvidar(clave: string, donde: Almacen = 'localStorage'): void {
+  try {
+    globalThis[donde].removeItem(clave)
+  } catch {}
+}
+
 /**
  * Lo que el inicio pregunta al servidor al abrirse (las series de un estilo, sus marcas, si hay ChatGPT) llegaba un
  * momento después y metía un selector más en la barra del compositor, que saltaba de fila. Así arranca con lo último
@@ -40,11 +73,9 @@ export function useRecordado<T>(clave: string, inicial: T, cargar: () => Promise
     setValor(leer(clave, inicial))
     const saber = (v: T) => {
       enMemoria.set(clave, v)
-      try {
-        // Si falló, se olvida: la próxima vez no arranca con algo que ya no vale.
-        if (v === inicial) localStorage.removeItem(CLAVE(clave))
-        else localStorage.setItem(CLAVE(clave), JSON.stringify(v))
-      } catch {}
+      // Si falló, se olvida: la próxima vez no arranca con algo que ya no vale.
+      if (v === inicial) olvidar(CLAVE(clave))
+      else recordar(CLAVE(clave), JSON.stringify(v))
       if (vivo) setValor(v)
     }
     cargar().then(

@@ -32,6 +32,7 @@ INACTIVO = 10 * 60
 PROCESOS_VIVOS = ("transcribir.py", "transcribir-ajeno.py")
 
 sys.path.insert(0, str(PROCESOS))
+sys.path.append(str(Path(__file__).resolve().parent))  # hermit.py y disco.py, al final: sus nombres no tapan los de PROCESOS
 os.chdir(PROCESOS)
 # Lo que las bibliotecas impriman no tiene adónde ir.
 sys.stdout = sys.stderr
@@ -68,12 +69,11 @@ def main() -> None:
     servidor.listen(8)
     servidor.settimeout(60)
     # Carga Whisper y el alineador antes de anunciarse: el primer pedido ya no espera.
+    from disco import guardar_json
     from hermit import MODELOS as modelos
     transcribir.load_whisper(modelos, "cuda", [])
     transcribir.load_aligner(modelos, "voxpopuli-es", "cuda")
-    temporal = PUERTO.with_suffix(".tmp")
-    temporal.write_text(json.dumps({"puerto": servidor.getsockname()[1], "pid": os.getpid()}), encoding="utf-8")
-    temporal.replace(PUERTO)
+    guardar_json(PUERTO, {"puerto": servidor.getsockname()[1], "pid": os.getpid()}, indent=None, salto=False)
     ultimo = time.time()
     salir = False
     while not salir and time.time() - ultimo < INACTIVO:

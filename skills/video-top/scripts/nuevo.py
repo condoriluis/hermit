@@ -8,7 +8,7 @@ declara `top.json`. Deja:
 
   package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json, que
                                                         escribe el director (hacer.py)
-  public/assets/top/                                     tokens.css y fonts/, las del estilo
+  public/assets/top/                                     tokens.css, puestos.css y fonts/, las del estilo
   fuentes/material/   public/material/                   el material con licencia y sus enlaces para el render
   public/   work/   out/   revision/
   node_modules                                            un enlace al que comparten todos los tops (espacio.py)
@@ -29,7 +29,9 @@ SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: contar.py importa este
+import hechos  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 
 
@@ -46,12 +48,15 @@ def crear(destino: Path, vertical: bool = False) -> None:
         e = destino / "src" / "edicion.json"
         d = json.loads(e.read_text(encoding="utf-8"))
         d["ancho"], d["alto"] = 1080, 1920
-        e.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        guardar_json(e, d, indent=None, salto=False)
     top = destino / "public" / "assets" / "top"
     shutil.copytree(SKILL / "assets" / "fonts", top / "fonts")
-    shutil.copy(SKILL / "assets" / "tokens.css", top)
+    for css in ("tokens.css", "puestos.css"):
+        shutil.copy(SKILL / "assets" / css, top)
     for d in ("fuentes/material", "public/material", "work", "out", "revision"):
         (destino / d).mkdir(parents=True, exist_ok=True)
+    # Con su marca, `--revisa` exige que cada dato salga de un hecho con su fuente.
+    hechos.preparar(destino)
     modulos(destino)
 
 

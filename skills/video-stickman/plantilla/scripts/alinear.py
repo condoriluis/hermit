@@ -5,20 +5,17 @@ Prepara la voz y escribe src/datos/voz.json, lo que lee el video para saber cuá
 
 1. La nivela y la masteriza (masterizar.mjs de video-base) a public/voz.wav.
 2. La pasa a 16 kHz y la transcribe (WhisperX con el alineador, como el explicativo): cada palabra
-   con su segundo de entrada y de salida.
+   con su segundo de entrada y de salida, en el idioma de la ficha.
 3. Mide el nivel por cuadro (`boca`, la usa el director si la quiere).
 
 Deja src/datos/voz.json y una copia en fuentes/voz/voz-lenta.json, de la que parte acelerar.py.
 Si un término del guion no se reconoce, ponlo en terminos.txt (uno por renglón).
 """
 
-import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-
-import numpy as np
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -36,8 +33,14 @@ def _base() -> Path:
 
 
 BASE = _base()
-sys.path.insert(0, str(BASE))
-from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402
+sys.path.append(str(BASE))  # al final: acelerar.py importa este
+from disco import guardar_json  # noqa: E402
+from hermit import MODELOS, alineador, duracion, proceso, wav16k  # noqa: E402  antes de numpy: dice qué paquete falta
+
+import numpy as np  # noqa: E402
+
+sys.path.append(str(RAIZ / "scripts"))  # con -I, Python no busca al lado
+from idioma import en_ingles  # noqa: E402  el video va en el idioma de src/ficha.ts
 
 FPS = 30
 
@@ -51,7 +54,7 @@ def terminos() -> list[str]:
 
 def transcribir(v16: Path) -> list[dict]:
     """Las palabras del WAV de 16 kHz, con Whisper y el alineador cargados una vez."""
-    d = proceso("transcribir.py", [str(v16)], {"modelos": str(MODELOS), "alineador": "voxpopuli-es",
+    d = proceso("transcribir.py", [str(v16)], {"modelos": str(MODELOS), **alineador(en_ingles(RAIZ)),
                                               "terminos": terminos(), "cifras_en_letra": True})
     trozos = d.get("trozos") or [d["words"]]
     return [{"w": p["text"], "s": round(p["start"], 3), "e": round(p["end"], 3)} for ws in trozos for p in ws]
@@ -84,16 +87,16 @@ def main() -> None:
         palabras = transcribir(v16)
     finally:
         v16.unlink(missing_ok=True)
-    (RAIZ / "fuentes" / "palabras.json").write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "palabras.json", palabras, salto=False)
     duracion_voz = duracion(voz)
     salida = {
         "duracion": round(duracion_voz, 3),
         "palabras": palabras,
         "boca": nivel_por_cuadro(voz),
     }
-    (RAIZ / "src" / "datos" / "voz.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "src" / "datos" / "voz.json", salida, indent=None, salto=False)
     (RAIZ / "fuentes" / "voz" / "voz-lenta.json").parent.mkdir(parents=True, exist_ok=True)
-    (RAIZ / "fuentes" / "voz" / "voz-lenta.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "voz" / "voz-lenta.json", salida, indent=None, salto=False)
     print(f"{len(palabras)} palabras, {duracion_voz:.1f} s")
     print(" ".join(p["w"] for p in palabras))
 

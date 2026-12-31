@@ -6,6 +6,9 @@ El anuncio de publicidad, del proyecto a `out/publicidad-<nombre>.mp4`, con el c
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
+Un anuncio con `planos` (`SKILL.md`) lo hace `rodar.py`. Lo de abajo es para los de antes, los que tienen `escenas`
+(`ANTES.md`), que se dibujan como se dibujaban.
+
 Lo que el agente deja en el proyecto:
 - `guion.md`: lo que se narra; las líneas en negrita son textos en pantalla, no narración.
 - `fuentes/investigacion.md`: de dónde sale cada dato y cada claim del anuncio.
@@ -68,12 +71,16 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
+sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
+import hechos  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -94,10 +101,6 @@ SONIDOS = ("voz", "ambos", "musica")
 # Dónde puede estar la música de fondo: la misma lista en `audio` y en el modo `musica`.
 PISTAS = ("public/musica.mp3", "musica.mp3", "public/musica.wav", "musica.wav")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_marca() -> tuple[dict, list[str]]:
@@ -130,6 +133,29 @@ def leer_marca() -> tuple[dict, list[str]]:
             elif not ruta.exists():
                 errores.append(f"marca.logo apunta a {logo}, que no existe en el proyecto")
     return datos, errores
+
+
+def de_ahora() -> dict | None:
+    """El `publicidad.json` de un anuncio con `planos`. Uno de antes, con `escenas`, se hace como siempre (`None`); en un proyecto
+    creado con la skill de ahora ya no valen."""
+    try:
+        texto = (PROYECTO / "publicidad.json").read_text(encoding="utf-8-sig")
+        datos = json.loads(texto)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict) or not ("planos" in datos or "direccion" in datos or hechos.los_pide(PROYECTO)):
+        return None
+    if "planos" not in datos and datos.get("escenas"):
+        sys.exit("✗ publicidad.json: un anuncio nuevo lleva `direccion` y `planos`, no `escenas` (SKILL.md)")
+    malos = errores_mojibake(datos)
+    guion = PROYECTO / "guion.md"
+    if datos.get("sonido") != "musica" and not guion.exists():
+        malos.append("falta guion.md en la raíz del proyecto")
+    elif guion.exists() and (malo := roto(guion.read_text(encoding="utf-8"))):
+        malos.append(f"guion.md tiene la codificación rota («{malo}»): UTF-8 leído como latin-1; reescríbelo en UTF-8")
+    if malos:
+        sys.exit("✗ publicidad.json:\n  " + "\n  ".join(malos))
+    return datos
 
 
 def leer_publicidad(marca: dict) -> tuple[dict, list[str]]:
@@ -385,6 +411,13 @@ def main() -> None:
     revisa = "--revisa" in _args
 
     marca, errores_marca = leer_marca()
+    ahora = de_ahora()
+    if ahora:
+        if errores_marca:
+            sys.exit("✗ publicidad.json:\n  " + "\n  ".join(errores_marca))
+        import rodar  # aquí: uno de antes se hace sin NumPy
+
+        return rodar.rodar(PROYECTO, ahora, marca, formato_arg, nombre_arg, revisa)
     datos, errores = leer_publicidad(marca)
     if datos.get("formato") and not formato_arg:
         formato = datos["formato"]
@@ -448,13 +481,7 @@ def main() -> None:
 
         # 2. La transcripción, solo si la voz cambió desde la última vez
         reloj.paso("transcripción…")
-        cache = revision / "transcripcion.json"
-        if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-            segmentos = json.loads(cache.read_text(encoding="utf-8"))
-            reloj.nota("transcripcion", "la de antes, la voz no cambió")
-        else:
-            segmentos = transcribir(voz).get("segmentos", [])
-            cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
 
         # 3. Las escenas en la voz: en qué segundo entra cada una
         reloj.paso("escenas…")
@@ -501,6 +528,8 @@ def main() -> None:
                                 or (fuentes_dst / f.name).read_bytes() != f.read_bytes()):
                 shutil.copy2(f, fuentes_dst / f.name)
 
+    plantilla.al_dia(PROYECTO, SKILL, "Publicidad.tsx")
+
     # 6. La edición: el director pone cada tramo de material (foto con paneo, clip con su velocidad), los
     # textos del anuncio que entran en cada corte, la tarjeta de marca del cierre con sus entradas
     # escalonadas, las escenas y —con voz— los subtítulos karaoke (capas dentro del video, con los tiempos
@@ -513,9 +542,11 @@ def main() -> None:
         # El karaoke llega hasta donde empieza la tarjeta de marca: sobre ella caería encima del logo y el CTA.
         if escenas_t and escenas_t[-1].get("tipo") == "cierre" and escenas_t[-1].get("t0"):
             palabras = [p for p in palabras if p[0] < escenas_t[-1]["t0"]]
-        subs = grupos_de_lineas(palabras, ESTILOS_SUB["top"], ancho, alto)
+        subs = grupos_de_lineas(palabras, {**ESTILOS_SUB["top"], "mayusculas": True}, ancho, alto)
     director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, marca=marca,
                    audio="sonido.wav", subs=subs, sonido=pistas(voz, pista, escenas_t, total, sonido))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en el top y el documental: los cuadros de cada clip van ya
     # sacados a imágenes (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo

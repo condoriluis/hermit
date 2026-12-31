@@ -27,6 +27,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 ZONA = 0.22          # semi-tamaño de la zona muerta, fracción de la ventana
@@ -162,7 +165,7 @@ def main() -> None:
     dim = tray["w"] if eje == "x" else tray["h"]
     print(f"  recorrido {min(tray[eje]):.0f}–{max(tray[eje]):.0f} px (ventana de {dim} en fuente de {datos['ancho']}x{datos['alto']})")
     if a.json:
-        a.json.write_text(json.dumps(tray, ensure_ascii=False), encoding="utf-8")
+        guardar_json(a.json, tray, indent=None, salto=False)
         print(f"  → {a.json}")
     if a.ffmpeg:
         print(expresiones(tray))

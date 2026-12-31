@@ -5,6 +5,9 @@ import type { Card, Etapa } from './types.ts'
  * en la barra lateral (`server/avances.ts`): en qué etapa va.
  */
 
+/** El nombre de una etapa para la persona. El agente y lo guardado llevan su `nombre`, que no cambia de idioma. */
+export const rotuloDe = (e: Pick<Etapa, 'nombre' | 'rotulo'>) => e.rotulo ?? e.nombre
+
 /** Si los hilos de esta card se ven en el estudio: los de un estilo de video, cuyas etapas dicen su fase. */
 export const esDeEstudio = (card?: Card) => !!card?.etapas?.some((e) => e.fase)
 

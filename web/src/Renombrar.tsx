@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
+import { useTextos } from './idioma'
 
 /**
  * Renombrar un hilo ahí mismo: en su fila de la barra lateral (doble clic, o «Renombrar» del clic derecho) o en su
@@ -8,6 +10,7 @@ import { api } from './api'
  * si cambió. Va por el `rename` de siempre, que lo deja en una línea. Si falla, el campo se queda y dice por qué.
  */
 export function Renombrar({ session, onListo }: { session: SessionMeta; onListo(): void }) {
+  const t = useTextos('marco')
   const [nombre, setNombre] = useState(session.title)
   // El de cuando se abrió el campo: si mientras tanto llega el título corto, salir sin tocar nada no lo pisa.
   const inicial = useRef(session.title)
@@ -24,14 +27,14 @@ export function Renombrar({ session, onListo }: { session: SessionMeta; onListo(
       onListo()
     } catch (e) {
       hecho.current = false
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   return (
     <input
       className={`renombrar ${error ? 'mal' : ''}`}
-      aria-label="Nombre del hilo"
-      title={error || 'Enter lo guarda · Esc lo deja como estaba'}
+      aria-label={t.nombreDelHilo}
+      title={error || t.comoSeGuarda}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
       value={nombre}
@@ -50,15 +53,27 @@ export function Renombrar({ session, onListo }: { session: SessionMeta; onListo(
 
 /** El nombre del hilo en su cabecera, con su lápiz: el lápiz o un doble clic en el nombre lo cambian ahí mismo. */
 export function NombreDelHilo({ session }: { session: SessionMeta }) {
+  const t = useTextos('marco')
   const [editando, setEditando] = useState(false)
   if (editando) return <Renombrar session={session} onListo={() => setEditando(false)} />
   return (
     <>
-      <span className="session-name" title={`${session.title}\n\nDoble clic para renombrarlo`} onDoubleClick={() => setEditando(true)}>
+      <span
+        className="session-name"
+        title={t.renombrarDobleClic(session.title)}
+        onDoubleClick={() => setEditando(true)}
+      >
         {session.title}
       </span>
-      <button className="lapiz" title="Renombrar" aria-label="Renombrar el hilo" onClick={() => setEditando(true)}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <button className="lapiz" title={t.menu.renombrar} aria-label={t.renombrarHilo} onClick={() => setEditando(true)}>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />
         </svg>
       </button>

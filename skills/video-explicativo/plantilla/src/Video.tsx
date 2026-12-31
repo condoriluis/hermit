@@ -6,11 +6,13 @@ import React, { useEffect, useState } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, Easing, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { temaEn } from "./capitulos";
 import { CAPITULOS, PERSONAJE } from "./escenas";
+import { LANG } from "./idioma";
 import { CON_PERSONAJE } from "./marca";
 import { Sonidos } from "./director/Escena";
-import { TRAMOS_ESCENA } from "./director/guion";
-import { Titular, TITULAR } from "./director/Titular";
+import { CAPITULOS_V, TRAMOS_ESCENA } from "./director/guion";
+import { Titular, TITULAR, useHastaTitular } from "./director/Titular";
 import { ContadorVivo } from "./director/Contador";
+import { ASPECTO } from "./aspecto";
 import { CamaraContexto, camaraDe, rapidezDe } from "./mundo/camara";
 import { Escena3D } from "./mundo/Escena3D";
 import { PLANOS } from "./mundo/guion";
@@ -20,7 +22,11 @@ import { Subtitulos } from "./piezas/Subtitulos";
 import { TemaContexto } from "./piezas/ui";
 import { FPS, FUENTES, HORIZONTAL, PALETA } from "./tema";
 import { DURACION } from "./tiempo";
-import { EdicionContexto, entradaEn, leerEdicion, useEdicion, vigilarEdicion, type Edicion } from "./edicion";
+import { entradaEn, leerEdicion, vigilarEdicion, type EdicionVideo } from "./edicion";
+import { EdicionContexto, useEdicion } from "./edicion-viva";
+
+/** Las escenas como las busca la edición a mano: por su nombre, con el cuadro en que empiezan. */
+const ESCENAS_ED = TRAMOS_ESCENA.map((t) => ({ nombre: t.escena, f0: t.desde }));
 
 // Las escenas del video (los lugares de momentos.json) para el monitor en vivo: el motor las lee de aquí y las pone en
 // el carril Escenas de la línea de tiempo, donde se pueden elegir para pedir un cambio o editar su entrada (V8).
@@ -37,17 +43,17 @@ if (typeof window !== "undefined") {
 export const Video: React.FC = () => {
   const [espera] = useState(() => delayRender("Cargando las fuentes"));
   const [listo, setListo] = useState(false);
-  const [edicion, setEdicion] = useState<Edicion>({});
+  const [edicion, setEdicion] = useState<EdicionVideo>({});
   useEffect(() => {
     // Las fuentes y la edición a mano (`public/edicion.json`, V8): si no está, todo queda por omisión.
-    Promise.all([FUENTES, leerEdicion()]).then(([, ed]) => {
+    Promise.all([FUENTES, leerEdicion(staticFile("edicion.json"))]).then(([, ed]) => {
       setEdicion(ed);
       setListo(true);
       continueRender(espera);
     });
   }, [espera]);
   // Lo que el Editor guarde en `public/edicion.json` se refleja al momento en la previa en vivo.
-  useEffect(() => vigilarEdicion(setEdicion), []);
+  useEffect(() => vigilarEdicion(staticFile("edicion.json"), setEdicion), []);
   return listo ? (
     <EdicionContexto.Provider value={edicion}>
       <Cuadro />
@@ -58,6 +64,7 @@ export const Video: React.FC = () => {
 const Cuadro: React.FC = () => {
   const f = useCurrentFrame();
   const ed = useEdicion();
+  const hastaTitular = useHastaTitular();
   const t = temaEn(f);
   const Escena = CAPITULOS[t.n].Escena;
   const camara = camaraDe(PLANOS, f);
@@ -66,13 +73,14 @@ const Cuadro: React.FC = () => {
   const fondo = t.color("fondo");
   const conPerro = CON_PERSONAJE && f >= PERSONAJE.entra;
   // La entrada elegida a mano para esta escena (edicion.json): el desenfoque se suma al del cambio de capítulo.
-  const entrada = entradaEn(f, ed);
+  const entrada = entradaEn(f, ESCENAS_ED, ed);
   const borroso = Math.max(t.borroso, entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0);
   return (
-    <AbsoluteFill style={{ backgroundColor: fondo }}>
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+    <AbsoluteFill lang={LANG} style={{ backgroundColor: fondo }}>
+      <Opaco />
+      <AbsoluteFill style={{ backgroundColor: fondo, filter: desenfoque(borroso * 14) }}>
         <CamaraContexto.Provider value={camara}>
-          <AbsoluteFill style={{ filter: barrido ? `blur(${barrido}px)` : undefined }}>
+          <AbsoluteFill style={{ backgroundColor: fondo, filter: desenfoque(barrido) }}>
             <Mundo planos={PLANOS}>
               <Escena3D />
             </Mundo>
@@ -82,7 +90,7 @@ const Cuadro: React.FC = () => {
               style={{
                 background: HORIZONTAL
                   ? `linear-gradient(transparent 0%, transparent 66%, ${fondo} 80%, ${fondo} 100%)`
-                  : `linear-gradient(${fondo} 0%, ${fondo} 11%, transparent 25%, transparent ${conPerro ? 74 : 88}%, ${fondo} ${conPerro ? 96 : 100}%)`,
+                  : `linear-gradient(${fondo} 0%, ${fondo} ${ASPECTO ? 21 : 11}%, transparent ${ASPECTO ? 28 : 25}%, transparent ${conPerro ? 74 : 88}%, ${fondo} ${conPerro ? 96 : 100}%)`,
               }}
             />
             <TemaContexto.Provider value={t.tema}>
@@ -91,10 +99,10 @@ const Cuadro: React.FC = () => {
           </AbsoluteFill>
         </CamaraContexto.Provider>
         {/* El gancho va en el titular, enorme; los subtítulos siguen desde la frase de después. */}
-        {TITULAR && f <= TITULAR.hasta ? <Titular /> : <Subtitulos texto={t.color("texto")} tenue={t.color("tenue")} />}
+        {TITULAR && f <= hastaTitular ? <Titular /> : <Subtitulos texto={t.color("texto")} fondo={fondo} />}
         <ContadorVivo />
         {CON_PERSONAJE ? <Personaje {...PERSONAJE} /> : null}
-        {borroso ? <AbsoluteFill style={{ backgroundColor: "#7a7a7a", opacity: borroso * 0.25 }} /> : null}
+        {borroso ? <AbsoluteFill style={{ backgroundColor: `rgba(122, 122, 122, ${borroso * 0.25})` }} /> : null}
         {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} fondo={fondo} /> : null}
       </AbsoluteFill>
       <Audio src={staticFile("voz.wav")} />
@@ -103,6 +111,14 @@ const Cuadro: React.FC = () => {
     </AbsoluteFill>
   );
 };
+
+/** El `filter` de un desenfoque: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en los bordes baja al
+ *  mezclarse con lo que hay fuera y dejaría una línea. No es una capa con `backdrop-filter`: con el cuadro reducido, como en
+ *  la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (px: number) => (px ? `blur(${px}px) url(#opaco)` : undefined);
+const Opaco: React.FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+);
 
 /** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el fondo del video. */
 const Entrada: React.FC<{ entrada: { tipo: "destello" | "fundido"; k: number }; fondo: string }> = ({ entrada, fondo }) => {
@@ -121,6 +137,8 @@ const Progreso: React.FC = () => {
   return (
     <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, background: "rgba(128,128,128,0.28)" }}>
       <div style={{ width: `${p * 100}%`, height: "100%", background: PALETA.luz }} />
+      {/* En la larga, una muesca donde empieza cada capítulo. */}
+      {ASPECTO ? CAPITULOS_V.map((c) => (c.p ? <div key={c.n} style={{ position: "absolute", top: 0, left: `${(c.desde / DURACION) * 100}%`, width: 6, height: "100%", background: "#111111" }} /> : null)) : null}
     </div>
   );
 };

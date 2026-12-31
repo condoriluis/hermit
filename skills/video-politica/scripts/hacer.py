@@ -3,10 +3,12 @@ El video de «Política sin filtro», del proyecto a `out/politica-<nombre>.mp4`
 (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
+                                                  [--imagenes chatgpt|gemini|"<modelo de Flow>"]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Lo que el agente deja en el proyecto:
+Un análisis (un proyecto de `nuevo.py`, o uno cuyo `montaje.json` lleva `aspecto`) lo hace `analizar.py`: ahí está lo que el
+agente deja en él. Todo lo que sigue es lo de los videos de antes, que se hacen igual que siempre:
 - `fuentes/caso.md`: los hechos, cifras oficiales y citas que respaldan el análisis.
 - `guion.md`: la narración en los 5 bloques del formato (las líneas en negrita son textos en pantalla, no narración).
 - `fuentes/voz/*.wav` (VOZ.md de video-base: ahí la deja `generar_voz`; `public/voz.wav` o `voz.wav` valen como
@@ -17,6 +19,8 @@ Lo que el agente deja en el proyecto:
   licencia que `bancos.py` baja a `fuentes/material/`: `commons:File:…`, `nasa:…` o la URL de la imagen) y su
   `titular` opcional (el banner de alerta arriba, hasta 90 caracteres). Se bajan una vez y su licencia queda en
   `FUENTES.md`. Una persona real identificable nunca se genera con IA: se busca su foto con licencia.
+  `"monetizar": true`, junto a `formato`, pide un video de 65 a 90 s (DURACION.md de video-base): `--revisa` avisa si
+  el guion no da para eso, y para si la voz o el MP4 terminado miden otra cosa.
 - `portada.png` (en vertical va de primer fotograma, según PORTADA.md de video-base; si no está, hacer.py pone la
   de respaldo: un cuadro del video con el titular de la primera escena en Archivo Black y #ffff00).
 
@@ -41,12 +45,17 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
 import director  # noqa: E402
+import monetizar  # noqa: E402
+from revisar import es_analisis  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -54,17 +63,14 @@ _args = sys.argv[1:]
 _en = _args[_args.index("--en") + 1] if "--en" in _args[:-1] else ""
 formato_arg = _args[_args.index("--formato") + 1] if "--formato" in _args[:-1] else None
 nombre_arg = _args[_args.index("--nombre") + 1] if "--nombre" in _args[:-1] else None
-if ("--formato" in _args and formato_arg is None) or ("--nombre" in _args and nombre_arg is None):
+imagenes_arg = _args[_args.index("--imagenes") + 1] if "--imagenes" in _args[:-1] else None
+if ("--formato" in _args and formato_arg is None) or ("--nombre" in _args and nombre_arg is None) or ("--imagenes" in _args and imagenes_arg is None):
     sys.exit(__doc__)
 PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 # La carpeta de las skills no es un proyecto: el video no lo vería nadie.
 if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_montaje() -> tuple[dict, list[str]]:
@@ -82,6 +88,8 @@ def leer_montaje() -> tuple[dict, list[str]]:
     formato = datos.get("formato", "vertical")
     if formato not in FORMATOS:
         errores.append(f'formato «{formato}»: va "vertical" u "horizontal"')
+    if not isinstance(datos.get("monetizar", False), bool):
+        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
     escenas = datos.get("escenas")
     if not isinstance(escenas, list) or not escenas:
         errores.append("no tiene escenas: una lista `escenas`, cada una con `palabra` e `imagen`")
@@ -247,15 +255,29 @@ def audio(voz: Path, escenas: list[dict], total: float, revision: Path) -> Path:
     return audio_master
 
 
+def buscar_voz() -> Path | None:
+    """La voz vive en fuentes/voz/ (VOZ.md de video-base: ahí la deja generar_voz), como en los demás estilos;
+    public/voz.wav y voz.wav son las rutas viejas que aún se aceptan. Si hay varias, la más reciente es la que se
+    produjo última."""
+    carpeta = PROYECTO / "fuentes" / "voz"
+    if candidatos := [p for p in carpeta.glob("*.wav") if p.is_file()]:
+        return max(candidatos, key=lambda p: p.stat().st_mtime)
+    return next((PROYECTO / p for p in ["public/voz.wav", "voz.wav"] if (PROYECTO / p).exists()), None)
+
+
 def main() -> None:
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical" u "horizontal".')
     # Los valores de las opciones no son argumentos sueltos: un nombre de más es un error del que llama.
-    sueltos = {v for v in (_en, formato_arg, nombre_arg) if v}
+    sueltos = {v for v in (_en, formato_arg, nombre_arg, imagenes_arg) if v}
     if [a for a in _args if not a.startswith("--") and a not in sueltos]:
         sys.exit(__doc__)
     revisa = "--revisa" in _args
+    if es_analisis(PROYECTO):
+        from analizar import analizar  # aquí: un video de antes no lo necesita
+
+        return analizar(PROYECTO, formato_arg, nombre_arg, imagenes_arg, revisa)
 
     for f in ("fuentes/caso.md", "guion.md", "montaje.json"):
         if not (PROYECTO / f).exists():
@@ -272,6 +294,9 @@ def main() -> None:
     escenas = [e for e in (datos.get("escenas") or []) if isinstance(e, dict)]
     if malos := anclar(escenas, palabras_de(texto_guion(PROYECTO)), "el guion")[1]:
         sys.exit("✗ montaje.json:\n  " + "\n  ".join(malos))
+    para_monetizar = datos.get("monetizar") is True
+    if para_monetizar:
+        monetizar.antes(len(palabras_de(texto_guion(PROYECTO))), buscar_voz(), portada=formato == "vertical")
     if revisa:
         print("✓ montaje.json bien: ya puedes lanzar hacer.py de fondo")
         return
@@ -285,17 +310,8 @@ def main() -> None:
 
     # 1. La voz
     reloj.paso("voz…")
-    # La voz vive en fuentes/voz/ (VOZ.md de video-base: ahí la deja generar_voz), como en los demás estilos;
-    # public/voz.wav y voz.wav son las rutas viejas que aún se aceptan. Si hay varias, la más reciente es la que
-    # se produjo última.
     carpeta_voz = PROYECTO / "fuentes" / "voz"
-    voz = None
-    if carpeta_voz.is_dir():
-        candidatos = [p for p in carpeta_voz.glob("*.wav") if p.is_file()]
-        if candidatos:
-            voz = max(candidatos, key=lambda p: p.stat().st_mtime)
-    if not voz:
-        voz = next((PROYECTO / p for p in ["public/voz.wav", "voz.wav"] if (PROYECTO / p).exists()), None)
+    voz = buscar_voz()
     if not voz:
         sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base) o en public/voz.wav.")
     total = duracion(voz)
@@ -303,13 +319,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    cache = revision / "transcripcion.json"
-    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        reloj.nota("transcripcion", "la de antes, la voz no cambió")
-    else:
-        segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
 
     # 3. Las imágenes: las rutas del proyecto tal cual; las referencias de banco o URL se bajan
     #    una vez a fuentes/material/ y su licencia queda en FUENTES.md (MATERIAL.md de video-base).
@@ -319,6 +329,7 @@ def main() -> None:
     registro: dict = {}
     try:
         for k, e in enumerate(escenas):
+            e["origen"] = e["imagen"]
             e["imagen"] = str(traer_items(PROYECTO, [{"foto": e["imagen"]}], k, mat_dir, registro)[0].relative_to(PROYECTO))
     except Falla as f:
         sys.exit(f"✗ {f}")
@@ -345,8 +356,11 @@ def main() -> None:
     # tiempos de la misma transcripción—, en src/edicion.json. Sin .ass ni post-pase de ffmpeg: out/ queda
     # solo con el mp4 final.
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Politica.tsx")
     director.armar(escenas_t, PROYECTO, ancho, alto, total, audio="sonido.wav", segmentos=segmentos,
                    sonido=pistas(voz, escenas_t, total))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en los demás estilos: los cuadros de cada clip van ya sacados a
     # imágenes (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro.
@@ -413,6 +427,8 @@ def main() -> None:
             archivo_huella.unlink(missing_ok=True)
     if (PROYECTO / "portada.png").exists():
         (PROYECTO / "portada.jpg").unlink(missing_ok=True)
+    if para_monetizar:
+        monetizar.al_final(final)
     reloj.listo(final, [hoja_png])
 
 

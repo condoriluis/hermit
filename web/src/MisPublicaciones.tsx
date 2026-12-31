@@ -1,15 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { deTipo, type BorradorFB, type Card, type ImagenHecha, type PublicacionHecha, type Red, type SessionMeta } from '../../shared/types'
-import { api } from './api'
+import { mensaje } from '../../shared/errores.ts'
+import {
+  deTipo,
+  type BorradorFB,
+  type Card,
+  type ImagenHecha,
+  type PublicacionHecha,
+  type Red,
+  type SessionMeta
+} from '../../shared/types'
+import { api, bajarArchivo, ErrorApi, subirArchivo } from './api'
 import { notificar } from './avisos'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { CalendarioRedes } from './Redes'
 import { FacebookPreview } from './FacebookPreview'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
+import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
+import { urlPieza } from './archivos'
+import { emitir, escuchar } from './senales'
+import { recordado, recordar } from './recordado'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -91,13 +105,11 @@ interface FbAnalisis {
 }
 type AnalisisFb = Record<string, FbAnalisis>
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** `1797022932783` → `12 oct, 16:00` (hora local). */
 const fecha = (ms: number) => {
   const d = new Date(ms)
-  return `${d.getDate()} ${MESES[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${d.getDate()} ${MESES_CORTOS[d.getMonth()]}, ${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
-const dia = (t: number) => new Date(t).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
 
 export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
@@ -160,20 +172,25 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
         .finally(terminar)
     }
     leer()
-    addEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
     return () => {
       vivo = false
-      removeEventListener('hermit-redes', leer)
+      dejarRedes()
+      dejarReleer()
     }
   }, [])
 
   const publicaciones = datos ? deTipo(datos.piezas, 'publicacion') : []
   const conPieza = new Set(publicaciones.map((p) => p.ref).filter(Boolean))
   // Los posts que no salieron de una card (los de «Nueva publicación») también salen aquí, del más nuevo al más viejo.
-  const sueltas = [...posts.values()].filter((p) => !conPieza.has(p.ref)).sort((a, b) => (b.creado ?? b.cuando) - (a.creado ?? a.cuando))
+  const sueltas = [...posts.values()]
+    .filter((p) => !conPieza.has(p.ref))
+    .sort((a, b) => (b.creado ?? b.cuando) - (a.creado ?? a.cuando))
   const paginasLista = [...paginas].map(([id, nombre]) => ({ id, nombre }))
   // La página como la pinta la previa de Facebook: su nombre y el retrato que resuelve la nube.
-  const paginaDe = (id?: string) => (id ? { nombre: paginas.get(id) ?? 'Tu página', foto: `/api/redes/facebook/foto/${id}` } : undefined)
+  const paginaDe = (id?: string) =>
+    id ? { nombre: paginas.get(id) ?? 'Tu página', foto: `/api/redes/facebook/foto/${id}` } : undefined
   const primeraPagina = { nombre: 'Tu página', foto: undefined }
   // Los comentarios que escribió la gente (los de la página no cuentan: son nuestras respuestas).
   const totalComentarios = comentarios.reduce((n, p) => n + p.comentarios.filter((c) => !c.mio).length, 0)
@@ -191,9 +208,9 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
     const tienen = new Set(comentarios.map((c) => c.post))
     const faltan = [...posts.values()].filter((p) => p.estado === 'publicado' && p.media && !tienen.has(p.media))
     if (!faltan.length) return
-    const ultimo = Number(sessionStorage.getItem('hermit-fb-sondeo-auto') ?? 0)
+    const ultimo = Number(recordado('hermit-fb-sondeo-auto', 'sessionStorage') ?? 0)
     if (Date.now() - ultimo < 5 * 60_000) return
-    sessionStorage.setItem('hermit-fb-sondeo-auto', String(Date.now()))
+    recordar('hermit-fb-sondeo-auto', String(Date.now()), 'sessionStorage')
     const deQuien = [...new Set(faltan.map((p) => p.pagina).filter((x): x is string => !!x))]
     setCargandoC(true)
     const sondas = deQuien.length
@@ -209,10 +226,21 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
 
   // Lista unificada: borradores, publicaciones de cards y posts sueltos, del más nuevo al más viejo
   // según cuándo se crearon (no cuándo salen: un post programado a futuro no flota arriba).
-  type Item = { tipo: 'borrador' | 'publicacion' | 'suelto'; fecha: number; borrador?: BorradorFB; publicacion?: PublicacionHecha; post?: PostNube }
+  type Item = {
+    tipo: 'borrador' | 'publicacion' | 'suelto'
+    fecha: number
+    borrador?: BorradorFB
+    publicacion?: PublicacionHecha
+    post?: PostNube
+  }
   const items: Item[] = [
     ...borradores.map((b) => ({ tipo: 'borrador' as const, fecha: b.creado, borrador: b })),
-    ...publicaciones.map((p) => ({ tipo: 'publicacion' as const, fecha: p.t, publicacion: p, post: p.ref ? posts.get(p.ref) : undefined })),
+    ...publicaciones.map((p) => ({
+      tipo: 'publicacion' as const,
+      fecha: p.t,
+      publicacion: p,
+      post: p.ref ? posts.get(p.ref) : undefined
+    })),
     ...sueltas.map((p) => ({ tipo: 'suelto' as const, fecha: p.creado ?? p.cuando, post: p }))
   ].sort((a, b) => b.fecha - a.fecha)
 
@@ -230,11 +258,19 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
   return (
     <Galeria
       titulo="Mis publicaciones"
-      cuenta={datos && listo ? `${total === 1 ? '1 publicación' : `${total} publicaciones`}, del más nuevo al más viejo.` : !error && 'Buscando las publicaciones…'}
+      cuenta={
+        datos && listo
+          ? `${total === 1 ? '1 publicación' : `${total} publicaciones`}, del más nuevo al más viejo.`
+          : !error && 'Buscando las publicaciones…'
+      }
       acciones={
         <>
           {paginasLista.length > 0 && (
-            <button className="mis-ritmo" title="Escribir y programar una publicación a mano" onClick={() => setNuevaAbierta(true)}>
+            <button
+              className="mis-ritmo"
+              title="Escribir y programar una publicación a mano"
+              onClick={() => setNuevaAbierta(true)}
+            >
               <Icono de="lapiz" /> Nueva publicación
             </button>
           )}
@@ -243,10 +279,18 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
               <Icono de="basura" /> Papelera ({papelera.length})
             </button>
           )}
-          <button className="mis-ritmo" title="Comentarios y contadores de tus publicaciones en Facebook" onClick={() => setVerComentarios({})}>
+          <button
+            className="mis-ritmo"
+            title="Comentarios y contadores de tus publicaciones en Facebook"
+            onClick={() => setVerComentarios({})}
+          >
             <Icono de="hilo" /> Comentarios{totalComentarios ? ` (${totalComentarios})` : ''}
           </button>
-          <button className="mis-ritmo" title="Ver posts programados en Meta Business Suite" onClick={() => window.open('https://business.facebook.com/latest/posts', '_blank')}>
+          <button
+            className="mis-ritmo"
+            title="Ver posts programados en Meta Business Suite"
+            onClick={() => window.open('https://business.facebook.com/latest/posts', '_blank')}
+          >
             <Icono de="megafono" /> Ver en Facebook
           </button>
         </>
@@ -262,7 +306,12 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
             Todas ({items.length})
           </button>
           {[...paginas].map(([id, nombre]) => (
-            <button key={id} className={`chip destino${filtroPagina === id ? ' on' : ''}`} title={filtroPagina === id ? 'Quitar el filtro' : `Ver solo los posts de ${nombre}`} onClick={() => setFiltroPagina((f) => (f === id ? '' : id))}>
+            <button
+              key={id}
+              className={`chip destino${filtroPagina === id ? ' on' : ''}`}
+              title={filtroPagina === id ? 'Quitar el filtro' : `Ver solo los posts de ${nombre}`}
+              onClick={() => setFiltroPagina((f) => (f === id ? '' : id))}
+            >
               {nombre}
               {cuentaPagina.get(id) ? ` (${cuentaPagina.get(id)})` : ''}
             </button>
@@ -270,22 +319,55 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
         </div>
       )}
       {!datos || !listo ? null : !total ? (
-        <p className="estilo-vacio">Aún no hay publicaciones. Pide una a la card «Publicación para Facebook» o programa una ya hecha.</p>
+        <p className="estilo-vacio">
+          Aún no hay publicaciones. Pide una a la card «Publicación para Facebook» o programa una ya hecha.
+        </p>
       ) : !itemsVisibles.length ? (
         <p className="estilo-vacio">Esta página aún no tiene publicaciones.</p>
       ) : (
         <Rejilla clase="videos publicaciones" items={itemsVisibles}>
           {(item) => {
             if (item.tipo === 'borrador' && item.borrador) {
-              return <BorradorCard key={item.borrador.id} borrador={item.borrador} pagina={primeraPagina} onProgramar={() => setBorradorAbierto(item.borrador!)} onCambio={() => dispatchEvent(new Event('hermit-redes'))} />
+              return (
+                <BorradorCard
+                  key={item.borrador.id}
+                  borrador={item.borrador}
+                  pagina={primeraPagina}
+                  onProgramar={() => setBorradorAbierto(item.borrador!)}
+                  onCambio={() => emitir('redes-releer')}
+                />
+              )
             }
             if (item.tipo === 'publicacion' && item.publicacion) {
               const p = item.publicacion
               const post = p.ref ? posts.get(p.ref) : undefined
-              return <PublicacionDe key={p.ruta} publicacion={p} post={post} pagina={paginaDe(p.pagina ?? post?.pagina)} comentarios={post?.media ? comentariosPorPost.get(post.media) : undefined} cargando={cargandoC} onVerComentarios={abrirComentarios} onVer={setVistaPrevia} onCambio={() => dispatchEvent(new Event('hermit-redes'))} />
+              return (
+                <PublicacionDe
+                  key={p.ruta}
+                  publicacion={p}
+                  post={post}
+                  pagina={paginaDe(p.pagina ?? post?.pagina)}
+                  comentarios={post?.media ? comentariosPorPost.get(post.media) : undefined}
+                  cargando={cargandoC}
+                  onVerComentarios={abrirComentarios}
+                  onVer={setVistaPrevia}
+                  onCambio={() => emitir('redes-releer')}
+                />
+              )
             }
             if (item.tipo === 'suelto' && item.post) {
-              return <PostSuelto key={item.post.ref} post={item.post} pagina={paginaDe(item.post.pagina)} comentarios={item.post.media ? comentariosPorPost.get(item.post.media) : undefined} cargando={cargandoC} onVerComentarios={abrirComentarios} onVer={setVistaPrevia} onCambio={() => dispatchEvent(new Event('hermit-redes'))} />
+              return (
+                <PostSuelto
+                  key={item.post.ref}
+                  post={item.post}
+                  pagina={paginaDe(item.post.pagina)}
+                  comentarios={item.post.media ? comentariosPorPost.get(item.post.media) : undefined}
+                  cargando={cargandoC}
+                  onVerComentarios={abrirComentarios}
+                  onVer={setVistaPrevia}
+                  onCambio={() => emitir('redes-releer')}
+                />
+              )
             }
             return null
           }}
@@ -302,10 +384,11 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
           }}
           onHecho={async () => {
             // El borrador ya se programó/publicó: se consume del todo, no va a la papelera (eso es para los que el usuario descarta).
-            if (borradorAbierto) await api(`/api/redes/facebook/borradores/${borradorAbierto.id}`, { definitivo: true }).catch(() => {})
+            if (borradorAbierto)
+              await api(`/api/redes/facebook/borradores/${borradorAbierto.id}`, { definitivo: true }).catch(() => {})
             setBorradorAbierto(null)
             setNuevaAbierta(false)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
         />
       )}
@@ -318,52 +401,69 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
           onClose={() => setVerComentarios(null)}
           onCambio={(cs) => {
             setComentarios(cs)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
           onAnalisis={setAnalisis}
         />
       )}
       {vistaPrevia && (
-        <div className="modal-backdrop" onClick={() => setVistaPrevia(null)}>
-          {/* Sin título: el dialog entero es la previa del post, lo más grande posible. */}
-          <div className="modal previa-post" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-body">
-              <FacebookPreview pagina={vistaPrevia.pagina} contenido={vistaPrevia.contenido} imagen={vistaPrevia.imagen} enlace={vistaPrevia.enlace} cuando={vistaPrevia.cuando} />
-              <p className="muted small">{vistaPrevia.pie}</p>
-            </div>
+        // Sin título a la vista: el dialog entero es la previa del post, lo más grande posible.
+        <Dialogo titulo="Vista previa de la publicación" clase="previa-post" onCerrar={() => setVistaPrevia(null)}>
+          <div className="modal-body">
+            <FacebookPreview
+              pagina={vistaPrevia.pagina}
+              contenido={vistaPrevia.contenido}
+              imagen={vistaPrevia.imagen}
+              enlace={vistaPrevia.enlace}
+              cuando={vistaPrevia.cuando}
+            />
+            <p className="muted small">{vistaPrevia.pie}</p>
           </div>
-        </div>
+        </Dialogo>
       )}
       {verPapelera && (
-        <div className="modal-fondo" onClick={() => setVerPapelera(false)}>
-          <div className="modal papelera" onClick={(e) => e.stopPropagation()}>
-            <h2>Papelera de borradores</h2>
-            <p className="muted small">Los borradores eliminados se pueden restaurar. Se borran a los 7 días.</p>
-            <div className="papelera-lista">
-              {papelera.map((b) => (
-                <div key={b.id} className="papelera-item">
-                  <div className="papelera-info">
-                    <strong>{b.titulo}</strong>
-                    <span className="muted small">{b.texto.slice(0, 80)}{b.texto.length > 80 ? '…' : ''}</span>
-                    <span className="muted small">Eliminado {new Date(b.eliminado ?? 0).toLocaleDateString(IDIOMA)}</span>
-                  </div>
-                  <div className="papelera-acciones">
-                    <button className="publicacion-accion" onClick={async () => {
+        <Dialogo titulo="Papelera de borradores" clase="papelera" onCerrar={() => setVerPapelera(false)}>
+          <h2>Papelera de borradores</h2>
+          <p className="muted small">Los borradores eliminados se pueden restaurar. Se borran a los 7 días.</p>
+          <div className="papelera-lista">
+            {papelera.map((b) => (
+              <div key={b.id} className="papelera-item">
+                <div className="papelera-info">
+                  <strong>{b.titulo}</strong>
+                  <span className="muted small">
+                    {b.texto.slice(0, 80)}
+                    {b.texto.length > 80 ? '…' : ''}
+                  </span>
+                  <span className="muted small">Eliminado {new Date(b.eliminado ?? 0).toLocaleDateString(IDIOMA)}</span>
+                </div>
+                <div className="papelera-acciones">
+                  <button
+                    className="publicacion-accion"
+                    onClick={async () => {
                       await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'restaurar' })
                       setVerPapelera(false)
-                      dispatchEvent(new Event('hermit-redes'))
-                    }}>Restaurar</button>
-                    <button className="publicacion-quitar" onClick={async () => {
+                      emitir('redes-releer')
+                    }}
+                  >
+                    Restaurar
+                  </button>
+                  <button
+                    className="publicacion-quitar"
+                    onClick={async () => {
                       await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'borrar' })
-                      dispatchEvent(new Event('hermit-redes'))
-                    }}><Icono de="basura" /></button>
-                  </div>
+                      emitir('redes-releer')
+                    }}
+                  >
+                    <Icono de="basura" />
+                  </button>
                 </div>
-              ))}
-            </div>
-            <button className="boton" onClick={() => setVerPapelera(false)}>Cerrar</button>
+              </div>
+            ))}
           </div>
-        </div>
+          <button className="boton" onClick={() => setVerPapelera(false)}>
+            Cerrar
+          </button>
+        </Dialogo>
       )}
     </Galeria>
   )
@@ -374,12 +474,28 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
  * en el feed, y debajo su estado y su hora. Su ✕ la saca de la cola de la nube si aún no sale (la que ya se publicó
  * queda en el historial de Facebook).
  */
-function PostSuelto({ post, pagina, comentarios, cargando, onVerComentarios, onVer, onCambio }: { post: PostNube; pagina?: { nombre: string; foto?: string }; comentarios?: FbPostComentarios; cargando?: boolean; onVerComentarios(pagina?: string): void; onVer(v: PreviaFb): void; onCambio(): void }) {
+function PostSuelto({
+  post,
+  pagina,
+  comentarios,
+  cargando,
+  onVerComentarios,
+  onVer,
+  onCambio
+}: {
+  post: PostNube
+  pagina?: { nombre: string; foto?: string }
+  comentarios?: FbPostComentarios
+  cargando?: boolean
+  onVerComentarios(pagina?: string): void
+  onVer(v: PreviaFb): void
+  onCambio(): void
+}) {
   const [borrar, setBorrar] = useState(false)
   const [quitando, setQuitando] = useState(false)
   const [fallo, setFallo] = useState('')
   const imagen = post.foto ? `/api/redes/facebook/fotos/${post.foto}?previa` : undefined
-  // La tarjeta usa la versión de 400px (`?previa`); la vista previa completa del ojo pide la foto entera.
+  // La tarjeta usa la versión pequeña (`?previa`); la vista previa completa del ojo pide la foto entera.
   const imagenFull = post.foto ? `/api/redes/facebook/fotos/${post.foto}` : undefined
   const enlace = enlaceFacebook(post)
   const insignia = post.estado === 'publicado' ? 'hecho' : post.estado === 'error' ? 'mal' : 'falta'
@@ -393,7 +509,7 @@ function PostSuelto({ post, pagina, comentarios, cargando, onVerComentarios, onV
       await api(`/api/redes/facebook/posts/${post.ref}`, {})
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -402,8 +518,16 @@ function PostSuelto({ post, pagina, comentarios, cargando, onVerComentarios, onV
   return (
     <div className="pieza-card">
       {borrar && (
-        <Confirm title="¿Quitar esta publicación?" action="Quitar" danger onClose={() => setBorrar(false)} onConfirm={quitar}>
-          {post.estado === 'espera' ? 'Sale de la cola de Facebook: no llegará a publicarse.' : 'Se borra su registro; lo que pasó en Facebook sigue igual.'}
+        <Confirm
+          title="¿Quitar esta publicación?"
+          action="Quitar"
+          danger
+          onClose={() => setBorrar(false)}
+          onConfirm={quitar}
+        >
+          {post.estado === 'espera'
+            ? 'Sale de la cola de Facebook: no llegará a publicarse.'
+            : 'Se borra su registro; lo que pasó en Facebook sigue igual.'}
         </Confirm>
       )}
       <div className="publicacion-tile">
@@ -415,17 +539,42 @@ function PostSuelto({ post, pagina, comentarios, cargando, onVerComentarios, onV
           enlace={post.link}
           cuando={fecha(post.cuando)}
           accion={enlace ? { icono: 'fuera', title: 'Ver la publicación en Facebook', href: enlace } : undefined}
-          acciones={post.estado === 'publicado' ? (comentarios ? <FbSocial comentarios={comentarios} onComentar={() => onVerComentarios(comentarios.pagina)} /> : cargando ? <FbEsqueleto /> : undefined) : undefined}
+          acciones={
+            post.estado === 'publicado' ? (
+              comentarios ? (
+                <FbSocial comentarios={comentarios} onComentar={() => onVerComentarios(comentarios.pagina)} />
+              ) : cargando ? (
+                <FbEsqueleto />
+              ) : undefined
+            ) : undefined
+          }
           reacciones={post.estado === 'publicado' ? (comentarios || cargando ? false : undefined) : undefined}
         />
         <div className="publicacion-pie">
           <span className={`insignia ${insignia}`}>{texto}</span>
-          {post.error && <span className="publicacion-error" title={post.error}>{post.error}</span>}
+          {post.error && (
+            <span className="publicacion-error" title={post.error}>
+              {post.error}
+            </span>
+          )}
           <div className="publicacion-acciones">
             {post.estado === 'publicado' && <span className="publicacion-fecha">{fecha(post.cuando)}</span>}
             {/* «Ver post» ya está en la esquina de la previa; aquí solo queda lo que no se repite. */}
             {post.estado !== 'publicado' && (
-              <button className="publicacion-accion" title="Ver la vista previa completa" onClick={() => onVer({ pagina: pagina ?? { nombre: 'Tu página' }, contenido: post.texto, imagen: imagenFull ?? imagen, enlace: post.link, cuando: fecha(post.cuando), pie: `${pagina?.nombre ?? 'Tu página'} · ${texto}` })}>
+              <button
+                className="publicacion-accion"
+                title="Ver la vista previa completa"
+                onClick={() =>
+                  onVer({
+                    pagina: pagina ?? { nombre: 'Tu página' },
+                    contenido: post.texto,
+                    imagen: imagenFull ?? imagen,
+                    enlace: post.link,
+                    cuando: fecha(post.cuando),
+                    pie: `${pagina?.nombre ?? 'Tu página'} · ${texto}`
+                  })
+                }
+              >
                 <Icono de="ojo" />
               </button>
             )}
@@ -447,7 +596,17 @@ function PostSuelto({ post, pagina, comentarios, cargando, onVerComentarios, onV
  * Un borrador que dejó la card «Publicación para Facebook», visto como el post real de Facebook, con el sello
  * «Borrador». «Programar» abre el compositor ya lleno para elegir las páginas; su ✕ lo descarta.
  */
-function BorradorCard({ borrador, pagina, onProgramar, onCambio }: { borrador: BorradorFB; pagina?: { nombre: string; foto?: string }; onProgramar(): void; onCambio(): void }) {
+function BorradorCard({
+  borrador,
+  pagina,
+  onProgramar,
+  onCambio
+}: {
+  borrador: BorradorFB
+  pagina?: { nombre: string; foto?: string }
+  onProgramar(): void
+  onCambio(): void
+}) {
   const [borrar, setBorrar] = useState(false)
   const [quitando, setQuitando] = useState(false)
   const [fallo, setFallo] = useState('')
@@ -460,7 +619,7 @@ function BorradorCard({ borrador, pagina, onProgramar, onCambio }: { borrador: B
       await api(`/api/redes/facebook/borradores/${borrador.id}`, {})
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -469,7 +628,13 @@ function BorradorCard({ borrador, pagina, onProgramar, onCambio }: { borrador: B
   return (
     <div className="pieza-card">
       {borrar && (
-        <Confirm title="¿Descartar este borrador?" action="Descartar" danger onClose={() => setBorrar(false)} onConfirm={quitar}>
+        <Confirm
+          title="¿Descartar este borrador?"
+          action="Descartar"
+          danger
+          onClose={() => setBorrar(false)}
+          onConfirm={quitar}
+        >
           El post que escribió el agente se borra; no se publica nada.
         </Confirm>
       )}
@@ -485,7 +650,9 @@ function BorradorCard({ borrador, pagina, onProgramar, onCambio }: { borrador: B
         />
         <div className="publicacion-pie">
           <span className="insignia falta">Borrador</span>
-          <span className="publicacion-nombre" title={borrador.titulo}>{borrador.titulo}</span>
+          <span className="publicacion-nombre" title={borrador.titulo}>
+            {borrador.titulo}
+          </span>
           <div className="publicacion-acciones">
             {/* «Programar» ya está en la esquina de la previa; aquí solo queda descartar. */}
             <button className="publicacion-quitar" title="Descartar este borrador" onClick={() => setBorrar(true)}>
@@ -505,20 +672,38 @@ function BorradorCard({ borrador, pagina, onProgramar, onCambio }: { borrador: B
  * hora debajo. «Abrir hilo» va a su conversación; su ✕ la quita de la cola de la nube si aún espera y manda la carpeta
  * a la Papelera.
  */
-function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVerComentarios, onVer, onCambio }: { publicacion: PublicacionHecha; post?: PostNube; pagina?: { nombre: string; foto?: string }; comentarios?: FbPostComentarios; cargando?: boolean; onVerComentarios(pagina?: string): void; onVer(v: PreviaFb): void; onCambio(): void }) {
+function PublicacionDe({
+  publicacion,
+  post,
+  pagina,
+  comentarios,
+  cargando,
+  onVerComentarios,
+  onVer,
+  onCambio
+}: {
+  publicacion: PublicacionHecha
+  post?: PostNube
+  pagina?: { nombre: string; foto?: string }
+  comentarios?: FbPostComentarios
+  cargando?: boolean
+  onVerComentarios(pagina?: string): void
+  onVer(v: PreviaFb): void
+  onCambio(): void
+}) {
   const [borrar, setBorrar] = useState(false)
   const [quitando, setQuitando] = useState(false)
   const [fallo, setFallo] = useState('')
   const imagen = post?.foto
     ? `/api/redes/facebook/fotos/${post.foto}?previa`
     : publicacion.portada
-      ? `/api/piezas/archivo?ruta=${encodeURIComponent(publicacion.portada)}&previa&t=${Math.round(publicacion.t)}`
+      ? urlPieza(publicacion.portada, { previa: true, t: Math.round(publicacion.t) })
       : undefined
-  // La tarjeta usa la versión de 400px (`?previa`); la vista previa completa del ojo pide la imagen entera.
+  // La tarjeta usa la versión pequeña (`?previa`); la vista previa completa del ojo pide la imagen entera.
   const imagenFull = post?.foto
     ? `/api/redes/facebook/fotos/${post.foto}`
     : publicacion.portada
-      ? `/api/piezas/archivo?ruta=${encodeURIComponent(publicacion.portada)}&t=${Math.round(publicacion.t)}`
+      ? urlPieza(publicacion.portada, { t: Math.round(publicacion.t) })
       : undefined
   const contenido = post?.texto ?? publicacion.texto
   const enlace = post?.link
@@ -528,7 +713,14 @@ function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVer
   }
   const estado = !publicacion.ref ? 'sin' : (post?.estado ?? 'espera')
   const insignia = estado === 'publicado' ? 'hecho' : estado === 'error' ? 'mal' : 'falta'
-  const texto = estado === 'publicado' ? 'Publicada' : estado === 'error' ? 'Falló' : estado === 'sin' ? 'Sin programar' : 'Programada'
+  const texto =
+    estado === 'publicado'
+      ? 'Publicada'
+      : estado === 'error'
+        ? 'Falló'
+        : estado === 'sin'
+          ? 'Sin programar'
+          : 'Programada'
   const cuando = post?.cuando ?? publicacion.cuando
 
   async function quitar() {
@@ -538,10 +730,10 @@ function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVer
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      dispatchEvent(new Event('hermit-videos'))
+      emitir('videos', { borrada: publicacion.ruta })
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -569,7 +761,7 @@ function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVer
           contenido={contenido}
           imagen={imagen}
           enlace={enlace}
-          cuando={cuando ? fecha(cuando) : dia(publicacion.t)}
+          cuando={cuando ? fecha(cuando) : fechaCorta(publicacion.t)}
           accion={
             enlacePost
               ? { icono: 'fuera', title: 'Ver la publicación en Facebook', href: enlacePost }
@@ -577,28 +769,53 @@ function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVer
                 ? { icono: 'hilo', title: 'Abrir su hilo', onClick: abrir }
                 : undefined
           }
-          acciones={estado === 'publicado' ? (comentarios ? <FbSocial comentarios={comentarios} onComentar={() => onVerComentarios(comentarios.pagina)} /> : cargando ? <FbEsqueleto /> : undefined) : undefined}
+          acciones={
+            estado === 'publicado' ? (
+              comentarios ? (
+                <FbSocial comentarios={comentarios} onComentar={() => onVerComentarios(comentarios.pagina)} />
+              ) : cargando ? (
+                <FbEsqueleto />
+              ) : undefined
+            ) : undefined
+          }
           reacciones={estado === 'publicado' ? (comentarios || cargando ? false : undefined) : undefined}
         />
         <div className="publicacion-pie">
           <span className={`insignia ${insignia}`}>{texto}</span>
-          {post?.error
-            ? <span className="publicacion-error" title={post.error}>{post.error}</span>
-            : <span className="publicacion-nombre" title={publicacion.titulo}>{publicacion.titulo}</span>}
+          {post?.error ? (
+            <span className="publicacion-error" title={post.error}>
+              {post.error}
+            </span>
+          ) : (
+            <span className="publicacion-nombre" title={publicacion.titulo}>
+              {publicacion.titulo}
+            </span>
+          )}
           <div className="publicacion-acciones">
             {estado === 'publicado' && cuando && <span className="publicacion-fecha">{fecha(cuando)}</span>}
             {estado !== 'publicado' && (
               <button
                 className="publicacion-accion"
                 title="Ver la vista previa completa"
-                onClick={() => onVer({ pagina: pagina ?? { nombre: 'Tu página' }, contenido, imagen: imagenFull ?? imagen, enlace, cuando: cuando ? fecha(cuando) : dia(publicacion.t), pie: `${pagina?.nombre ?? 'Tu página'} · ${texto}` })}
+                onClick={() =>
+                  onVer({
+                    pagina: pagina ?? { nombre: 'Tu página' },
+                    contenido,
+                    imagen: imagenFull ?? imagen,
+                    enlace,
+                    cuando: cuando ? fecha(cuando) : fechaCorta(publicacion.t),
+                    pie: `${pagina?.nombre ?? 'Tu página'} · ${texto}`
+                  })
+                }
               >
                 <Icono de="ojo" />
               </button>
             )}
             {/* La esquina ya lleva «Ver post» (publicada) o «Abrir hilo»; en el pie solo va lo que no se repite. */}
             {enlacePost && publicacion.sessionId && (
-              <button className="publicacion-accion" onClick={abrir} title="Abrir su hilo">Abrir hilo</button>
+              <button className="publicacion-accion" onClick={abrir} title="Abrir su hilo">
+                Abrir hilo
+              </button>
             )}
             <button className="publicacion-quitar" title="Borrar esta publicación" onClick={() => setBorrar(true)}>
               <Icono de="basura" />
@@ -615,16 +832,32 @@ function PublicacionDe({ publicacion, post, pagina, comentarios, cargando, onVer
 /** `2026-12-12 16:00` (la hora del servidor) → `12 dic, 16:00`. */
 const cuandoLocal = (s: string) => fecha(new Date(s.replace(' ', 'T')).getTime())
 
+const ERROR_GALERIA = 'No pude leer esa imagen de la galería'
+
 /**
  * Escribir una publicación de Facebook a mano: el texto, un enlace y una
  * imagen opcionales, y las páginas a las que va. Cada página toma su siguiente hueco libre del ritmo —el mismo de los
  * videos, contando los posts que ya esperan— así que nunca pisa uno ya programado. Sale a su hora aunque Hermit esté
  * apagado: la cola vive en la nube.
  */
-function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { paginas: { id: string; nombre: string }[]; imagenes: ImagenHecha[]; borrador?: BorradorFB; onClose(): void; onHecho(): void }) {
+function NuevaPublicacion({
+  paginas,
+  imagenes,
+  borrador,
+  onClose,
+  onHecho
+}: {
+  paginas: { id: string; nombre: string }[]
+  imagenes: ImagenHecha[]
+  borrador?: BorradorFB
+  onClose(): void
+  onHecho(): void
+}) {
   // Un texto por página: cada una tiene su nicho y el agente escribe el suyo. `paginaTexto` es la que se ve y se edita.
   // Con un borrador de la card, todas las páginas empiezan con su texto: se edita por página con «Para:».
-  const [textos, setTextos] = useState<Record<string, string>>(() => (borrador ? Object.fromEntries(paginas.map((p) => [p.id, borrador.texto])) : {}))
+  const [textos, setTextos] = useState<Record<string, string>>(() =>
+    borrador ? Object.fromEntries(paginas.map((p) => [p.id, borrador.texto])) : {}
+  )
   const [paginaTexto, setPaginaTexto] = useState('')
   const [link, setLink] = useState(borrador?.link ?? '')
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -634,6 +867,13 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
   const [huecos, setHuecos] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  // Cuántas veces se eligió o se quitó la foto: si cambia mientras baja la de la galería, esa ya no se quiere.
+  const eleccion = useRef(0)
+  // De qué post se trata: con él, el servidor sabe que reintentar es el mismo y no lo repite donde ya quedó.
+  const [idPost] = useState(() => borrador?.id ?? crypto.randomUUID())
+  // Las páginas donde ya quedó, si otra falló, con su hora.
+  const [hechas, setHechas] = useState<Record<string, string>>({})
+  const faltan = [...sel].filter((id) => !hechas[id]).length
   const texto = textos[paginaTexto] ?? ''
 
   // El siguiente hueco de cada página elegida, para enseñarlo antes de programar.
@@ -645,16 +885,12 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
       .catch(() => {})
   }, [sel])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
   // La imagen se sube tal cual: si es más alta que 4:5, Facebook la enseña con su propio recorte, como siempre.
   // Las versiones para Facebook se generan ya en 1:1 (card «Publicación para Facebook» o skill imagenes,
   // `Formato: 1:1`), no se adaptan aquí.
   function elegirArchivo(f: File | null) {
+    eleccion.current++
+    setError((e) => (e === ERROR_GALERIA ? '' : e))
     setArchivo(f)
     setVista((v) => {
       if (v) URL.revokeObjectURL(v)
@@ -670,13 +906,17 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
   // Una imagen de «Mis imágenes»: se baja como archivo y entra por el mismo camino que una del disco (se sube a la
   // nube al programar). Si no se puede leer, se queda como error visible.
   async function elegirGaleria(i: ImagenHecha) {
-    const url = `/api/piezas/archivo?ruta=${encodeURIComponent(i.ruta)}&t=${Math.round(i.t)}`
+    const url = urlPieza(i.ruta, { t: Math.round(i.t) })
+    const esta = ++eleccion.current
     try {
-      const blob = await (await fetch(url)).blob()
+      const blob = await bajarArchivo(url, 'blob')
+      // Una página en HTML con 200 (la de Vite, para una ruta que el servidor no conoce) tampoco es la imagen.
+      if (blob.type && !blob.type.startsWith('image/')) throw new Error(`No es una imagen: ${blob.type}`)
+      if (esta !== eleccion.current) return
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
       setVerGaleria(false)
     } catch {
-      setError('No pude leer esa imagen de la galería')
+      if (esta === eleccion.current) setError(ERROR_GALERIA)
     }
   }
 
@@ -702,27 +942,48 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
       // La imagen: la subida ahora, la del borrador si no se cambió, o ninguna.
       let foto = borrador?.foto
       if (archivo) {
-        const res = await fetch('/api/redes/facebook/fotos', { method: 'POST', headers: { 'content-type': archivo.type || 'image/jpeg' }, body: archivo })
-        const d = (await res.json().catch(() => ({}))) as { ref?: string; error?: string }
-        if (!res.ok || !d.ref) throw new Error(d.error ?? 'No pude subir la imagen')
-        foto = d.ref
+        const { ok, datos } = await subirArchivo<{ ref: string }>(
+          '/api/redes/facebook/fotos',
+          archivo,
+          archivo.type || 'image/jpeg'
+        )
+        if (!ok || !datos?.ref) throw new Error(datos?.error ?? 'No pude subir la imagen')
+        foto = datos.ref
       }
-      const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>('/api/redes/facebook/programar', { texto, link: link.trim() || undefined, foto, paginas: [...sel], porPagina: textos, hilo: borrador?.hilo })
+      const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>(
+        '/api/redes/facebook/programar',
+        {
+          texto,
+          link: link.trim() || undefined,
+          foto,
+          paginas: [...sel],
+          porPagina: textos,
+          hilo: borrador?.hilo,
+          borrador: idPost
+        }
+      )
       // Notificación suave de que se programó
       const nombres = paginas.filter((p) => sel.has(p.id)).map((p) => p.nombre)
       const fechas = r.posts.map((p) => {
         const fecha = new Date(p.cuando)
-        return `${fecha.getDate()} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][fecha.getMonth()]} ${fecha.getHours()}:${String(fecha.getMinutes()).padStart(2, '0')}`
+        return `${fecha.getDate()} ${MESES_CORTOS[fecha.getMonth()]} ${fecha.getHours()}:${dos(fecha.getMinutes())}`
       })
-      const cuerpo = nombres.length === 1
-        ? `Programado para ${fechas[0]}`
-        : `${nombres.length} posts programados:\n${fechas.join(', ')}`
+      const cuerpo =
+        nombres.length === 1
+          ? `Programado para ${fechas[0]}`
+          : `${nombres.length} posts programados:\n${fechas.join(', ')}`
       notificar({ titulo: 'Post programado', cuerpo, ids: [] })
       onHecho()
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setEnviando(false)
+      // Lo que sí quedó se ve ya en el diálogo y, detrás, en la lista.
+      const posts = e instanceof ErrorApi ? (e.datos?.posts as { pagina: string; cuando: string }[] | undefined) : []
+      if (posts?.length) {
+        setHechas((h) => ({ ...h, ...Object.fromEntries(posts.map((p) => [p.pagina, p.cuando])) }))
+        emitir('redes-releer')
+      }
     }
   }
 
@@ -734,114 +995,176 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
   // La imagen que se ve: la subida ahora, o la del borrador de la card.
   const imagenVista = vista || (borrador?.foto ? `/api/redes/facebook/fotos/${borrador.foto}` : '')
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal publicacion" onClick={(e) => e.stopPropagation()}>
-        <h2>{borrador ? 'Programar publicación' : 'Nueva publicación'}</h2>
-        <div className="modal-body">
-          <div className="publicacion-cuerpo">
-            <div className="publicacion-form">
-              {!borrador && <p className="muted small">Escribe el post, elige las páginas y cada una lo suelta en su siguiente hueco libre del ritmo. Sale a su hora aunque Hermit esté apagado.</p>}
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Texto{(archivo || link.trim() || borrador?.foto) && ![...sel].some((id) => textos[id]?.trim()) ? ' (opcional: ya va la imagen o el enlace)' : sel.size > 1 ? ` de ${paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}` : ''}</span>
-                {sel.size > 1 && (
-                  <div className="programar-destinos">
-                    <span className="muted small">Para:</span>
-                    {paginas
-                      .filter((p) => sel.has(p.id))
-                      .map((p) => (
-                        <button key={p.id} className={`chip destino${paginaTexto === p.id ? ' on' : ''}`} title="El texto que se escribe y se ve en la previa es el de esta página" onClick={() => setPaginaTexto(p.id)}>
-                          {p.nombre}
-                        </button>
-                      ))}
-                  </div>
-                )}
-                <textarea rows={6} value={texto} placeholder="¿Qué quieres contar?" onChange={(e) => setTextos((t) => ({ ...t, [paginaTexto]: e.target.value }))} />
-                {!borrador && <span className="muted small">Consejo: un texto corto y concreto rinde más que uno largo — la primera línea es la que frena el scroll en el feed.</span>}
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Enlace (opcional)</span>
-                <input type="url" value={link} placeholder="https://…" onChange={(e) => setLink(e.target.value)} />
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Imagen (opcional)</span>
-                <div className="publicacion-imagen">
-                  {imagenVista && <img src={imagenVista} alt="" />}
-                  <label className="publicacion-elegir">
-                    {archivo ? 'Cambiar imagen' : 'Elegir imagen'}
-                    <input type="file" accept="image/*" hidden onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)} />
-                  </label>
-                  {!!imagenes.length && (
-                    <button className="publicacion-elegir" title="Elegir una imagen de «Mis imágenes»" onClick={() => setVerGaleria((v) => !v)}>
-                      Mis imágenes
-                    </button>
-                  )}
-                  {archivo && (
-                    <button className="ghost" onClick={() => elegirArchivo(null)}>
-                      Quitar
-                    </button>
-                  )}
-                </div>
-                {verGaleria && !!imagenes.length && (
-                  <div className="publicacion-galeria">
-                    {imagenes.map((i) => (
-                      <button key={i.ruta} className="publicacion-galeria-item" title={i.titulo} onClick={() => elegirGaleria(i)}>
-                        <img src={`/api/piezas/archivo?ruta=${encodeURIComponent(i.ruta)}&t=${Math.round(i.t)}`} alt="" loading="lazy" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Páginas</span>
-                <div className="publicacion-paginas">
-                  {paginas.map((p) => (
-                    <button key={p.id} className={`pagina-elegir${sel.has(p.id) ? ' on' : ''}`} title={sel.has(p.id) ? 'Quitar esta página' : 'Añadir esta página'} onClick={() => alternar(p.id)}>
-                      <span className="pagina-check">
-                        <Icono de="palomita" />
-                      </span>
-                      <img src={`/api/redes/facebook/foto/${p.id}`} alt="" loading="lazy" />
-                      <span className="pagina-nombre">{p.nombre}</span>
-                    </button>
-                  ))}
-                </div>
-                {sel.size > 0 && (
-                  <div className="publicacion-huecos">
-                    {[...sel].map((id) => {
-                      const p = paginas.find((x) => x.id === id)!
-                      return huecos[id] ? (
-                        <span key={id} className="muted small">
-                          {p.nombre} → {cuandoLocal(huecos[id])}
-                        </span>
-                      ) : null
-                    })}
-                  </div>
-                )}
-                {sel.size > 1 && <span className="muted small">Cada página puede llevar su propio texto; la que no tenga usa el de «{paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}».</span>}
-                {!sel.size && <span className="muted small">Elige al menos una página.</span>}
-              </div>
-            </div>
-            <div className="publicacion-previa">
-              <span className="publicacion-rotulo">Vista previa</span>
-              {paginaVista ? (
-                <FacebookPreview pagina={{ nombre: paginaVista.nombre, foto: `/api/redes/facebook/foto/${paginaVista.id}` }} contenido={texto} imagen={imagenVista || undefined} enlace={link.trim() || borrador?.link || undefined} cuando={huecos[paginaVista.id] ? cuandoLocal(huecos[paginaVista.id]) : 'Ahora'} />
-              ) : (
-                <p className="muted small">Elige una página para ver cómo quedará el post.</p>
-              )}
-              {sel.size > 1 && <p className="muted small">El mismo post sale en las {sel.size} páginas elegidas.</p>}
-            </div>
-          </div>
-          {error && <p className="bad small">{error}</p>}
-        </div>
-        <div className="modal-actions">
+    <Dialogo
+      titulo={borrador ? 'Programar publicación' : 'Nueva publicación'}
+      clase="publicacion"
+      onCerrar={onClose}
+      pie={
+        <>
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
           <button className="primary" disabled={enviando || !listos} onClick={programar}>
-            {enviando ? 'Programando…' : `Programar en ${sel.size || ''} ${sel.size === 1 ? 'página' : 'páginas'}`}
+            {enviando ? 'Programando…' : `Programar en ${faltan || ''} ${faltan === 1 ? 'página' : 'páginas'}`}
           </button>
+        </>
+      }
+    >
+      <div className="publicacion-cuerpo">
+        <div className="publicacion-form">
+          {!borrador && (
+            <p className="muted small">
+              Escribe el post, elige las páginas y cada una lo suelta en su siguiente hueco libre del ritmo. Sale a su
+              hora aunque Hermit esté apagado.
+            </p>
+          )}
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">
+              Texto
+              {(archivo || link.trim() || borrador?.foto) && ![...sel].some((id) => textos[id]?.trim())
+                ? ' (opcional: ya va la imagen o el enlace)'
+                : sel.size > 1
+                  ? ` de ${paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}`
+                  : ''}
+            </span>
+            {sel.size > 1 && (
+              <div className="programar-destinos">
+                <span className="muted small">Para:</span>
+                {paginas
+                  .filter((p) => sel.has(p.id))
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      className={`chip destino${paginaTexto === p.id ? ' on' : ''}`}
+                      title="El texto que se escribe y se ve en la previa es el de esta página"
+                      onClick={() => setPaginaTexto(p.id)}
+                    >
+                      {p.nombre}
+                    </button>
+                  ))}
+              </div>
+            )}
+            <textarea
+              rows={6}
+              value={texto}
+              placeholder="¿Qué quieres contar?"
+              onChange={(e) => setTextos((t) => ({ ...t, [paginaTexto]: e.target.value }))}
+            />
+            {!borrador && (
+              <span className="muted small">
+                Consejo: un texto corto y concreto rinde más que uno largo — la primera línea es la que frena el scroll
+                en el feed.
+              </span>
+            )}
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Enlace (opcional)</span>
+            <input type="url" value={link} placeholder="https://…" onChange={(e) => setLink(e.target.value)} />
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Imagen (opcional)</span>
+            <div className="publicacion-imagen">
+              {imagenVista && <img src={imagenVista} alt="" />}
+              <label className="publicacion-elegir">
+                {archivo ? 'Cambiar imagen' : 'Elegir imagen'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              {!!imagenes.length && (
+                <button
+                  className="publicacion-elegir"
+                  title="Elegir una imagen de «Mis imágenes»"
+                  onClick={() => setVerGaleria((v) => !v)}
+                >
+                  Mis imágenes
+                </button>
+              )}
+              {archivo && (
+                <button className="ghost" onClick={() => elegirArchivo(null)}>
+                  Quitar
+                </button>
+              )}
+            </div>
+            {verGaleria && !!imagenes.length && (
+              <div className="publicacion-galeria">
+                {imagenes.map((i) => (
+                  <button
+                    key={i.ruta}
+                    className="publicacion-galeria-item"
+                    title={i.titulo}
+                    onClick={() => elegirGaleria(i)}
+                  >
+                    <img src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Páginas</span>
+            <div className="publicacion-paginas">
+              {paginas.map((p) => (
+                <button
+                  key={p.id}
+                  className={`pagina-elegir${sel.has(p.id) ? ' on' : ''}`}
+                  title={sel.has(p.id) ? 'Quitar esta página' : 'Añadir esta página'}
+                  onClick={() => alternar(p.id)}
+                >
+                  <span className="pagina-check">
+                    <Icono de="palomita" />
+                  </span>
+                  <img src={`/api/redes/facebook/foto/${p.id}`} alt="" loading="lazy" />
+                  <span className="pagina-nombre">{p.nombre}</span>
+                </button>
+              ))}
+            </div>
+            {sel.size > 0 && (
+              <div className="publicacion-huecos">
+                {[...sel].map((id) => {
+                  const p = paginas.find((x) => x.id === id)!
+                  return hechas[id] ? (
+                    <span key={id} className="muted small">
+                      {p.nombre} → ya programada, {cuandoLocal(hechas[id])}
+                    </span>
+                  ) : huecos[id] ? (
+                    <span key={id} className="muted small">
+                      {p.nombre} → {cuandoLocal(huecos[id])}
+                    </span>
+                  ) : null
+                })}
+              </div>
+            )}
+            {sel.size > 1 && (
+              <span className="muted small">
+                Cada página puede llevar su propio texto; la que no tenga usa el de «
+                {paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}».
+              </span>
+            )}
+            {!sel.size && <span className="muted small">Elige al menos una página.</span>}
+          </div>
+        </div>
+        <div className="publicacion-previa">
+          <span className="publicacion-rotulo">Vista previa</span>
+          {paginaVista ? (
+            <FacebookPreview
+              pagina={{ nombre: paginaVista.nombre, foto: `/api/redes/facebook/foto/${paginaVista.id}` }}
+              contenido={texto}
+              imagen={imagenVista || undefined}
+              enlace={link.trim() || borrador?.link || undefined}
+              cuando={huecos[paginaVista.id] ? cuandoLocal(huecos[paginaVista.id]) : 'Ahora'}
+            />
+          ) : (
+            <p className="muted small">Elige una página para ver cómo quedará el post.</p>
+          )}
+          {sel.size > 1 && <p className="muted small">El mismo post sale en las {sel.size} páginas elegidas.</p>}
         </div>
       </div>
-    </div>
+      {error && <p className="bad small">{error}</p>}
+    </Dialogo>
   )
 }
 
@@ -850,7 +1173,23 @@ function NuevaPublicacion({ paginas, imagenes, borrador, onClose, onHecho }: { p
  * comentario se puede responder (se publica en Facebook al momento), ocultar o borrar; lo que escribe la propia
  * página se marca como nuestro. «Sondear ahora» pide a la nube leer el feed otra vez sin esperar sus 30 minutos.
  */
-function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, onAnalisis }: { inicial: FbPostComentarios[]; pagina?: string; analisis: AnalisisFb; paginas: Map<string, string>; onClose(): void; onCambio(cs: FbPostComentarios[]): void; onAnalisis(a: AnalisisFb): void }) {
+function ComentariosFb({
+  inicial,
+  pagina,
+  analisis,
+  paginas,
+  onClose,
+  onCambio,
+  onAnalisis
+}: {
+  inicial: FbPostComentarios[]
+  pagina?: string
+  analisis: AnalisisFb
+  paginas: Map<string, string>
+  onClose(): void
+  onCambio(cs: FbPostComentarios[]): void
+  onAnalisis(a: AnalisisFb): void
+}) {
   const [items, setItems] = useState(inicial)
   const [sondeando, setSondeando] = useState(false)
   const [analizando, setAnalizando] = useState(false)
@@ -865,7 +1204,7 @@ function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, 
         setItems(cs)
         onCambio(cs)
       })
-      .catch((e) => setFallo(e instanceof Error ? e.message : String(e)))
+      .catch((e) => setFallo(mensaje(e)))
     // Tras cada acción (responder, ocultar, borrar) el análisis también se refresca: la marca «respondido» y las
     // propuestas nuevas vienen del servidor, no del estado local.
     api<AnalisisFb>('/api/redes/facebook/comentarios/analisis')
@@ -877,11 +1216,13 @@ function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, 
     setSondeando(true)
     setFallo('')
     try {
-      const r = await api<{ errores?: string[] }>('/api/redes/facebook/comentarios/sondear', { pagina: filtro || undefined })
+      const r = await api<{ errores?: string[] }>('/api/redes/facebook/comentarios/sondear', {
+        pagina: filtro || undefined
+      })
       if (r.errores?.length) setFallo(`La revisión falló en: ${r.errores.join(' · ')}`)
       await leer()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setSondeando(false)
     }
@@ -894,17 +1235,11 @@ function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, 
     try {
       onAnalisis(await api<AnalisisFb>('/api/redes/facebook/comentarios/analizar', {}))
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setAnalizando(false)
     }
   }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
 
   const enlacePost = (post: string) => {
     const [pagina, historia] = post.split('_')
@@ -915,65 +1250,111 @@ function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, 
   const visibles = filtro ? items.filter((p) => p.pagina === filtro) : items
   // Como la bandeja de Facebook: agrupadas por página (cabecera con su foto y nombre) y dentro, del post más
   // nuevo al más viejo. Los grupos se ordenan por el post más reciente de cada página.
-  const grupos = [...visibles.reduce((m, p) => m.set(p.pagina, [...(m.get(p.pagina) ?? []), p]), new Map<string, FbPostComentarios[]>())]
+  const grupos = [
+    ...visibles.reduce(
+      (m, p) => m.set(p.pagina, [...(m.get(p.pagina) ?? []), p]),
+      new Map<string, FbPostComentarios[]>()
+    )
+  ]
     .map(([pid, ps]) => ({ pid, ps: [...ps].sort((a, b) => b.cuando - a.cuando) }))
     .sort((a, b) => b.ps[0].cuando - a.ps[0].cuando)
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal comentarios" onClick={(e) => e.stopPropagation()}>
-        <div className="comentarios-cabeza">
-          <div>
-            <h2>Comentarios de Facebook</h2>
-            <p className="muted small">La nube revisa tus páginas cada media hora; aquí respondes, ocultas o borras.</p>
-          </div>
-          <div className="comentarios-acciones-cabeza">
-            <button className="publicacion-accion" disabled={analizando} onClick={analizar} title="La IA clasifica los comentarios nuevos y propone respuestas">
-              {analizando ? <span className="spinner" /> : <Icono de="mira" />} {analizando ? 'Analizando comentarios…' : 'Analizar comentarios'}
-            </button>
-            <button className="publicacion-accion" disabled={sondeando} onClick={sondear} title={filtro ? `Revisar ahora los comentarios y contadores de ${nombreFiltro ?? 'esa página'}, sin esperar a la revisión de cada media hora` : 'Revisar ahora los comentarios y contadores de todas tus páginas, sin esperar a la revisión de cada media hora'}>
-              {sondeando ? <span className="spinner" /> : <Icono de="recargar" />} {sondeando ? 'Actualizando…' : 'Actualizar'}
-            </button>
-            <button className="publicacion-quitar" title="Cerrar" onClick={onClose}>
-              <Icono de="cerrar" />
-            </button>
-          </div>
+    <Dialogo titulo="Comentarios de Facebook" clase="comentarios" onCerrar={onClose}>
+      <div className="comentarios-cabeza">
+        <div>
+          <h2>Comentarios de Facebook</h2>
+          <p className="muted small">La nube revisa tus páginas cada media hora; aquí respondes, ocultas o borras.</p>
         </div>
-        {fallo && <p className="bad small">{fallo}</p>}
-        {paginas.size > 1 && (
-          <div className="comentarios-filtro">
-            <Picker
-              flotante
-              abajo
-              buscar
-              menuWidth={280}
-              nombre="Página de Facebook"
-              titulo="Ver y actualizar solo una página"
-              label={`Página: ${nombreFiltro || 'Todas'}`}
-              value={filtro}
-              groups={[{ label: 'Páginas', options: [{ value: '', label: 'Todas' }, ...[...paginas].map(([id, nombre]) => ({ value: id, label: nombre }))] }]}
-              onChange={setFiltro}
-            />
-          </div>
-        )}
-        <div className="comentarios-lista">
-          {!visibles.length ? (
-            <p className="muted small">{items.length ? 'Esta página no tiene publicaciones revisadas todavía.' : 'Aún no hay publicaciones revisadas. Publica algo o pulsa «Actualizar» para leer tus páginas.'}</p>
-          ) : (
-            grupos.map((g) => (
-              <section key={g.pid} className="comentarios-grupo">
-                <header className="comentarios-grupo-cabeza">
-                  <img src={`/api/redes/facebook/foto/${g.pid}`} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
-                  <strong>{paginas.get(g.pid) ?? 'Tu página'}</strong>
-                  <span className="muted small">{g.ps.length} {g.ps.length === 1 ? 'publicación' : 'publicaciones'}</span>
-                </header>
-                {g.ps.map((p) => <PostComentarios key={`${p.pagina}/${p.post}`} post={p} nombrePagina={paginas.get(p.pagina)} enlace={enlacePost(p.post)} analisis={analisis} onAccion={leer} />)}
-              </section>
-            ))
-          )}
+        <div className="comentarios-acciones-cabeza">
+          <button
+            className="publicacion-accion"
+            disabled={analizando}
+            onClick={analizar}
+            title="La IA clasifica los comentarios nuevos y propone respuestas"
+          >
+            {analizando ? <span className="spinner" /> : <Icono de="mira" />}{' '}
+            {analizando ? 'Analizando comentarios…' : 'Analizar comentarios'}
+          </button>
+          <button
+            className="publicacion-accion"
+            disabled={sondeando}
+            onClick={sondear}
+            title={
+              filtro
+                ? `Revisar ahora los comentarios y contadores de ${nombreFiltro ?? 'esa página'}, sin esperar a la revisión de cada media hora`
+                : 'Revisar ahora los comentarios y contadores de todas tus páginas, sin esperar a la revisión de cada media hora'
+            }
+          >
+            {sondeando ? <span className="spinner" /> : <Icono de="recargar" />}{' '}
+            {sondeando ? 'Actualizando…' : 'Actualizar'}
+          </button>
+          <button className="publicacion-quitar" title="Cerrar" onClick={onClose}>
+            <Icono de="cerrar" />
+          </button>
         </div>
       </div>
-    </div>
+      {fallo && <p className="bad small">{fallo}</p>}
+      {paginas.size > 1 && (
+        <div className="comentarios-filtro">
+          <Picker
+            flotante
+            abajo
+            buscar
+            menuWidth={280}
+            nombre="Página de Facebook"
+            titulo="Ver y actualizar solo una página"
+            label={`Página: ${nombreFiltro || 'Todas'}`}
+            value={filtro}
+            groups={[
+              {
+                label: 'Páginas',
+                options: [
+                  { value: '', label: 'Todas' },
+                  ...[...paginas].map(([id, nombre]) => ({ value: id, label: nombre }))
+                ]
+              }
+            ]}
+            onChange={setFiltro}
+          />
+        </div>
+      )}
+      <div className="comentarios-lista">
+        {!visibles.length ? (
+          <p className="muted small">
+            {items.length
+              ? 'Esta página no tiene publicaciones revisadas todavía.'
+              : 'Aún no hay publicaciones revisadas. Publica algo o pulsa «Actualizar» para leer tus páginas.'}
+          </p>
+        ) : (
+          grupos.map((g) => (
+            <section key={g.pid} className="comentarios-grupo">
+              <header className="comentarios-grupo-cabeza">
+                <img
+                  src={`/api/redes/facebook/foto/${g.pid}`}
+                  alt=""
+                  onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
+                />
+                <strong>{paginas.get(g.pid) ?? 'Tu página'}</strong>
+                <span className="muted small">
+                  {g.ps.length} {g.ps.length === 1 ? 'publicación' : 'publicaciones'}
+                </span>
+              </header>
+              {g.ps.map((p) => (
+                <PostComentarios
+                  key={`${p.pagina}/${p.post}`}
+                  post={p}
+                  nombrePagina={paginas.get(p.pagina)}
+                  enlace={enlacePost(p.post)}
+                  analisis={analisis}
+                  onAccion={leer}
+                />
+              ))}
+            </section>
+          ))
+        )}
+      </div>
+    </Dialogo>
   )
 }
 
@@ -987,9 +1368,13 @@ function ComentariosFb({ inicial, pagina, analisis, paginas, onClose, onCambio, 
 function FbEsqueleto() {
   return (
     <div className="fb-social-fila">
-      <span className="fb-social-izq"><span className="fb-hueso fb-hueso-accion" /></span>
+      <span className="fb-social-izq">
+        <span className="fb-hueso fb-hueso-accion" />
+      </span>
       <span className="fb-hueso fb-hueso-accion" />
-      <span className="fb-social-der"><span className="fb-hueso fb-hueso-accion fb-hueso-corto" /></span>
+      <span className="fb-social-der">
+        <span className="fb-hueso fb-hueso-accion fb-hueso-corto" />
+      </span>
     </div>
   )
 }
@@ -1000,17 +1385,34 @@ function FbSocial({ comentarios, onComentar }: { comentarios: FbPostComentarios;
   const cuantos = comentarios.comentarios.length
   return (
     <div className="fb-social-fila">
-      <span className="fb-social-izq"><Icono de="pulgar" />{comentarios.likes} Me gusta</span>
+      <span className="fb-social-izq">
+        <Icono de="pulgar" />
+        {comentarios.likes} Me gusta
+      </span>
       <button className="fb-social-accion" onClick={onComentar} title="Ver y responder los comentarios en la bandeja">
         <Icono de="hilo" /> Comentar{cuantos ? ` ${cuantos}` : ''}
       </button>
-      <span className="fb-social-der" title="Veces compartido"><Icono de="compartir" /> {comentarios.shares}</span>
+      <span className="fb-social-der" title="Veces compartido">
+        <Icono de="compartir" /> {comentarios.shares}
+      </span>
     </div>
   )
 }
 
 /** Un post con sus contadores y su lista de comentarios (las respuestas a un comentario van debajo de él). */
-function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { post: FbPostComentarios; nombrePagina?: string; enlace: string; analisis?: AnalisisFb; onAccion(): void }) {
+function PostComentarios({
+  post,
+  nombrePagina,
+  enlace,
+  analisis,
+  onAccion
+}: {
+  post: FbPostComentarios
+  nombrePagina?: string
+  enlace: string
+  analisis?: AnalisisFb
+  onAccion(): void
+}) {
   const [respondiendo, setRespondiendo] = useState<string | null>(null)
   const [borrando, setBorrando] = useState<FbComentario | null>(null)
   const [ocupado, setOcupado] = useState('')
@@ -1020,10 +1422,15 @@ function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { p
   const temporizadores = useRef<ReturnType<typeof setTimeout>[]>([])
   useEffect(() => () => temporizadores.current.forEach(clearTimeout), [])
   const principales = post.comentarios.filter((c) => !c.padre).sort((a, b) => a.creado - b.creado)
-  const respuestasDe = (id: string) => post.comentarios.filter((c) => c.padre === id).sort((a, b) => a.creado - b.creado)
+  const respuestasDe = (id: string) =>
+    post.comentarios.filter((c) => c.padre === id).sort((a, b) => a.creado - b.creado)
   const delPublico = post.comentarios.filter((c) => !c.mio && !borrados.has(c.id)).length
 
-  async function actuar(comentario: FbComentario, ruta: 'responder' | 'ocultar' | 'borrar', extra?: { mensaje?: string; oculto?: boolean }) {
+  async function actuar(
+    comentario: FbComentario,
+    ruta: 'responder' | 'ocultar' | 'borrar',
+    extra?: { mensaje?: string; oculto?: boolean }
+  ) {
     setFallo('')
     setOcupado(comentario.id)
     try {
@@ -1052,7 +1459,11 @@ function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { p
       // comentarios antes de que Meta la cuente, y la lista se relee otra vez más tarde por si tarda más.
       // Mientras, el aviso confirma que ya se envió — nada queda en el aire.
       if (ruta === 'responder') {
-        notificar({ titulo: 'Respuesta enviada', cuerpo: 'Ya está en Facebook; aparecerá en la lista en unos segundos.', ids: [] })
+        notificar({
+          titulo: 'Respuesta enviada',
+          cuerpo: 'Ya está en Facebook; aparecerá en la lista en unos segundos.',
+          ids: []
+        })
         temporizadores.current.push(
           setTimeout(() => {
             // `fresco`: la respuesta puede no haber movido aún el contador del post; sin esto el sondeo
@@ -1067,7 +1478,7 @@ function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { p
       }
       onAccion()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setOcupado('')
     }
@@ -1076,18 +1487,33 @@ function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { p
   return (
     <div className="comentario-post">
       {borrando && (
-        <Confirm title="¿Borrar este comentario?" action="Borrar" danger onClose={() => setBorrando(null)} onConfirm={() => actuar(borrando, 'borrar').then(() => setBorrando(null))}>
+        <Confirm
+          title="¿Borrar este comentario?"
+          action="Borrar"
+          danger
+          onClose={() => setBorrando(null)}
+          onConfirm={() => actuar(borrando, 'borrar').then(() => setBorrando(null))}
+        >
           Se borra en Facebook para siempre; no se puede deshacer.
         </Confirm>
       )}
       <div className="comentario-post-cabeza">
-        <a href={enlace} target="_blank" rel="noreferrer" className="comentario-post-texto" title={post.texto || 'Publicación sin texto'}>
+        <a
+          href={enlace}
+          target="_blank"
+          rel="noreferrer"
+          className="comentario-post-texto"
+          title={post.texto || 'Publicación sin texto'}
+        >
           {post.texto || 'Publicación sin texto'}
         </a>
         <div className="comentario-post-meta">
-          <span className="muted small">{nombrePagina ?? 'Tu página'} · {fecha(post.cuando)}</span>
+          <span className="muted small">
+            {nombrePagina ?? 'Tu página'} · {fecha(post.cuando)}
+          </span>
           <span className="comentario-contadores muted small">
-            <Icono de="pulgar" /> {post.likes} · <Icono de="hilo" /> {delPublico} · <Icono de="compartir" /> {post.shares}
+            <Icono de="pulgar" /> {post.likes} · <Icono de="hilo" /> {delPublico} · <Icono de="compartir" />{' '}
+            {post.shares}
           </span>
         </div>
       </div>
@@ -1114,15 +1540,43 @@ function PostComentarios({ post, nombrePagina, enlace, analisis, onAccion }: { p
 }
 
 /** Un comentario con sus acciones; las respuestas (nuestras o de otros) se muestran debajo, indentadas. */
-function ComentarioFila({ c, respuestas, respondiendo, ocupado, borrados, onRespuestas, onActuar, onBorrar, analisis }: { c: FbComentario; respuestas: FbComentario[]; respondiendo: boolean; ocupado: boolean; borrados: ReadonlySet<string>; onRespuestas(): void; onActuar(ruta: 'responder' | 'ocultar' | 'borrar', extra?: { mensaje?: string; oculto?: boolean }): void; onBorrar(): void; analisis?: FbAnalisis }) {
+function ComentarioFila({
+  c,
+  respuestas,
+  respondiendo,
+  ocupado,
+  borrados,
+  onRespuestas,
+  onActuar,
+  onBorrar,
+  analisis
+}: {
+  c: FbComentario
+  respuestas: FbComentario[]
+  respondiendo: boolean
+  ocupado: boolean
+  borrados: ReadonlySet<string>
+  onRespuestas(): void
+  onActuar(ruta: 'responder' | 'ocultar' | 'borrar', extra?: { mensaje?: string; oculto?: boolean }): void
+  onBorrar(): void
+  analisis?: FbAnalisis
+}) {
   const borrado = borrados.has(c.id)
   const datos = (
     <>
       <div className="comentario-info">
         <strong>{c.de}</strong>
-        <span className="muted small">{fecha(c.creado)}{c.mio ? ' · Tu página' : ''}{c.oculto ? ' · Oculto' : ''}</span>
+        <span className="muted small">
+          {fecha(c.creado)}
+          {c.mio ? ' · Tu página' : ''}
+          {c.oculto ? ' · Oculto' : ''}
+        </span>
         {!c.mio && analisis?.clasificacion && (
-          <span className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : analisis.categoria === 'PELGROSO' ? ' peligroso' : ''}`} title={analisis.razon ?? 'Análisis de la IA'}>
+          <span
+            // «PELGROSO»: así quedaron guardados los análisis de antes.
+            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : /^PELI?GROSO$/.test(analisis.categoria ?? '') ? ' peligroso' : ''}`}
+            title={analisis.razon ?? 'Análisis de la IA'}
+          >
             {analisis.clasificacion}
             {typeof analisis.confianza === 'number' ? ` · ${analisis.confianza}%` : ''}
           </span>
@@ -1132,7 +1586,8 @@ function ComentarioFila({ c, respuestas, respondiendo, ocupado, borrados, onResp
     </>
   )
   // La propuesta de la IA: si sugiere responder y aún no se contestó, se ofrece el texto para aprobarlo o editarlo.
-  const propuesta = !c.mio && analisis?.accion === 'responder' && analisis.respuesta && !analisis.respondido ? analisis : null
+  const propuesta =
+    !c.mio && analisis?.accion === 'responder' && analisis.respuesta && !analisis.respondido ? analisis : null
   return (
     <div className={`comentario${c.oculto ? ' oculto' : ''}${borrado ? ' borrado' : ''}`}>
       {datos}
@@ -1142,7 +1597,11 @@ function ComentarioFila({ c, respuestas, respondiendo, ocupado, borrados, onResp
           <button className="publicacion-accion" disabled={ocupado} onClick={onRespuestas}>
             <Icono de="responder" /> {respondiendo ? 'Cerrar' : propuesta ? 'Revisar respuesta' : 'Responder'}
           </button>
-          <button className="publicacion-accion" disabled={ocupado} onClick={() => onActuar('ocultar', { oculto: !c.oculto })}>
+          <button
+            className="publicacion-accion"
+            disabled={ocupado}
+            onClick={() => onActuar('ocultar', { oculto: !c.oculto })}
+          >
             {c.oculto ? 'Mostrar' : 'Ocultar'}
           </button>
           <button className="publicacion-quitar" title="Borrar el comentario" disabled={ocupado} onClick={onBorrar}>
@@ -1166,17 +1625,42 @@ function ComentarioFila({ c, respuestas, respondiendo, ocupado, borrados, onResp
           </div>
         </div>
       )}
-      {respondiendo && !c.mio && !borrado && <Responder de={c.de} inicial={propuesta?.respuesta ?? ''} ocupado={ocupado} onEnviar={(mensaje) => onActuar('responder', { mensaje })} onCerrar={onRespuestas} />}
-      {analisis && !c.mio && !borrado && !propuesta && analisis.accion && analisis.accion !== 'ninguna' && analisis.accion !== 'responder' && (
-        <p className="muted small comentario-sugerencia">La IA sugiere {analisis.accion}{analisis.razon ? `: ${analisis.razon}` : ''}</p>
+      {respondiendo && !c.mio && !borrado && (
+        <Responder
+          de={c.de}
+          inicial={propuesta?.respuesta ?? ''}
+          ocupado={ocupado}
+          onEnviar={(mensaje) => onActuar('responder', { mensaje })}
+          onCerrar={onRespuestas}
+        />
       )}
+      {analisis &&
+        !c.mio &&
+        !borrado &&
+        !propuesta &&
+        analisis.accion &&
+        analisis.accion !== 'ninguna' &&
+        analisis.accion !== 'responder' && (
+          <p className="muted small comentario-sugerencia">
+            La IA sugiere {analisis.accion}
+            {analisis.razon ? `: ${analisis.razon}` : ''}
+          </p>
+        )}
       {respuestas.length > 0 && (
         <div className="comentario-respuestas">
           {respuestas.map((r) => (
-            <div key={r.id} className={`comentario respuesta${r.oculto ? ' oculto' : ''}${borrados.has(r.id) ? ' borrado' : ''}`}>
+            <div
+              key={r.id}
+              className={`comentario respuesta${r.oculto ? ' oculto' : ''}${borrados.has(r.id) ? ' borrado' : ''}`}
+            >
               <div className="comentario-info">
                 <strong>{r.de}</strong>
-                <span className="muted small">{fecha(r.creado)}{r.mio ? ' · Tu página' : ''}{r.oculto ? ' · Oculto' : ''}{borrados.has(r.id) ? ' · Borrado' : ''}</span>
+                <span className="muted small">
+                  {fecha(r.creado)}
+                  {r.mio ? ' · Tu página' : ''}
+                  {r.oculto ? ' · Oculto' : ''}
+                  {borrados.has(r.id) ? ' · Borrado' : ''}
+                </span>
               </div>
               <p className="comentario-texto">{r.mensaje}</p>
             </div>
@@ -1188,7 +1672,19 @@ function ComentarioFila({ c, respuestas, respondiendo, ocupado, borrados, onResp
 }
 
 /** La cajita para escribir la respuesta pública a un comentario; se publica en Facebook al enviarla. */
-function Responder({ de, inicial, ocupado, onEnviar, onCerrar }: { de: string; inicial?: string; ocupado: boolean; onEnviar(mensaje: string): void; onCerrar(): void }) {
+function Responder({
+  de,
+  inicial,
+  ocupado,
+  onEnviar,
+  onCerrar
+}: {
+  de: string
+  inicial?: string
+  ocupado: boolean
+  onEnviar(mensaje: string): void
+  onCerrar(): void
+}) {
   const [texto, setTexto] = useState(inicial ?? '')
   const enviar = () => {
     if (!texto.trim() || ocupado) return
@@ -1196,10 +1692,21 @@ function Responder({ de, inicial, ocupado, onEnviar, onCerrar }: { de: string; i
   }
   return (
     <div className="comentario-responder">
-      <textarea rows={2} value={texto} placeholder={`Responder a ${de}…`} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && enviar()} autoFocus />
+      <textarea
+        rows={2}
+        value={texto}
+        placeholder={`Responder a ${de}…`}
+        onChange={(e) => setTexto(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && enviar()}
+        autoFocus
+      />
       <div className="comentario-responder-acciones">
-        <button className="ghost" onClick={onCerrar}>Cancelar</button>
-        <button className="primary" disabled={ocupado || !texto.trim()} onClick={enviar}>{ocupado ? 'Publicando…' : 'Responder en Facebook'}</button>
+        <button className="ghost" onClick={onCerrar}>
+          Cancelar
+        </button>
+        <button className="primary" disabled={ocupado || !texto.trim()} onClick={enviar}>
+          {ocupado ? 'Publicando…' : 'Responder en Facebook'}
+        </button>
       </div>
       <span className="muted small">Se publica como respuesta de tu página.</span>
     </div>

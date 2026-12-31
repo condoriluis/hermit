@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import type { Card } from '../shared/types.ts'
 
 // skills.ts fija ~/.claude/skills al cargarse: el inicio va a una carpeta de prueba antes de importarlo.
 const casa = mkdtempSync(join(tmpdir(), 'hermit-skills-'))
@@ -12,7 +23,8 @@ process.env.USERPROFILE = casa
 const originales = mkdtempSync(join(tmpdir(), 'hermit-originales-'))
 mkdirSync(join(originales, 'video-base'))
 process.env.HERMIT_SKILLS_ORIGINALES = originales
-const { enlazarSkills, enlazarSkillsCodex, guardarSkillTuya } = await import('./skills.ts')
+process.env.HERMIT_SKILLS = join(casa, '.claude', 'skills')
+const { cambiosDeCard, enlazarSkills, enlazarSkillsCodex, guardarSkillTuya } = await import('./skills.ts')
 
 test('Codex lee las mismas skills que Claude, y una copia vieja sale de sus carpetas', (t) => {
   t.after(() => rmSync(casa, { recursive: true, force: true }))
@@ -76,4 +88,30 @@ test('borrar un estilo tuyo guarda su skill en una copia y quita sus enlaces, si
   assert.equal(guardarSkillTuya(app, 'video-base', join(app, 'data'), [enlaces]), undefined)
   assert.ok(existsSync(join(app, 'skills', 'video-base', 'SKILL.md')))
   assert.ok(existsSync(join(enlaces, 'video-base', 'SKILL.md')))
+})
+
+// Con las skills de verdad: si una deja de enlazar su guía, sus cambios dejarían de verse en su card.
+test('lo que cambias en las guías sale en «Con tus cambios» de lo que no es video, y no en un video', async (t) => {
+  const datos = mkdtempSync(join(tmpdir(), 'hermit-guias-'))
+  const repo = join(import.meta.dirname, '..', 'skills')
+  const tuyas = join(casa, '.claude', 'skills')
+  const deNadie = ['guias', 'video-base']
+  const deCards = ['imagenes', 'facebook-posts', 'articulo-blog', 'presentaciones', 'video-top']
+  t.after(() => {
+    for (const d of [datos, casa, originales]) rmSync(d, { recursive: true, force: true })
+  })
+  for (const base of [originales, tuyas])
+    for (const s of [...deCards, ...deNadie]) {
+      rmSync(join(base, s), { recursive: true, force: true })
+      mkdirSync(join(base, s), { recursive: true })
+      const archivo = s === 'guias' ? 'imagen.md' : s === 'video-base' ? 'FLOW.md' : 'SKILL.md'
+      writeFileSync(join(base, s, archivo), readFileSync(join(repo, s, archivo), 'utf8'))
+    }
+  for (const s of deNadie) writeFileSync(join(tuyas, s, s === 'guias' ? 'imagen.md' : 'FLOW.md'), '# a mi manera')
+  const cards = deCards.map((skill) => ({ id: skill, skill })) as Card[]
+  for (const card of cards) {
+    const r = await cambiosDeCard(card, cards, datos)
+    const donde = r?.cambios.map((c) => `${c.skill}/${c.archivo}`)
+    assert.deepEqual(donde, card.id === 'video-top' ? ['video-base/FLOW.md'] : ['guias/imagen.md'], card.id)
+  }
 })

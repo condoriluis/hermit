@@ -2,11 +2,18 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { CLAVES_TURNO } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { AgentEvent } from '../shared/types.ts'
 import { startAcp, type SaborAcp } from './acp.ts'
 import { errorAntigravity } from './antigravity.ts'
 import { errorGemini } from './gemini.ts'
+import { instrucciones } from './instrucciones.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
+import { enIdioma } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /**
  * El cliente ACP (Grok, Antigravity, Gemini) contra un agente de mentira que contesta como Grok 1.0.70 (el `initialize`, las
@@ -97,7 +104,10 @@ test('ACP: un turno elige el modelo y el esfuerzo, acepta el permiso una vez y c
   assert.match(texto, /^con instrucciones listo: /)
   // El modelo y el esfuerzo, por las opciones de la sesión, antes del mensaje; el permiso, una vez (`allow-once`): el de
   // «siempre» lo guardaría Grok en el proyecto.
-  assert.match(texto, /initialize,session\/new,session\/set_config_option,session\/set_config_option,session\/prompt,permiso allow-once$/)
+  assert.match(
+    texto,
+    /initialize,session\/new,session\/set_config_option,session\/set_config_option,session\/prompt,permiso allow-once$/
+  )
   assert.deepEqual(sesiones, ['s1'])
   assert.ok(events.some((e) => e.t === 'thinking' && e.delta === 'pienso'))
   assert.deepEqual(
@@ -108,7 +118,71 @@ test('ACP: un turno elige el modelo y el esfuerzo, acepta el permiso una vez y c
     ]
   )
   const fin = events.find((e) => e.t === 'turn_end')
-  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens, costUsd: fin.costUsd }, { ok: true, tokens: { input: 400, output: 50, cacheRead: 600 }, costUsd: 0.0025 })
+  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens, costUsd: fin.costUsd }, {
+    ok: true,
+    tokens: { input: 400, output: 50, cacheRead: 600 },
+    costUsd: 0.0025
+  })
+})
+
+/** Contesta con el texto que recibió, entero, y cuántas imágenes venían con él. */
+const ECO = `
+let resto = ''
+const decir = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+process.stdin.on('data', (d) => {
+  resto += d
+  let i
+  while ((i = resto.indexOf('\\n')) >= 0) {
+    const m = JSON.parse(resto.slice(0, i))
+    resto = resto.slice(i + 1)
+    if (m.id === undefined) continue
+    if (m.method === 'session/prompt') {
+      const [texto, ...imagenes] = m.params.prompt
+      decir({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify([texto.text, imagenes.length]) } } } })
+    }
+    decir({ id: m.id, result: m.method === 'session/new' ? { sessionId: 's1' } : { stopReason: 'end_turn' } })
+  }
+})
+`
+const SCRIPT_ECO = join(dirname(SCRIPT), 'eco.mjs')
+writeFileSync(SCRIPT_ECO, ECO)
+
+test('ACP: el mensaje llega como lo arma Hermit, con cada imagen nombrada una vez y lo de mitad del turno después', async () => {
+  const foto = join(dirname(SCRIPT), 'foto.png')
+  writeFileSync(foto, 'x')
+  const recibidos: [texto: string, imagenes: number][] = []
+  let fin!: () => void
+  const listo = new Promise<void>((ok) => (fin = ok))
+  const run = startAcp(
+    {
+      nombre: 'Grok',
+      prefijo: 'grok',
+      lanzar: () => ({ command: process.execPath, args: [SCRIPT_ECO], env: { ...process.env } }),
+      sinCuenta: 'Conecta tu cuenta.'
+    },
+    {
+      cwd: tmpdir(),
+      model: 'grok:grok-4.6',
+      onEvent(e) {
+        if (e.t === 'text') recibidos.push(JSON.parse(e.delta))
+        if (e.t === 'turn_end') fin()
+      },
+      onProviderSession() {}
+    }
+  )
+  // Las rutas ya vienen en el texto (`conRutas`, en sessions.ts), también detrás del bloque del estudio.
+  const conFoto = `<estudio>\nCarpeta: /v\n</estudio>\n\nmira\n\nImagen adjunta: ${foto}`
+  run.send(conFoto, undefined, [foto])
+  // A mitad del turno esperan su vez, cada uno con su propio bloque.
+  run.steer('<estudio>\nCarpeta: /w\n</estudio>\n\ny esta', [])
+  run.steer('hola', [])
+  await listo
+  run.close()
+  assert.deepEqual(recibidos, [
+    [`<hermit>\n${instrucciones()}\n</hermit>\n\n${conFoto}`, 1],
+    ['<estudio>\nCarpeta: /w\n</estudio>\n\ny esta', 0],
+    ['hola', 0]
+  ])
 })
 
 test('ACP: el turno que Grok abre solo al acabar una tarea de fondo se cierra, con su costo', async () => {
@@ -118,7 +192,11 @@ test('ACP: el turno que Grok abre solo al acabar una tarea de fondo se cierra, c
   while (events.filter((e) => e.t === 'turn_end').length < 2) await new Promise((ok) => setTimeout(ok, 10))
   run.close()
   const fin = events.filter((e) => e.t === 'turn_end').at(-1)
-  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens, costUsd: fin.costUsd }, { ok: true, tokens: { input: 10, output: 5, cacheRead: 0 }, costUsd: 0.001 })
+  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens, costUsd: fin.costUsd }, {
+    ok: true,
+    tokens: { input: 10, output: 5, cacheRead: 0 },
+    costUsd: 0.001
+  })
   assert.equal(events.filter((e) => e.t === 'turn_start').length, 1)
 })
 
@@ -193,7 +271,13 @@ test('ACP compartido: dos hilos a la vez van en un solo proceso, cada uno con su
   assert.deepEqual([iniciosA, iniciosB], ['1', '1'])
   assert.deepEqual([sesionA, sesionB].sort(), ['s1', 's2'])
   // Los dos esperaron a que arrancara, con su barra.
-  assert.deepEqual([a.barra, b.barra], [[false, true], [false, true]])
+  assert.deepEqual(
+    [a.barra, b.barra],
+    [
+      [false, true],
+      [false, true]
+    ]
+  )
   assert.equal(medidos.length, 2)
   // Cerrados los dos, el proceso se queda para el siguiente hilo.
   a.run.close()
@@ -268,10 +352,16 @@ test('ACP como Gemini: el modo va con set_mode sin abrir un turno, y cuenta como
   run.send('hola')
   await listo
   run.close()
-  assert.deepEqual(events.flatMap((e) => (e.t === 'text' ? [e.delta] : [])), ['initialize,authenticate,session/new,session/set_mode,session/set_model,session/prompt'])
+  assert.deepEqual(
+    events.flatMap((e) => (e.t === 'text' ? [e.delta] : [])),
+    ['initialize,authenticate,session/new,session/set_mode,session/set_model,session/prompt']
+  )
   assert.equal(events.filter((e) => e.t === 'turn_end').length, 1)
   const fin = events.find((e) => e.t === 'turn_end')
-  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens }, { ok: true, tokens: { input: 400, output: 50, cacheRead: 600 } })
+  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, tokens: fin.tokens }, {
+    ok: true,
+    tokens: { input: 400, output: 50, cacheRead: 600 }
+  })
   assert.equal(run.compact, undefined)
 })
 
@@ -281,11 +371,14 @@ test('ACP como Gemini: una llave que Google rechaza acaba el turno en palabras d
   await listo
   run.close()
   const fin = events.find((e) => e.t === 'turn_end')
-  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, error: fin.error }, { ok: false, error: 'Google no aceptó tu llave de Gemini. Cámbiala en Opciones.' })
+  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, error: fin.error }, {
+    ok: false,
+    error: 'Google no aceptó tu llave de Gemini. Cámbiala en Opciones.'
+  })
 })
 
 test('Gemini: el límite de la llave se dice en palabras de Hermit, y lo demás no se toca', () => {
-  assert.match(errorGemini('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}') ?? '', /límite de tu llave/)
+  assert.match(errorGemini('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}')?.error ?? '', /límite de tu llave/)
   assert.equal(errorGemini('otro fallo'), undefined)
 })
 
@@ -318,23 +411,26 @@ function colgado(modo: string, sabor: Partial<SaborAcp> = {}) {
   const events: AgentEvent[] = []
   let fin!: () => void
   const listo = new Promise<void>((ok) => (fin = ok))
-  const run = startAcp({
-    nombre: 'Antigravity',
-    prefijo: 'antigravity',
-    lanzar: () => ({ command: process.execPath, args: [SCRIPT_COLGADO], env: { ...process.env, MODO: modo } }),
-    sinCuenta: 'Conecta tu cuenta.',
-    errorDe: errorAntigravity,
-    contextoOpaco: true,
-    ...sabor
-  }, {
-    cwd: tmpdir(),
-    model: 'antigravity:x',
-    onEvent(e) {
-      events.push(e)
-      if (e.t === 'turn_end') fin()
+  const run = startAcp(
+    {
+      nombre: 'Antigravity',
+      prefijo: 'antigravity',
+      lanzar: () => ({ command: process.execPath, args: [SCRIPT_COLGADO], env: { ...process.env, MODO: modo } }),
+      sinCuenta: 'Conecta tu cuenta.',
+      errorDe: errorAntigravity,
+      contextoOpaco: true,
+      ...sabor
     },
-    onProviderSession() {}
-  })
+    {
+      cwd: tmpdir(),
+      model: 'antigravity:x',
+      onEvent(e) {
+        events.push(e)
+        if (e.t === 'turn_end') fin()
+      },
+      onProviderSession() {}
+    }
+  )
   const finDe = () => events.find((e): e is Extract<AgentEvent, { t: 'turn_end' }> => e.t === 'turn_end')
   return { run, events, listo, finDe }
 }
@@ -378,11 +474,27 @@ test('ACP: sin `mudo` no hay plazo, y `/compact` de Antigravity es pasar a otra 
 })
 
 test('Antigravity: conoce sus errores y deja pasar lo demás', () => {
-  assert.deepEqual(errorAntigravity('Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 5 days, 2 hours.'), {
-    error: 'Se acabó tu cuota de este grupo de modelos. Se renueva en 5 días, 2 horas. Mientras, elige abajo un modelo del otro grupo (Gemini, o Claude y GPT) y pulsa «Reintentar».'
-  })
-  assert.equal(errorAntigravity("Requested token count exceeds the model's maximum context length of 131072 tokens. You requested a total of 158550 tokens.")?.relevo, true)
-  assert.equal(errorAntigravity('The input token count exceeds the maximum number of tokens allowed (131072).')?.relevo, true)
+  assert.deepEqual(
+    errorAntigravity(
+      'Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 5 days, 2 hours.'
+    ),
+    {
+      error:
+        'Se acabó tu cuota de este grupo de modelos. Se renueva en 5 días, 2 horas. Mientras, elige abajo un modelo del otro grupo (Gemini, o Claude y GPT) y pulsa «Reintentar».',
+      clave: CLAVES_TURNO.sinCuota,
+      datos: ['5 days, 2 hours']
+    }
+  )
+  assert.equal(
+    errorAntigravity(
+      "Requested token count exceeds the model's maximum context length of 131072 tokens. You requested a total of 158550 tokens."
+    )?.relevo,
+    true
+  )
+  assert.equal(
+    errorAntigravity('The input token count exceeds the maximum number of tokens allowed (131072).')?.relevo,
+    true
+  )
   assert.equal(errorAntigravity('Listo: el video pesa 12 MB y el modelo usó 3000 tokens.'), undefined)
   assert.equal(errorAntigravity(`The input tokens exceed… ${'x'.repeat(3000)}`), undefined)
 })
@@ -393,7 +505,10 @@ test('ACP: sin cuenta, el turno acaba pidiendo conectarla', async () => {
   await listo
   run.close()
   const fin = events.find((e) => e.t === 'turn_end')
-  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, error: fin.error }, { ok: false, error: 'Conecta tu cuenta de Grok en Opciones.' })
+  assert.deepEqual(fin && fin.t === 'turn_end' && { ok: fin.ok, error: fin.error }, {
+    ok: false,
+    error: 'Conecta tu cuenta de Grok en Opciones.'
+  })
 })
 
 /** Uno que anota los métodos que le piden y los devuelve en su primer texto, para ver si mandó `authenticate`. */
@@ -425,21 +540,24 @@ async function metodosDe(autenticar: SaborAcp['autenticar']) {
   const events: AgentEvent[] = []
   let fin!: () => void
   const listo = new Promise<void>((ok) => (fin = ok))
-  const run = startAcp({
-    nombre: 'Prueba',
-    prefijo: 'prueba',
-    lanzar: () => ({ command: process.execPath, args: [SCRIPT_METODOS], env: process.env }),
-    autenticar,
-    sinCuenta: 'Conecta tu cuenta.'
-  }, {
-    cwd: tmpdir(),
-    model: 'prueba:x',
-    onEvent(e) {
-      events.push(e)
-      if (e.t === 'turn_end') fin()
+  const run = startAcp(
+    {
+      nombre: 'Prueba',
+      prefijo: 'prueba',
+      lanzar: () => ({ command: process.execPath, args: [SCRIPT_METODOS], env: process.env }),
+      autenticar,
+      sinCuenta: 'Conecta tu cuenta.'
     },
-    onProviderSession() {}
-  })
+    {
+      cwd: tmpdir(),
+      model: 'prueba:x',
+      onEvent(e) {
+        events.push(e)
+        if (e.t === 'turn_end') fin()
+      },
+      onProviderSession() {}
+    }
+  )
   run.send('hola')
   await listo
   run.close()
@@ -453,4 +571,84 @@ test('ACP: `autenticar` en función decide por proceso; `undefined` no manda `au
   assert.doesNotMatch(await metodosDe(() => undefined), /authenticate/)
   // Y cuando toca (conectar la cuenta), sí lo manda.
   assert.match(await metodosDe(() => 'devin-browser'), /^initialize,authenticate,session\/new/)
+})
+
+/** Cómo acabó el turno: lo que se guarda en el hilo. */
+const comoAcabo = (events: AgentEvent[]) => {
+  const fin = events.find((e) => e.t === 'turn_end')
+  return fin?.t === 'turn_end' ? { error: fin.error, clave: fin.clave, datos: fin.datos } : undefined
+}
+
+test('Antigravity: la cuota que se acaba cierra el turno con su clave, y se vuelve a decir en el otro idioma', async () => {
+  ponerIdioma('en')
+  const cuota = 'Usage Limit Reached\n\nYour limit will reset in 1 day, 2 hours.'
+  const { run, events, listo } = colgado('error', { errorDe: () => errorAntigravity(cuota) })
+  run.send('hola')
+  await listo
+  run.close()
+  const fin = comoAcabo(events)!
+  assert.deepEqual([fin.clave, fin.datos], [CLAVES_TURNO.sinCuota, ['1 day, 2 hours']])
+  assert.match(fin.error ?? '', /^You’ve used up your quota .* It renews in 1 day, 2 hours\. .* click “Retry”\.$/)
+  ponerIdioma('es-419')
+  assert.match(
+    enIdioma(fin.error!, fin),
+    /^Se acabó tu cuota .* Se renueva en 1 día, 2 horas\. .* pulsa «Reintentar»\.$/
+  )
+})
+
+test('ACP: lo que dice Hermit lleva su clave; un sabor que solo da el texto, no', async () => {
+  ponerIdioma('en')
+  const mudo = colgado('mudo', { mudo: { sin: 40, con: 1000 } })
+  mudo.run.send('hola')
+  await mudo.listo
+  mudo.run.close()
+  assert.deepEqual(comoAcabo(mudo.events), {
+    error: 'Antigravity stopped responding.',
+    clave: 'agentes.dejoDeContestar',
+    datos: ['Antigravity']
+  })
+
+  const cerrado = colgado('mudo')
+  cerrado.run.send('hola')
+  while (cerrado.run.entrega !== 'al-acabar') await new Promise((ok) => setTimeout(ok, 5))
+  cerrado.run.close()
+  assert.equal(comoAcabo(cerrado.events)?.clave, 'agentes.seCerro')
+
+  const sinCuenta = async (dice: SaborAcp['sinCuenta']) => {
+    const c = colgado('mudo', {
+      sinCuenta: dice,
+      lanzar: () => ({ command: process.execPath, args: [SCRIPT], env: { ...process.env, SIN_CUENTA: '1' } })
+    })
+    c.run.send('hola')
+    await c.listo
+    c.run.close()
+    return comoAcabo(c.events)
+  }
+  assert.deepEqual(await sinCuenta(() => fallaAgente('conectaCuenta', 'Grok')), {
+    error: 'Connect your Grok account in Settings.',
+    clave: 'agentes.conectaCuenta',
+    datos: ['Grok']
+  })
+  assert.deepEqual(await sinCuenta('Conecta tu cuenta.'), {
+    error: 'Conecta tu cuenta.',
+    clave: undefined,
+    datos: undefined
+  })
+})
+
+test('ACP: un programa que se cierra a medio turno dice con qué código y su último renglón', async () => {
+  const { run, events, listo } = colgado('', {
+    lanzar: () => ({
+      command: process.execPath,
+      args: ['-e', "process.stderr.write('uno\\nsin memoria\\n'); setTimeout(() => process.exit(3), 200)"],
+      env: process.env
+    })
+  })
+  run.send('hola')
+  await listo
+  run.close()
+  const fin = comoAcabo(events)!
+  assert.equal(fin.error, 'Antigravity se cerró (código 3): sin memoria.')
+  ponerIdioma('en')
+  assert.equal(enIdioma(fin.error!, fin), 'Antigravity closed (code 3): sin memoria.')
 })

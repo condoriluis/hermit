@@ -1,4 +1,10 @@
 """
+El video terminado, otra vez, sin agente: lo corre el «Renderizar» del Editor desde la raíz del proyecto.
+
+Un proyecto con `escenas.json` (los de hacer.py) dibuja otra vez su composición «Collage», por partes, con lo que el usuario
+cambió en `public/edicion.json`, y le pega el sonido que dejó `hacer.py` (`remate.py` de video-base). Lo que sigue es para
+los de antes, con sus escenas escritas en `src/Reel.tsx`:
+
 Render final en el tamaño de su formato (1080x1920 o 1920x1080, `FORMATO` de src/datos.ts), audio masterizado para
 redes (-14 LUFS, true peak <= -1 dBTP) y comprobación.
 
@@ -15,33 +21,26 @@ viejo al paso del audio (en el primer reel, así salió un final con las silueta
 El master y la comprobación son los de video-base (`masterizar.mjs`, `comprobar.mjs`), los mismos de todos los estilos.
 """
 
-import json
 import subprocess
 import sys
+from pathlib import Path
 
-from comun import CONCURRENCIA, PROYECTO, SKILL, base, ffmpeg, formato, tamano
-from espacio import comprobar_disco  # de video-base, que comun.py pone en sys.path
-import candado  # de video-base: un solo render por episodio a la vez
-from momentos import guardar  # de video-base: un JSON entero o nada
-from pistas import a_public  # de video-base: el audio de la línea de tiempo, copiado a public/sonido/
+SKILL = Path(__file__).resolve().parent.parent
+if (Path.cwd() / "escenas.json").exists():
+    BASE = SKILL.parent / "video-base" / "scripts"
+    sys.path.insert(0, str(BASE))
+    sys.path.insert(0, str(SKILL / "components"))
+    from catalogo import CALIDAD
+    from remate import rematar
 
+    rematar(Path.cwd(), "Collage", "reel-", cuadros=BASE / "cuadros_render.cjs", por_partes=True, calidad=CALIDAD)
+    sys.exit(0)
 
-def declarar() -> None:
-    """
-    La línea de tiempo para el Editor (`src/edicion.json`): las escenas y la duración, leídas de `src/datos.ts` con
-    `escribir.mjs` (la misma verdad que dibuja el render, sin duplicarla), y la voz. El MP4 de `out/` es la entrega, no
-    la fuente: el Editor arma sus carriles con esto (`leerDeclaracion` de server/recortes.ts).
-    """
-    r = subprocess.run(["node", str(SKILL / "scripts" / "escribir.mjs")], cwd=PROYECTO, capture_output=True, text=True, encoding="utf-8")
-    if r.returncode or not r.stdout.strip():
-        sys.exit("✗ no pude leer la línea de tiempo del reel: " + (r.stderr.strip()[-400:] or "sin salida"))
-    edicion = json.loads(r.stdout)
-    edicion["titulo"] = PROYECTO.name.removeprefix("reel-")
-    voz = PROYECTO / "public" / "voz.wav"
-    if voz.exists():
-        edicion["sonido"] = {"voz": {"src": a_public(voz, "voz", PROYECTO), "desde": 0, "hasta": edicion["duracion"], "volumen": 1.0}}
-    guardar(PROYECTO / "src" / "edicion.json", edicion)
-    print(f"· la línea de tiempo del Editor: {len(edicion['escenas'])} escenas" + (" y su voz" if "sonido" in edicion else ""))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import CONCURRENCIA, PROYECTO, base, ffmpeg, formato, tamano  # noqa: E402
+from espacio import comprobar_disco  # noqa: E402  de video-base, que comun.py pone en sys.path
+import candado  # noqa: E402  de video-base: un solo render por episodio a la vez
+from declarar import declarar  # noqa: E402  la línea de tiempo del Editor
 
 
 def main() -> None:

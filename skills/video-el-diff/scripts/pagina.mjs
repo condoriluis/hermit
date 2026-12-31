@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const { abrirChrome } = await import(pathToFileURL(join(AQUI, '..', '..', 'video-base', 'scripts', 'chrome.mjs')).href)
@@ -504,7 +505,7 @@ export async function capturarEn(c, fuente, salidaArg, opciones_ = {}) {
     const { data } = await c.enviar('Page.captureSnapshot', { format: 'mhtml' })
     mkdirSync(dirname(copia), { recursive: true })
     writeFileSync(copia, data)
-    writeFileSync(copia.replace(/\.mhtml$/i, '.json'), JSON.stringify({ url: fuente, frase: o.frase, elemento: o.elemento, tema: o.tema }, null, 1))
+    guardar(copia.replace(/\.mhtml$/i, '.json'), JSON.stringify({ url: fuente, frase: o.frase, elemento: o.elemento, tema: o.tema }, null, 1))
   }
   const pasadas = [[ancho, Number(o.escala ?? 3), '']]
   if (o.angosta) pasadas.push([Number(o.angosta), Number(o.escala ?? 3), '-angosto'])

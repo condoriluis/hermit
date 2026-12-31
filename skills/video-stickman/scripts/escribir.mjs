@@ -9,19 +9,32 @@
 // `src/revisor.tsx`). Se conservan `src/base.ts`, `src/ficha.ts`, `src/palabras.ts` y la superficie de `src/mundo.tsx`
 // (de donde salen `TT`, `PLANOS` y `ESCENAS`).
 
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+// Con `--camara` (`plan.py`) añade `plan.mirada`: los cuadros sin nadie, con el motor y la cámara del proyecto.
 const raiz = process.cwd()
+
+/** Los módulos que una plantilla de antes no tiene: vacíos si el proyecto no los trae. */
+const EXTRA = [['Musica', 'musica'], ['Lugares', 'catalogo/lugares'], ['Aspectos', 'aspectos']]
+  .map(([n, f]) =>
+    existsSync(join(raiz, 'src', `${f}.ts`)) ? `import * as ${n} from "./src/${f}";` : `const ${n}: any = {};`
+  )
+  .join('\n')
 
 /** Lo que se compila: los valores que el Editor necesita, ya en la forma de `src/edicion.json`. */
 const ENTRADA = `
 import { FPS, W, H } from "./src/base";
-import { ESCENAS } from "./src/mundo";
-import { DUR, EFECTOS, GRUPOS, SUB_TAM, SUB_COLORES } from "./src/Video";
+import { FICHA } from "./src/ficha";
+import * as Mundo from "./src/mundo";
+import * as Video from "./src/Video";
+import { PALABRAS } from "./src/palabras";
+${EXTRA}
+const { ESCENAS } = Mundo;
+const { DUR, EFECTOS, GRUPOS, SUB_TAM, SUB_COLORES } = Video;
 
 // Los subtítulos palabra a palabra, una fila por grupo en pantalla (los mismos GRUPOS que dibuja el render): cada
 // palabra con su segundo en la voz. Las marcas del karaoke (clave/caja/icono) no aplican: este estilo pinta los
@@ -35,15 +48,27 @@ const subtitulos = GRUPOS.map((g, n) => ({
 })).filter((s) => s.palabras.length);
 
 // El estilo propio de los subtítulos del video (el karaoke de Video.tsx): tamaño, colores del karaoke y posición
-// (el texto va a 1190 px de 1920, centrado). La línea de tiempo lo usa para la previa fiel y el Editor para saber
+// (src/cuadro.ts; una plantilla de antes no la dice). La línea de tiempo lo usa para la previa fiel y el Editor para saber
 // que el estilo genérico no aplica; el render sigue saliendo de la plantilla, que lee su edición de public/.
 const estiloSubtitulos = {
-  posicionY: 0.65,
+  posicionY: Video.SUB_Y ?? 0.65,
   tamano: SUB_TAM,
   colores: SUB_COLORES,
 };
 
-export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, subtitulos, estiloSubtitulos };
+export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, musica: FICHA.musica !== false, subtitulos, estiloSubtitulos,
+  // Los letreros del decorado, editables, y la curva de la música: un proyecto de antes no los tiene.
+  capas: Mundo.CAPAS ?? [],
+  volumenMusica: Musica.VOLUMEN_MUSICA ?? 0.16,
+  ganancia: Musica.gananciasMusica?.(DUR),
+  // Lo que mira \`plan.py\`.
+  plan: {
+    ficha: { ...FICHA, actores: undefined, destellos: undefined },
+    animales: (FICHA.actores ?? []).filter((a) => a.animal).map(({ id, nombre, tipo, pedido }) => ({ id, nombre, tipo, pedido })),
+    planos: FICHA.planos, tt: Mundo.TT, palabras: PALABRAS,
+    lugares: Lugares.DATOS ?? {}, aspectos: Object.keys(Aspectos.ASPECTOS ?? {}),
+  },
+};
 `
 
 const REMOTION = `
@@ -53,6 +78,7 @@ export const Sequence = () => null;
 export const continueRender = () => {};
 export const delayRender = () => 0;
 export const staticFile = (s) => s;
+export const getRemotionEnvironment = () => ({ isRendering: false });
 export const useCurrentFrame = () => 0;
 export const useVideoConfig = () => ({ fps: 30, durationInFrames: 1, width: 1080, height: 1920 });
 `
@@ -70,6 +96,7 @@ export const EffectComposer = class {};
 export const RenderPass = class {};
 export const UnrealBloomPass = class {};
 export const OutputPass = class {};
+export const mergeGeometries = (partes) => partes[0];
 `
 
 const FIBER = `
@@ -105,6 +132,13 @@ const DIBUJO = `
 export const crearDibujo = () => ({});
 `
 
+/** Los cuadros sin nadie (`src/vacios.ts`), con el motor y la cámara de verdad. Una plantilla de antes no lo trae. */
+const VACIOS = `
+import "three";
+import { vacios } from "./src/vacios";
+export const mirada = vacios();
+`
+
 /** El esbuild del proyecto: el mismo con que Remotion arma sus renders, así no hace falta otro. */
 function esbuildDe() {
   return createRequire(join(raiz, 'package.json'))('esbuild')
@@ -117,7 +151,7 @@ const IMAGENES = Object.fromEntries(
 async function main() {
   const esbuild = esbuildDe()
   const decir = (contenido) => ({ contents: contenido, loader: 'js', resolveDir: raiz })
-  const plugin = {
+  const plugin = (deVerdad) => ({
     name: 'hermit-edicion',
     setup(b) {
       // Paquetes de render y 3D: no se dibuja nada, solo se leen los números.
@@ -127,14 +161,16 @@ async function main() {
       b.onResolve({ filter: /^three$/ }, () => ({ path: 'three', namespace: 'hermit' }))
       b.onResolve({ filter: /^three\/examples\// }, () => ({ path: 'ejemplos', namespace: 'hermit' }))
       // Piezas que ejecutan trabajo 3D al cargarse: la ficha y los planos son datos, no escena.
-      b.onResolve({ filter: /^\.\/motor$/ }, () => ({ path: 'motor', namespace: 'hermit' }))
-      b.onResolve({ filter: /^\.\/camara$/ }, () => ({ path: 'camara', namespace: 'hermit' }))
+      if (!deVerdad) {
+        b.onResolve({ filter: /^\.\/motor$/ }, () => ({ path: 'motor', namespace: 'hermit' }))
+        b.onResolve({ filter: /^\.\/camara$/ }, () => ({ path: 'camara', namespace: 'hermit' }))
+      }
       b.onResolve({ filter: /^\.\/revisor$/ }, () => ({ path: 'revisor', namespace: 'hermit' }))
       b.onResolve({ filter: /^\.\/dibujo$/ }, () => ({ path: 'dibujo', namespace: 'hermit' }))
       b.onResolve({ filter: /^\.\/fonts\// }, () => ({ path: 'font', namespace: 'hermit' }))
       b.onLoad({ filter: /.*/, namespace: 'hermit' }, (a) => {
         if (a.path === 'remotion') return decir(REMOTION)
-        if (a.path === 'three') return decir(THREE)
+        if (a.path === 'three') return decir(deVerdad ? readFileSync(join(import.meta.dirname, 'three-de-numeros.cjs'), 'utf8') : THREE)
         if (a.path === 'ejemplos') return decir(EJEMPLOS)
         if (a.path === 'fiber') return decir(FIBER)
         if (a.path === 'remotion-three') return decir(THREE_REMOTION)
@@ -146,29 +182,40 @@ async function main() {
         return decir('export default {};')
       })
     }
-  }
-  const r = await esbuild.build({
-    stdin: { contents: ENTRADA, resolveDir: raiz, sourcefile: 'hermit-edicion.ts', loader: 'tsx' },
-    absWorkingDir: raiz,
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'node',
-    target: 'node18',
-    jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    loader: IMAGENES,
-    logLevel: 'silent',
-    plugins: [plugin]
   })
-  const salida = join(tmpdir(), `hermit-edicion-${process.pid}.mjs`)
-  writeFileSync(salida, r.outputFiles[0].contents)
-  try {
-    const { edicion } = await import(pathToFileURL(salida).href)
-    process.stdout.write(JSON.stringify(edicion))
-  } finally {
-    rmSync(salida, { force: true })
+  /** compila `entrada` y devuelve lo que exporta */
+  const lee = async (entrada, deVerdad = false) => {
+    const r = await esbuild.build({
+      stdin: { contents: entrada, resolveDir: raiz, sourcefile: 'hermit-edicion.ts', loader: 'tsx' },
+      absWorkingDir: raiz,
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      target: 'node18',
+      jsx: 'automatic',
+      define: { 'process.env.NODE_ENV': '"production"' },
+      loader: IMAGENES,
+      logLevel: 'silent',
+      plugins: [plugin(deVerdad)]
+    })
+    const salida = join(tmpdir(), `hermit-edicion-${process.pid}${deVerdad ? '-camara' : ''}.mjs`)
+    writeFileSync(salida, r.outputFiles[0].contents)
+    try {
+      return await import(pathToFileURL(salida).href)
+    } finally {
+      rmSync(salida, { force: true })
+    }
   }
+  const { edicion } = await lee(ENTRADA)
+  if (process.argv.includes('--camara') && existsSync(join(raiz, 'src', 'vacios.ts'))) {
+    try {
+      edicion.plan.mirada = (await lee(VACIOS, true)).mirada
+    } catch (e) {
+      edicion.plan.mirada = { falla: String(e?.errors?.[0]?.text ?? e?.message ?? e) }
+    }
+  }
+  process.stdout.write(JSON.stringify(edicion))
 }
 
 main().catch((e) => {

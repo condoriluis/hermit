@@ -1,14 +1,17 @@
 import { entornoAgente, llavesPrestables, llavesPrestadas, prestarLlaves } from './acceso.ts'
+import { errorDe } from '../shared/errores.ts'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { conRutas, IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { comandoAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
+import { aviso, delProveedor, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Pi (`@earendil-works/pi-coding-agent`), en modo RPC (`pi --mode rpc`), como en T3 Code: un proceso por hilo que habla
@@ -24,7 +27,14 @@ const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const EXTENSION = join(APP, 'data', 'pi', 'hermit-extension.ts')
 const LOGIN = join(APP, 'data', 'pi', 'hermit-login.ts')
 /** Pi solo para iniciar sesión: sin sesión ni lo que carga para trabajar. */
-const ARGS_LOGIN = ['--no-session', '--no-skills', '--no-context-files', '--no-prompt-templates', '--no-extensions', '--extension']
+const ARGS_LOGIN = [
+  '--no-session',
+  '--no-skills',
+  '--no-context-files',
+  '--no-prompt-templates',
+  '--no-extensions',
+  '--extension'
+]
 
 /** La extensión: registra los MCP del hilo, que le llegan en `HERMIT_MCP`, con sus herramientas a la vista del modelo. */
 const FUENTE = `// La escribe Hermit (server/pi.ts) cada vez que abre Pi: no la edites.
@@ -105,7 +115,8 @@ function herramienta(nombre: string, a: Record<string, any>): { name: string; in
   return { name: nombre, input: a }
 }
 
-const textoDe = (r?: { content?: { type: string; text?: string }[] }) => (r?.content ?? []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n')
+const textoDe = (r?: { content?: { type: string; text?: string }[] }) =>
+  (r?.content ?? []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n')
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 
@@ -113,13 +124,20 @@ const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 class Rpc {
   readonly proc: ChildProcessWithoutNullStreams
   private n = 0
-  private esperas = new Map<string, (r: { success: boolean; data?: any; error?: string }) => void>()
+  private esperas = new Map<string, (r: { success: boolean; data?: any; error?: string | Error }) => void>()
   private resto = ''
   errores = ''
 
-  constructor(args: string[], cwd: string, env: NodeJS.ProcessEnv, oir: (e: any) => void, alCerrar: (code: number | null) => void) {
+  constructor(
+    args: string[],
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    oir: (e: any) => void,
+    /** Se cerró, o no llegó a arrancar: `porque` lo dice. */
+    alCerrar: (porque: Error) => void
+  ) {
     const c = comandoAgente('pi')
-    if (!c) throw new Error('Pi aún no está descargado.')
+    if (!c) throw fallaAgente('sinDescargar', 'Pi')
     this.proc = spawn(c.command, [...c.args, '--mode', 'rpc', ...args], { cwd, env, windowsHide: true, stdio: 'pipe' })
     this.proc.stdout.setEncoding('utf8')
     // Solo en `\n`: readline también parte en U+2028 y U+2029, que llegan dentro del texto (T3 Code).
@@ -143,23 +161,33 @@ class Rpc {
     })
     this.proc.stderr.setEncoding('utf8')
     this.proc.stderr.on('data', (d: string) => (this.errores = (this.errores + d).slice(-2000)))
-    this.proc.on('exit', (code) => {
-      for (const ok of this.esperas.values()) ok({ success: false, error: 'Se cerró Pi.' })
+    const seFue = (error: Error, porque: Error) => {
+      for (const ok of this.esperas.values()) ok({ success: false, error })
       this.esperas.clear()
-      alCerrar(code)
+      alCerrar(porque)
+    }
+    this.proc.on('exit', (code) =>
+      seFue(fallaAgente('seCerro', 'Pi'), fallaAgente('seCerroConCodigo', 'Pi', String(code), ''))
+    )
+    // Con `pid` sí arrancó, y el error es de otra cosa: si se cierra, lo dice `exit`.
+    this.proc.on('error', (e) => {
+      const porque = fallaAgente('noPudoArrancar', 'Pi', e.message)
+      if (!this.proc.pid) seFue(porque, porque)
     })
-    this.proc.on('error', () => {})
     this.proc.stdin.on('error', () => {})
   }
 
   orden(type: string, datos: Record<string, unknown> = {}, espera = 60_000): Promise<any> {
     const id = `hermit-${++this.n}`
     return new Promise((ok, mal) => {
-      const reloj = espera ? setTimeout(() => (this.esperas.delete(id), mal(new Error(`Pi no contestó a tiempo (${type}).`))), espera) : undefined
+      const reloj = espera
+        ? setTimeout(() => (this.esperas.delete(id), mal(fallaAgente('noContestoA', 'Pi', type))), espera)
+        : undefined
       this.esperas.set(id, (r) => {
         clearTimeout(reloj)
         if (r.success) ok(r.data)
-        else mal(new Error(r.error ?? `Pi no pudo (${type}).`))
+        else
+          mal(r.error == null ? fallaAgente('piNoPudo', type) : r.error instanceof Error ? r.error : new Error(r.error))
       })
       this.proc.stdin.write(JSON.stringify({ id, type, ...datos }) + '\n')
     })
@@ -174,7 +202,15 @@ class Rpc {
   }
 }
 
-export function startPi(opts: AgentOptions): AgentRun {
+/** Por qué Pi le vuelve a preguntar al modelo. */
+const porqueReintenta = (error: string) =>
+  /\b503\b|high demand|overloaded/i.test(error)
+    ? 'piSaturado'
+    : /\b429\b|rate.?limit|quota/i.test(error)
+      ? 'piLimite'
+      : 'piSinModelo'
+
+export function startPi(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   let rpc: Rpc
   let busy = false
@@ -186,13 +222,13 @@ export function startPi(opts: AgentOptions): AgentRun {
   let costo = 0
   let ventana = 0
   let turno = 0
-  let mensaje = 0
+  let numMensaje = 0
   let usado = 0
 
-  const terminar = (ok: boolean, error?: string) => {
+  const terminar = (ok: boolean, malo?: Motivo) => {
     if (!busy) return
     busy = false
-    emit({ t: 'turn_end', at: Date.now(), ok, error, tokens, ...(costo ? { costUsd: costo } : {}) })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, tokens, ...(costo ? { costUsd: costo } : {}) })
     tokens = CERO
     costo = 0
     errorTurno = undefined
@@ -208,14 +244,20 @@ export function startPi(opts: AgentOptions): AgentRun {
         }
         return
       case 'message_start':
-        if (e.message?.role === 'assistant') mensaje++
+        if (e.message?.role === 'assistant') numMensaje++
         return
       case 'message_update': {
         const a = e.assistantMessageEvent
-        if (a?.delta && (a.type === 'text_delta' || a.type === 'thinking_delta')) emit({ t: a.type === 'text_delta' ? 'text' : 'thinking', id: `${turno}:${mensaje}:${a.contentIndex ?? 0}${a.type === 'thinking_delta' ? ':pensamiento' : ''}`, delta: a.delta })
+        if (a?.delta && (a.type === 'text_delta' || a.type === 'thinking_delta'))
+          emit({
+            t: a.type === 'text_delta' ? 'text' : 'thinking',
+            id: `${turno}:${numMensaje}:${a.contentIndex ?? 0}${a.type === 'thinking_delta' ? ':pensamiento' : ''}`,
+            delta: a.delta
+          })
         const total = e.usage?.totalTokens
         // Solo cuando cambia: cada trozo de texto lo repite.
-        if (typeof total === 'number' && ventana && total !== usado) emit({ t: 'context', used: (usado = total), max: ventana })
+        if (typeof total === 'number' && ventana && total !== usado)
+          emit({ t: 'context', used: (usado = total), max: ventana })
         return
       }
       case 'message_end': {
@@ -223,7 +265,11 @@ export function startPi(opts: AgentOptions): AgentRun {
         if (m?.role !== 'assistant') return
         const u = m.usage
         if (u) {
-          tokens = { input: tokens.input + (u.input ?? 0) + (u.cacheWrite ?? 0), output: tokens.output + (u.output ?? 0), cacheRead: tokens.cacheRead + (u.cacheRead ?? 0) }
+          tokens = {
+            input: tokens.input + (u.input ?? 0) + (u.cacheWrite ?? 0),
+            output: tokens.output + (u.output ?? 0),
+            cacheRead: tokens.cacheRead + (u.cacheRead ?? 0)
+          }
           costo += u.cost?.total ?? 0
         }
         if (m.stopReason === 'error') errorTurno = m.errorMessage
@@ -238,36 +284,64 @@ export function startPi(opts: AgentOptions): AgentRun {
         emit({ t: 'tool_update', id: e.toolCallId, done: true, error: !!e.isError, output: textoDe(e.result) })
         return
       case 'auto_retry_start':
-        emit({ t: 'info', text: `${/\b503\b|high demand|overloaded/i.test(e.errorMessage ?? '') ? 'El modelo está saturado' : /\b429\b|rate.?limit|quota/i.test(e.errorMessage ?? '') ? 'El modelo llegó a su límite por ahora' : 'Pi no pudo hablar con el modelo'}; lo intenta otra vez (${e.attempt} de ${e.maxAttempts}).` })
+        emit({ t: 'info', ...aviso(porqueReintenta(e.errorMessage ?? ''), e.attempt, e.maxAttempts) })
         return
       case 'compaction_end':
         if (compactando) {
           compactando = false
-          terminar(!e.aborted && !e.errorMessage, e.errorMessage)
-        } else if (!e.aborted && !e.errorMessage) emit({ t: 'info', text: 'Pi resumió lo antiguo del chat para seguir.' })
+          terminar(!e.aborted && !e.errorMessage, delProveedor(e.errorMessage))
+        } else if (!e.aborted && !e.errorMessage) emit({ t: 'info', ...aviso('resumio', 'Pi') })
         return
       case 'agent_settled':
-        if (!compactando) terminar(!errorTurno && !e.aborted && !detenido, detenido || e.aborted ? 'lo detuviste' : errorTurno)
+        if (!compactando)
+          terminar(
+            !errorTurno && !e.aborted && !detenido,
+            detenido || e.aborted ? motivo('detenido') : delProveedor(errorTurno)
+          )
         return
       case 'extension_ui_request':
         // Las extensiones que piden confirmar algo: sí, como los permisos de los demás agentes. Lo que pide elegir o
         // escribir, no se sabe contestar: se cancela.
         if (e.method === 'notify') emit({ t: 'info', text: String(e.message ?? e.title ?? '') })
-        else rpc.responder({ type: 'extension_ui_response', id: e.id, ...(e.method === 'confirm' ? { confirmed: true } : { cancelled: true }) })
+        else
+          rpc.responder({
+            type: 'extension_ui_response',
+            id: e.id,
+            ...(e.method === 'confirm' ? { confirmed: true } : { cancelled: true })
+          })
         return
     }
   }
 
   const { provider, modelId } = modeloDe(opts.model)
-  const args = ['--extension', extension(), '--append-system-prompt', INSTRUCCIONES, ...(opts.resume ? ['--session', opts.resume] : [])]
+  const args = [
+    '--extension',
+    extension(),
+    '--append-system-prompt',
+    conEstudio(instrucciones(), opts.estudio),
+    ...(opts.resume ? ['--session', opts.resume] : [])
+  ]
   const env = { ...entornoAgente('pi'), HERMIT_MCP: JSON.stringify(mcpHermit(opts.lote, opts.hilo)) }
-  rpc = new Rpc(args, opts.cwd, env, oir, (code) => {
+  rpc = new Rpc(args, opts.cwd, env, oir, (porque) => {
     const habia = busy
     if (busy) {
       busy = false
-      emit({ t: 'turn_end', at: Date.now(), ok: false, error: detenido ? 'lo detuviste' : `Pi se cerró (código ${code}).`, caida: !detenido })
+      emit({
+        t: 'turn_end',
+        at: Date.now(),
+        ok: false,
+        ...(detenido ? motivo('detenido') : errorDe(porque)),
+        caida: !detenido
+      })
     }
-    opts.onExit?.(cerrado ? undefined : { error: `Pi se cerró (código ${code}).${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`, turno: habia })
+    opts.onExit?.(
+      cerrado
+        ? undefined
+        : {
+            error: `${porque.message}${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`,
+            turno: habia
+          }
+    )
   })
 
   const ready = (async () => {
@@ -289,13 +363,17 @@ export function startPi(opts: AgentOptions): AgentRun {
       if (cerrado) return
       busy = true
       turno++
-      mensaje = 0
+      numMensaje = 0
       // `steer`: si ya trabaja, lo mete antes de su siguiente llamada al modelo; si no, empieza.
       const r = await rpc.orden(
         'prompt',
         {
-          message: conRutas(text, images),
-          images: images.map((p) => ({ type: 'image', mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png', data: readFileSync(p).toString('base64') })),
+          message: text,
+          images: images.map((p) => ({
+            type: 'image',
+            mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png',
+            data: readFileSync(p).toString('base64')
+          })),
           streamingBehavior: 'steer'
         },
         0
@@ -304,7 +382,7 @@ export function startPi(opts: AgentOptions): AgentRun {
       if (r?.disposition === 'handled') terminar(true)
     } catch (e) {
       busy = true
-      terminar(false, e instanceof Error ? e.message : String(e))
+      terminar(false, errorDe(e))
     }
   }
 
@@ -315,9 +393,11 @@ export function startPi(opts: AgentOptions): AgentRun {
         void mandar(conSkill(text, skill), images)
       } catch (e) {
         busy = true
-        terminar(false, e instanceof Error ? e.message : String(e))
+        terminar(false, errorDe(e))
       }
     },
+    // `streamingBehavior: 'steer'`, en `mandar`: antes de su siguiente llamada al modelo.
+    entrega: 'entre-pasos',
     steer(text, images = []) {
       void mandar(text, images)
     },
@@ -328,7 +408,7 @@ export function startPi(opts: AgentOptions): AgentRun {
         .then(() => rpc.orden('compact', {}, 0))
         .catch((e) => {
           compactando = false
-          terminar(false, e instanceof Error ? e.message : String(e))
+          terminar(false, errorDe(e))
         })
     },
     async interrupt() {
@@ -348,7 +428,13 @@ export function startPi(opts: AgentOptions): AgentRun {
 async function consultar<T>(fn: (rpc: Rpc) => Promise<T>): Promise<T> {
   let rpc: Rpc | undefined
   try {
-    rpc = new Rpc(['--no-session', '--no-extensions'], APP, entornoAgente('pi'), () => {}, () => {})
+    rpc = new Rpc(
+      ['--no-session', '--no-extensions'],
+      APP,
+      entornoAgente('pi'),
+      () => {},
+      () => {}
+    )
     return await fn(rpc)
   } finally {
     rpc?.close()
@@ -372,19 +458,35 @@ interface ModeloPi {
 export function precioPi(m: ModeloPi) {
   const { input = 0, output = 0 } = m.cost ?? {}
   if (input || output) return `$${input} / $${output}`
-  return /free/i.test(m.id) || m.provider === 'google' || m.provider === 'opencode' ? undefined : 'precio desconocido'
+  return /free/i.test(m.id) || m.provider === 'google' || m.provider === 'opencode'
+    ? undefined
+    : textos('agentes').precioDesconocido
 }
 
 /** Los niveles de pensamiento de un modelo de Pi: los que su mapa no anula (`xhigh` y `max`, solo si los mapea). */
 const NIVELES = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-const niveles = (m: ModeloPi) => (m.reasoning ? NIVELES.filter((n) => (n === 'xhigh' || n === 'max' ? !!m.thinkingLevelMap?.[n] : m.thinkingLevelMap?.[n] !== null)) : [])
+const niveles = (m: ModeloPi) =>
+  m.reasoning
+    ? NIVELES.filter((n) =>
+        n === 'xhigh' || n === 'max' ? !!m.thinkingLevelMap?.[n] : m.thinkingLevelMap?.[n] !== null
+      )
+    : []
 
 /** Los modelos de los proveedores que conectaste en Pi. Vacío si Pi no se ha bajado o no tiene ninguno. */
 export async function modelosPi(): Promise<Model[]> {
   if (!comandoAgente('pi')) return []
   try {
     const { models } = (await consultar((r) => r.orden('get_available_models', {}, 30_000))) as { models: ModeloPi[] }
-    return models.map((m) => ({ id: `pi:${m.provider}/${m.id}`, label: `Pi · ${m.name ?? m.id} (${m.provider})`, efforts: niveles(m), defaultEffort: niveles(m).includes('high') ? 'high' : undefined, precio: precioPi(m) }))
+    return models.map((m) => ({
+      id: `pi:${m.provider}/${m.id}`,
+      label: `Pi · ${m.name ?? m.id} (${m.provider})`,
+      efforts: niveles(m),
+      defaultEffort: niveles(m).includes('high') ? 'high' : undefined,
+      // Se lee cada vez: la lista se guarda, y en medio puede cambiar el idioma.
+      get precio() {
+        return precioPi(m)
+      }
+    }))
   } catch {
     return []
   }
@@ -397,12 +499,19 @@ export async function modelosPi(): Promise<Model[]> {
 export const cuentaPi = cuentaConVentana('pi', {
   comando: () => {
     const c = comandoAgente('pi')!
-    return { command: [c.command, ...c.args, ...ARGS_LOGIN, extension(LOGIN, FUENTE_LOGIN)], env: llavesPrestadas('pi') }
+    return {
+      command: [c.command, ...c.args, ...ARGS_LOGIN, extension(LOGIN, FUENTE_LOGIN)],
+      env: llavesPrestadas('pi')
+    }
   },
   async estado() {
     // Quién: los proveedores que tiene conectados («deepseek, anthropic»).
     const proveedores = [...new Set((await modelosPi()).map((m) => modeloDe(m.id).provider))]
-    return { conectada: proveedores.length > 0, quien: proveedores.join(', ') || undefined, llavesHermit: llavesPrestables('pi') }
+    return {
+      conectada: proveedores.length > 0,
+      quien: proveedores.join(', ') || undefined,
+      llavesHermit: llavesPrestables('pi')
+    }
   }
 })
 

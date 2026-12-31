@@ -27,10 +27,12 @@ import sys
 import urllib.request
 from pathlib import Path
 
-import edge_tts
-import numpy as np
-
-from comun import PROYECTO, ffmpeg
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PROYECTO, ffmpeg  # noqa: E402  deja video-base en sys.path
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import edge_tts  # noqa: E402
+import numpy as np  # noqa: E402
+from disco import guardar_json  # noqa: E402
 
 SR = 48000
 HUECO = 0.07  # entre frases: el reel corta casi pegado
@@ -177,8 +179,7 @@ def main() -> None:
     dur = len(audio) / SR
     if voz_studio:
         voz, rate = f"AI Studio {voz_studio}", ""
-    (PROYECTO / "public" / "voz.json").write_text(json.dumps({"voz": voz, "rate": rate, "duracion": round(dur, 3), "frases": salida},
-                                                             ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(PROYECTO / "public" / "voz.json", {"voz": voz, "rate": rate, "duracion": round(dur, 3), "frases": salida}, salto=False)
     palabras = sum(len(f["texto"].split()) for f in salida)
     print(f"{voz} {rate}: {dur:.2f} s, {palabras / dur:.2f} palabras/s")
     for f in salida:

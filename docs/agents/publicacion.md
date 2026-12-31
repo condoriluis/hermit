@@ -2,11 +2,27 @@
 
 ## Comprobación sin publicar
 
-`Comprobar Hermit` (`.github/workflows/comprobar.yml`) se ejecuta al subir a `main`, en las PR hacia `main` y a mano
-desde Actions. En Windows, Mac y Linux instala las dependencias y FFmpeg, corre `npm test`, `npm run comprobar-skills`
-y `npm run compilar -- --sin-instalador`. Este último incluye `npm run typecheck`, arma la interfaz y el servidor,
-comprueba sus paquetes, revisa que lo que se vende no lleve nada del creador ni React en modo desarrollo y empaqueta
-Electron. También prueba el caso de secretos de Apple vacíos: Mac usa firma ad hoc.
+`Comprobar Hermit` (`.github/workflows/comprobar.yml`) se ejecuta al subir a `main` o a `desarrollo`, en sus PR y a mano
+desde Actions; en un PR hacia `spec/...`, solo en Ubuntu. En Windows, Mac y Linux instala las dependencias y FFmpeg, corre
+todas las pruebas de `npm test`, `npm run comprobar-skills` y `npm run compilar -- --sin-instalador`. Este último incluye
+`npm run typecheck`, arma la interfaz y el servidor, comprueba sus paquetes, revisa que lo que se vende no lleve nada del
+creador ni React en modo desarrollo y empaqueta Electron. También prueba el caso de secretos de Apple vacíos: Mac usa
+firma ad hoc.
+
+**En partes.** Las pruebas van repartidas entre varias máquinas con `npm run pruebas -- 1/2` (`scripts/pruebas.ts`): cada
+archivo cae en una sola parte, los que más tardan van primero, y un test comprueba que entre todas llevan lo de `npm test`.
+Lo demás va en la parte 1. Ubuntu, Windows y la Mac Intel van en dos partes; la otra Mac, en una. No son más porque la
+cuenta solo tiene unas pocas Mac a la vez, y un trabajo que no consigue máquina en 15 minutos se cancela: cada
+comprobación usa tres. Si una parte se queda atrás, se corrigen los segundos de `SEGUNDOS`; un archivo nuevo no hace
+falta apuntarlo.
+
+**Los checks obligatorios** son `comprobar (<sistema>)`, el último trabajo: miran las partes de su sistema y se ponen en
+rojo si una falla, se cancela o se salta. Salen cuando acabaron todas, así que un fallo se ve antes en su parte (`Ubuntu,
+parte 2 de 2`).
+
+**Una Mac sin máquina** se vuelve a pedir sola, sin esperar a las demás: la Intel una vez y la otra dos. Solo si no llegó a
+empezar: un trabajo que falló o se cortó a medias no se repite. Si se acaban los intentos, el check queda en rojo y se
+repite a mano cuando acaba la ejecución (`rerun-failed-jobs`).
 
 No cambia la versión, no arranca la app ni sube archivos al cobro. Comprueba compilación y empaquetado; los instaladores
 y la firma con certificado de Apple se hacen en `venta`. Para repetirlo en esta computadora, con FFmpeg en el PATH
@@ -19,9 +35,10 @@ npm run compilar -- --sin-instalador
 ```
 
 El instalador no trae el programa de Claude Code, Codex ni OpenCode (ADR 0009): `compilar` deja fuera los opcionales
-de npm, que son justo esos programas, y la app los baja al elegir cada agente. En `dist/` no debe haber ninguna
-carpeta `claude-agent-sdk-<sistema>` ni `codex-<sistema>`. Para probar la descarga, abre la app compilada en una
-cuenta sin `%APPDATA%\hermit\piezas\agentes` y elige cada agente.
+de npm, que son justo esos programas, y la app los baja al elegir cada agente. Los demás paquetes van en las versiones
+exactas de `package-lock.json`, también los que piden otros; si falta uno ahí, `compilar` para y lo dice. En `dist/`
+no debe haber ninguna carpeta `claude-agent-sdk-<sistema>` ni `codex-<sistema>`. Para probar la descarga, abre la app
+compilada en una cuenta sin `%APPDATA%\hermit\piezas\agentes` y elige cada agente.
 
 Cada sistema se comprueba en el suyo. Antes de publicar, comprueba que los tres resultados de `Comprobar Hermit`
 corresponden al commit de `main` que vas a subir y terminaron bien. Este workflow informa; no configura protección de
@@ -36,7 +53,7 @@ ramas ni bloquea por sí solo un push a `venta`.
 3. Tras verificar la cuenta de GitHub indicada en `AGENTS.md`, `git push origin main:venta` inicia
    `.github/workflows/venta.yml`. Genera una versión común, compila los tres instaladores con `npm run compilar` y los
    sube al cobro con `npm run publicar`. No hace falta compilar localmente para publicar.
-   Cada versión nueva es primero de quien apoya (`ANTICIPO`, 7 días, en `licencias/src/index.ts`): a los demás se les
+   Cada versión nueva es primero de quien apoya (`ANTICIPO`, 7 días, en `licencias/src/descargas.ts`): a los demás se les
    sigue dando la anterior, guardada en `anterior/` del bucket. `/version` pedido sin llave es la que se le da a todos
    (la anterior mientras dure el anticipo, con `nueva` diciendo cuál es la nueva); con la llave `PUBLICAR` es siempre la
    última. `/descargar` igual: sin las cabeceras `x-hermit-*` baja la de todos. Para que salga para todos de inmediato:
@@ -79,8 +96,10 @@ Comprueba la ruta afectada en `https://hermit-licencias.myhermit.workers.dev`. E
 `main` y `venta`; subir la app no actualiza el Worker. Los nombres de sus secretos están en la cabecera de su configuración.
 
 Las visitas de myhermit.vercel.app y sus descargas las cuenta el mismo Worker (`licencias/src/estadisticas.ts`, tabla
-`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El panel es
-`/panel?llave=` con la llave `PUBLICAR` (los datos, en `/estadisticas/datos?llave=`); sin ella, 404.
+`visitas`): la página de venta avisa con `POST /mide` y `/descargar` anota cada binario servido. El marcador del panel es
+`/panel#llave=…` con la llave `PUBLICAR`: el fragmento no llega al servidor, y la página guarda la llave en la sesión
+del navegador y la borra de la barra (también se puede escribir en su campo). Los datos, `/estadisticas/datos`, piden
+la llave en `Authorization: Bearer`; sin ella, con otra o con `?llave=`, 401.
 
 ## Publicaciones de Instagram: nube/
 
@@ -95,17 +114,11 @@ solo afecta al servidor local. `scripts/nube.mjs` usa una sesión de Cloudflare 
 `npm run nube -- login` o `npm run licencias -- login` la abre. La cuenta de Cloudflare no va en el repo: es la variable
 `HERMIT_CLOUDFLARE_CUENTA` (su id) de quien despliega.
 
-## Página de venta: landing/
+## Página de venta
 
-`myhermit.vercel.app` es `landing/` de **este** repo: un proyecto Next.js (App Router) con TypeScript y Tailwind, sin
-paso propio en Actions. Lo despliega Vercel desde este repo, con el **Root Directory** fijado en `landing`; no hay
-`vercel.json` ni workflow, así que basta con que `landing/` entre a la rama que sigue Vercel para que reconstruya la
-página.
+`myhermit.vercel.app` vive en su propio repo privado, `condoriluis/Hermit-landing`: un proyecto Next.js que Vercel
+despliega solo. Se cambia allí; nada de este repo la actualiza, tampoco desplegar `licencias/` ni publicar una versión.
+Los instaladores no viven en la página: los sirve el cobro (`licencias/`, ruta `/descargar`).
 
-Para probarla en local, desde `landing/`: `npm ci` y `npm run dev` (copia `.env.example` a `.env.local` si quieres
-apuntar a otro Worker o cambiar el QR). Los instaladores no viven aquí: los sirve el cobro (`licencias/`, ruta
-`/descargar`) y `landing/lib/descargas.ts` arma los enlaces.
-
-Comprueba el despliegue de Vercel y la página publicada en `https://myhermit.vercel.app`, incluidos los enlaces de descarga
-y pago que hayas cambiado. Cambiar `landing/` en este repo la actualiza; desplegar `licencias/` o publicar una versión de
-la app no la tocan.
+Tras cambiarla, comprueba el despliegue de Vercel y la página publicada en `https://myhermit.vercel.app`, incluidos los
+enlaces de descarga y pago que hayas tocado.

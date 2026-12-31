@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
-import { duration, ESTADO_SUBAGENTE, lineaDeSubagente, modeloDeSubagente, type EstadoSubagente, type Subagente } from './items'
+import { duration, lineaDeSubagente, modeloDeSubagente, type EstadoSubagente, type Subagente } from './items'
+import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { Logo } from './Logos'
+import { textos } from './textos/index'
 
 /**
  * Los subagentes como en T3 Code: cada uno es una fila con su estado, lo último que hace y su tiempo, y los que el
@@ -31,11 +34,24 @@ function Tiempo({ desde, hasta, vivo }: { desde?: number; hasta?: number; vivo: 
   return desde && fin ? <>{duration(fin - desde)}</> : null
 }
 
-export function FilaSubagente({ s, proveedor, onAbrir }: { s: Subagente; proveedor: string; onAbrir(id: string): void }) {
+export function FilaSubagente({
+  s,
+  proveedor,
+  onAbrir
+}: {
+  s: Subagente
+  proveedor: string
+  onAbrir(id: string): void
+}) {
+  const estado = useTextos('chat').estados[s.estado]
   const linea = lineaDeSubagente(s)
-  const estado = ESTADO_SUBAGENTE[s.estado]
   return (
-    <button className={`sub-fila ${s.estado}`} title={[modeloDeSubagente(s), estado].filter(Boolean).join(' · ')} onClick={() => onAbrir(s.id)}>
+    <button
+      className={`sub-fila ${s.estado}`}
+      data-sub={s.id}
+      title={[modeloDeSubagente(s), estado].filter(Boolean).join(' · ')}
+      onClick={() => onAbrir(s.id)}
+    >
       <Avatar proveedor={proveedor} estado={s.estado} />
       <span className="sub-texto">
         <span className="sub-titulo">
@@ -47,23 +63,36 @@ export function FilaSubagente({ s, proveedor, onAbrir }: { s: Subagente; proveed
       <span className="sub-tiempo">
         <Tiempo desde={s.desde} hasta={s.hasta} vivo={s.estado === 'running'} />
       </span>
-      <span className="sub-flecha">›</span>
+      <Icono de="siguiente" className="sub-flecha" />
     </button>
   )
 }
 
 /** Cuántos van en cada estado: «1 trabajando · 2 listos». */
 function resumen(subs: Subagente[]) {
-  const formas: [EstadoSubagente, string, string][] = [['running', 'trabajando', 'trabajando'], ['completed', 'listo', 'listos'], ['failed', 'falló', 'fallaron'], ['stopped', 'detenido', 'detenidos']]
-  return formas
-    .map(([estado, uno, varios]) => [subs.filter((s) => s.estado === estado).length, uno, varios] as const)
+  const { cuantos } = textos('chat')
+  return (['running', 'completed', 'failed', 'stopped'] as const)
+    .map((estado) => [subs.filter((s) => s.estado === estado).length, cuantos[estado]] as const)
     .filter(([n]) => n)
-    .map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`)
+    .map(([n, decir]) => decir(n))
     .join(' · ')
 }
 
 /** Los que el agente lanzó juntos, plegados en una fila. Su tiempo va del primero que empezó al último que acabó. */
-export function GrupoSubagentes({ subs, proveedor, abierto, onPlegar, onAbrir }: { subs: Subagente[]; proveedor: string; abierto: boolean; onPlegar(abierto: boolean): void; onAbrir(id: string): void }) {
+export function GrupoSubagentes({
+  subs,
+  proveedor,
+  abierto,
+  onPlegar,
+  onAbrir
+}: {
+  subs: Subagente[]
+  proveedor: string
+  abierto: boolean
+  onPlegar(abierto: boolean): void
+  onAbrir(id: string): void
+}) {
+  const t = useTextos('chat')
   const vivo = subs.some((s) => s.estado === 'running')
   const fallo = subs.some((s) => s.estado === 'failed')
   const sabido = subs.every((s) => s.desde)
@@ -80,14 +109,14 @@ export function GrupoSubagentes({ subs, proveedor, abierto, onPlegar, onAbrir }:
         </span>
         <span className="sub-texto">
           <span className="sub-titulo">
-            <b>{subs.length} subagentes</b>
+            <b>{t.subagentes(subs.length)}</b>
           </span>
           <span className={`sub-linea ${vivo ? 'vivo' : fallo ? 'bad' : ''}`}>{resumen(subs)}</span>
         </span>
         <span className="sub-tiempo">
           <Tiempo desde={desde} hasta={hasta} vivo={vivo} />
         </span>
-        <span className="sub-flecha plegable">›</span>
+        <Icono de="siguiente" className="sub-flecha plegable" />
       </button>
       {abierto && (
         <div className="sub-lista">
@@ -105,21 +134,26 @@ export function GrupoSubagentes({ subs, proveedor, abierto, onPlegar, onAbrir }:
  * se le escribe: trabaja por su cuenta y le contesta al agente.
  */
 export function BarraSubagente({ s, proveedor, onVolver }: { s: Subagente; proveedor: string; onVolver(): void }) {
+  const t = useTextos('chat')
   const vivo = s.estado === 'running'
+  const acabo = s.estado === 'completed' && s.desde && s.hasta
   return (
     <div className="session-composer">
-      <div className="sub-barra" role="status">
+      <div className="sub-barra">
         <Avatar proveedor={proveedor} estado={s.estado} />
         {s.modelo && <b>{s.modelo.charAt(0).toUpperCase() + s.modelo.slice(1)}</b>}
         {s.esfuerzo && <span className="muted">{s.esfuerzo}</span>}
         <span className="sub-barra-estado">
-          {ESTADO_SUBAGENTE[s.estado]}
-          {vivo && s.desde ? ' · ' : s.estado === 'completed' && s.desde && s.hasta ? ' en ' : ''}
-          <Tiempo desde={s.desde} hasta={s.estado === 'completed' ? s.hasta : undefined} vivo={vivo} />
+          {rico(vivo && s.desde ? t.lleva : acabo ? t.tardo : '<estado/>', {
+            // Solo el estado: con el reloj dentro, el lector lo leería cada segundo.
+            estado: () => <span role="status">{t.estados[s.estado]}</span>,
+            tiempo: () => <Tiempo desde={s.desde} hasta={s.hasta} vivo={vivo} />
+          })}
         </span>
-        <span className="sub-barra-suya">Va por su cuenta</span>
+        <span className="sub-barra-suya">{t.porSuCuenta}</span>
         <button className="sub-volver" onClick={onVolver}>
-          ↖ Volver al hilo
+          <Icono de="izquierda" />
+          {t.volverAlHilo}
         </button>
       </div>
     </div>

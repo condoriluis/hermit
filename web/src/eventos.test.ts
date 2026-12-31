@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 
 /** El servidor de mentira: cada hilo con sus eventos, y las respuestas se sueltan a mano para ver lo que pasa entre medias. */
@@ -11,7 +12,10 @@ globalThis.fetch = (async (url: string) => {
   pedidos.push(id)
   const events = [...(servidor.get(id) ?? [])]
   await new Promise<void>((ok) => pendientes.push(ok))
-  return new Response(JSON.stringify({ meta: { id }, events }), { status: 200, headers: { 'content-type': 'application/json' } })
+  return new Response(JSON.stringify({ meta: { id }, events }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  })
 }) as typeof fetch
 
 const { eventos, resumenDe } = await import('./eventos.ts')
@@ -92,7 +96,10 @@ test('el resumen suma solo lo nuevo y no cambia de objeto si nada cambió', () =
     { t: 'turn_end', at: 3000, ok: true, costUsd: 0.5, tokens: { input: 10, cacheRead: 5, output: 7 } as never }
   ]
   const r1 = resumenDe(ev)
-  assert.deepEqual({ cost: r1.cost, read: r1.read, out: r1.out, ms: r1.ms, used: r1.context?.used }, { cost: 0.5, read: 15, out: 7, ms: 2000, used: 10 })
+  assert.deepEqual(
+    { cost: r1.cost, read: r1.read, out: r1.out, ms: r1.ms, used: r1.context?.used },
+    { cost: 0.5, read: 15, out: 7, ms: 2000, used: 10 }
+  )
   const mas = [...ev, texto(1)]
   assert.equal(resumenDe(mas), r1, 'un trozo de texto no cambia el resumen')
   const r2 = resumenDe([...mas, { t: 'turn_start', at: 5000 }, { t: 'turn_end', at: 6000, ok: false }])
@@ -104,17 +111,62 @@ test('el resumen cuenta los videos de Flow del chat, una vez cada pedido y sin i
   const lista = (texto: string) => JSON.stringify({ content: [{ type: 'text', text: texto }] })
   const ev: AgentEvent[] = [
     { t: 'tool', id: 'a', name: 'mcp__flow__generar_video', input: {} },
-    { t: 'tool_update', id: 'a', done: true, output: lista('Sigue generándose (Veo 3.1 - Lite). Llama a estado_flow con id "p1"') },
+    {
+      t: 'tool_update',
+      id: 'a',
+      done: true,
+      output: lista('Sigue generándose (Veo 3.1 - Lite). Llama a estado_flow con id "p1"')
+    },
     { t: 'tool', id: 'b', name: 'mcp__flow__estado_flow', input: { id: 'p1' } },
-    { t: 'tool_update', id: 'b', done: true, output: lista('Lista: C:\\v\\esc-01.mp4 (Veo 3.1 - Lite, 10 créditos gastados, con una@gmail.com, pedido p1).') },
+    {
+      t: 'tool_update',
+      id: 'b',
+      done: true,
+      output: lista('Lista: C:\\v\\esc-01.mp4 (Veo 3.1 - Lite, 10 créditos gastados, con una@gmail.com, pedido p1).')
+    },
     // Un estado_flow de más sobre el mismo pedido no es otro video.
     { t: 'tool', id: 'c', name: 'mcp__flow__estado_flow', input: { id: 'p1' } },
-    { t: 'tool_update', id: 'c', done: true, output: lista('Lista: C:\\v\\esc-01.mp4 (Veo 3.1 - Lite, 10 créditos gastados, con una@gmail.com, pedido p1).') },
+    {
+      t: 'tool_update',
+      id: 'c',
+      done: true,
+      output: lista('Lista: C:\\v\\esc-01.mp4 (Veo 3.1 - Lite, 10 créditos gastados, con una@gmail.com, pedido p1).')
+    },
     { t: 'tool', id: 'd', name: 'mcp__flow__generar_imagen', input: {} },
-    { t: 'tool_update', id: 'd', done: true, output: 'Lista: C:\\v\\cuadro.jpg (Nano Banana 2.1, 0 créditos gastados, con una@gmail.com, pedido p2).' },
+    {
+      t: 'tool_update',
+      id: 'd',
+      done: true,
+      output: 'Lista: C:\\v\\cuadro.jpg (Nano Banana 2.1, 0 créditos gastados, con una@gmail.com, pedido p2).'
+    },
     { t: 'tool', id: 'e', name: 'mcp__flow__generar_video', input: {} },
-    { t: 'tool_update', id: 'e', done: true, output: 'Lista: C:\\v\\esc-02.mp4 (Veo 3.1 - Fast, 20 créditos gastados, con otra@gmail.com, pedido p3). Les quedan 20 créditos a las cuentas.' }
+    {
+      t: 'tool_update',
+      id: 'e',
+      done: true,
+      output:
+        'Lista: C:\\v\\esc-02.mp4 (Veo 3.1 - Fast, 20 créditos gastados, con otra@gmail.com, pedido p3). Les quedan 20 créditos a las cuentas.'
+    }
   ]
   const r = resumenDe(ev)
   assert.deepEqual({ videos: r.flowVideos, creditos: r.flowCreditos }, { videos: 2, creditos: 30 })
+})
+
+test('un servidor de antes, que no conoce el historial, se reconoce también con la app en inglés', async (t) => {
+  const deAntes = globalThis.fetch
+  t.after(() => {
+    ponerIdioma('es-419')
+    globalThis.fetch = deAntes
+  })
+  ponerIdioma('en')
+  globalThis.fetch = (async (url: string) =>
+    String(url).endsWith('/historial')
+      ? new Response('<!doctype html>', { status: 404, headers: { 'content-type': 'text/html' } })
+      : new Response(JSON.stringify({ meta: { id: 'viejo' }, events: [texto(0), texto(1)] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })) as typeof fetch
+  eventos.abrir('viejo', () => false)
+  await soltar()
+  assert.equal(ve('viejo')?.length, 2)
 })

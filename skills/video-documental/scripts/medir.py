@@ -16,6 +16,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 # Las referencias van de 60 a 180 imágenes por minuto; el cuerpo de un video largo respira a 1,2–2,0 s por imagen.
 CORTES_MIN = 40
 LARGO_MAX = 3.0
@@ -64,8 +67,7 @@ def main() -> None:
     for f in fallas:
         print("✘ " + f)
     (raiz / "revision").mkdir(exist_ok=True)
-    (raiz / "revision" / "medida.json").write_text(json.dumps({**datos, "fallas": fallas, "cortes": None}, ensure_ascii=False, indent=1) + "\n",
-                                                   encoding="utf-8", newline="\n")
+    guardar_json(raiz / "revision" / "medida.json", {**datos, "fallas": fallas, "cortes": None})
     sys.exit(1 if fallas else 0)
 
 

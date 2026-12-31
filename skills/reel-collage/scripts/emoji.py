@@ -9,9 +9,11 @@ piel van en `Default`. Guarda public/img/e_<nombre-en-minúsculas-con-guiones-ba
 
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
-from comun import PROYECTO
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PROYECTO  # noqa: E402
 
 BASE = "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets"
 

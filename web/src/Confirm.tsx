@@ -1,11 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { type ReactNode, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
+import { Dialogo } from './Dialogo'
+import { useTextos } from './idioma'
 
 /**
- * Un modal que pide confirmación. Escape o un clic fuera lo cierran; Enter pulsa el botón que tiene el foco, que al abrir
- * es el de la acción (con `enfocarCancelar`, el de cancelar: para lo que se abre con una tecla). Si `onConfirm` falla, el error se queda a la vista y el modal sigue abierto. Se pinta en `body`:
- * dentro de otro bloque heredaría sus estilos (en `.pie`, los botones salían grises). `otraAccion` es un segundo botón de
- * acción (eliminar el chat y además sus archivos); mientras una trabaja, no se cierra.
+ * Un diálogo (`Dialogo.tsx`) que pide confirmación. Enter pulsa el botón que tiene el foco, que al abrir es el de la
+ * acción (con `enfocarCancelar`, el de cancelar: para lo que se abre con una tecla). Si `onConfirm` falla, el error se
+ * queda a la vista y sigue abierto. `otraAccion` es un segundo botón de acción (eliminar el chat y además sus archivos);
+ * mientras una trabaja, no se cierra.
  */
 export function Confirm(props: {
   title: string
@@ -23,6 +25,7 @@ export function Confirm(props: {
   onConfirm(): Promise<unknown>
   onClose(): void
 }) {
+  const base = useTextos('base')
   const [cual, setCual] = useState<'main' | 'otra' | null>(null)
   const busy = cual !== null
   const [error, setError] = useState('')
@@ -37,48 +40,56 @@ export function Confirm(props: {
       await ejecutar()
       props.onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setCual(null)
     }
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) props.onClose()
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
-  return createPortal(
-    <div className="modal-backdrop" onClick={() => !busy && props.onClose()}>
-      <div className={`modal${props.grande ? ' grande' : ''}`} role="dialog" aria-modal aria-label={props.title} onClick={(e) => e.stopPropagation()}>
-        <h2>{props.title}</h2>
-        <div className="modal-body">{props.children}</div>
-        {busy && <div className="modal-progreso" />}
-        {error && <p className="bad small">{error}</p>}
-        <div className="modal-actions">
+  return (
+    <Dialogo
+      titulo={props.title}
+      clase={props.grande ? 'grande' : ''}
+      ocupado={busy}
+      onCerrar={props.onClose}
+      aviso={
+        <>
+          {busy && <div className="modal-progreso" />}
+          {error && <p className="bad small">{error}</p>}
+        </>
+      }
+      pie={
+        <>
           <button className="ghost" disabled={busy} onClick={props.onClose} autoFocus={props.enfocarCancelar}>
-            Cancelar
+            {base.cancelar}
           </button>
           {props.otra && (
             <button className="ghost" title={props.otra.title} disabled={busy} onClick={props.otra.onClick}>
               {props.otra.texto}
             </button>
           )}
-          <button className={props.danger ? 'primary danger' : 'primary'} disabled={busy} onClick={() => void confirm('main', props.onConfirm)} autoFocus={!props.enfocarCancelar}>
+          <button
+            className={props.danger ? 'primary danger' : 'primary'}
+            disabled={busy}
+            onClick={() => void confirm('main', props.onConfirm)}
+            autoFocus={!props.enfocarCancelar}
+          >
             {cual === 'main' && <span className="btn-spinner" aria-hidden="true" />}
             {cual === 'main' && props.ocupado ? props.ocupado : props.action}
           </button>
           {otraAccion && (
-            <button className="primary danger" disabled={busy} onClick={() => void confirm('otra', otraAccion.ejecutar)}>
+            <button
+              className="primary danger"
+              disabled={busy}
+              onClick={() => void confirm('otra', otraAccion.ejecutar)}
+            >
               {cual === 'otra' && <span className="btn-spinner" aria-hidden="true" />}
               {otraAccion.etiqueta}
             </button>
           )}
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </>
+      }
+    >
+      {props.children}
+    </Dialogo>
   )
 }

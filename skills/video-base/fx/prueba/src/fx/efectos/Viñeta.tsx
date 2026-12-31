@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame } from "remotion";
+import { Mascara } from "../Mascara";
 
 /**
  * Viñeta: oscurece los bordes para cine y para que el texto se lea sobre
@@ -9,16 +9,4 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 export const Viñeta: React.FC<{ intensidad?: number; respira?: boolean }> = ({
   intensidad = 0.42,
   respira = false,
-}) => {
-  const f = useCurrentFrame();
-  const pulso = respira ? 0.85 + 0.15 * Math.sin((f / 90) * Math.PI * 2) : 1;
-  const op = intensidad * pulso;
-  return (
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(115% 100% at 50% 45%, transparent 52%, rgba(0,0,0,${op}) 100%)`,
-        pointerEvents: "none",
-      }}
-    />
-  );
-};
+}) => <Mascara tipo="vineta" color="#000" params={{ intensidad, respira }} />;

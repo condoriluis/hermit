@@ -26,7 +26,9 @@ import importlib.util
 import os
 import sys
 
-import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'video-base', 'scripts'))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
 
 _sfx_py = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', '..', 'video-documental', 'scripts', 'synth-sfx.py'))

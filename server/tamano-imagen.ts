@@ -2,26 +2,59 @@
  * El tamaño de una imagen sin abrirla entera: lee la cabecera (PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X, GIF) y
  * devuelve su ancho y alto. `undefined` si no se pudo leer o el formato no se reconoce. Las galerías lo usan para
  * dibujar la tarjeta con su proporción real desde el primer cuadro, sin el salto que da medirla al cargar.
+ * Cada versión de un archivo se lee una vez.
  */
-import { openSync, readSync, closeSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
 
-export function tamImagen(ruta: string): { ancho: number; alto: number } | undefined {
-  let fd: number | undefined
+/** Cuántos archivos recuerda cada `porVersion`. Pasado el tope se olvida el que lleva más tiempo, y se vuelve a leer. */
+const MAX_RECORDADOS = 20_000
+/** Un archivo que cambió hace menos de esto puede cambiar otra vez sin mover su fecha (exFAT la guarda de 2 en 2 s). */
+const RECIENTE = 2000
+
+/**
+ * Lo que se lee de un archivo, leído una vez por versión: su ruta, su tamaño y su fecha. De cada ruta solo se recuerda la
+ * última, y nada de lo que no se dejó leer (lo que lanza `leer`) ni de lo que acaba de cambiar.
+ */
+export function porVersion<T>(leer: (ruta: string) => T, max = MAX_RECORDADOS): (ruta: string) => T | undefined {
+  const recordados = new Map<string, { size: number; t: number; valor: T }>()
+  return (ruta) => {
+    try {
+      // La fecha, antes de leer: si cambia a la vez, lo leído queda con la de antes y no vale para la siguiente.
+      const { size, mtimeMs: t } = statSync(ruta)
+      const ya = recordados.get(ruta)
+      if (ya?.size === size && ya.t === t) return ya.valor
+      recordados.delete(ruta)
+      const valor = leer(ruta)
+      if (Date.now() - t >= RECIENTE) recordados.set(ruta, { size, t, valor })
+      // Un `Map` va por orden de llegada: el primero es el más viejo.
+      const [viejo] = recordados.size > max ? recordados.keys() : []
+      if (viejo !== undefined) recordados.delete(viejo)
+      return valor
+    } catch {
+      recordados.delete(ruta)
+      return undefined
+    }
+  }
+}
+
+/** Lo que se lee del principio, de menos a más: el tamaño casi siempre está al inicio; en una foto, detrás de su EXIF. */
+const TROZOS = [4, 64, 512].map((k) => k * 1024)
+
+export const tamImagen = porVersion(leerTamano)
+
+function leerTamano(ruta: string): { ancho: number; alto: number } | undefined {
+  const fd = openSync(ruta, 'r')
   try {
-    const tam = statSync(ruta).size
-    fd = openSync(ruta, 'r')
-    const n = Math.min(tam, 512 * 1024)
-    const b = Buffer.alloc(n)
-    readSync(fd, b, 0, n, 0)
-    return medir(b)
-  } catch {
+    const { size } = fstatSync(fd)
+    for (const trozo of TROZOS) {
+      const b = Buffer.alloc(Math.min(size, trozo))
+      readSync(fd, b, 0, b.length, 0)
+      const tam = medir(b)
+      if (tam || size <= trozo) return tam
+    }
     return undefined
   } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd)
-      } catch {}
-    }
+    closeSync(fd)
   }
 }
 

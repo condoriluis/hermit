@@ -3,8 +3,9 @@
 // espera en «Mis videos». La imagen se sube a la nube y queda en el borrador.
 // Uso: node lista.mjs --en <carpeta>
 // Responde con JSON por stdout: { ok, id, borrador } o { error }.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 
 const args = process.argv.slice(2)
 const en = args[args.indexOf('--en') + 1]
@@ -63,7 +64,7 @@ try {
       foto
     })
   })
-  writeFileSync(join(en, 'lista.json'), JSON.stringify({ ok: true, id: borrador.id, borrador: borrador.titulo }, null, 2))
+  guardar(join(en, 'lista.json'), JSON.stringify({ ok: true, id: borrador.id, borrador: borrador.titulo }, null, 2))
   salir({ ok: true, id: borrador.id, borrador: borrador.titulo })
 } catch (e) {
   salir({ error: e.message }, 1)

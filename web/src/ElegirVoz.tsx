@@ -1,16 +1,32 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMenuFlotante } from './menu-flotante'
+import { mensaje } from '../../shared/errores.ts'
 import type { EstadoVoz, ProveedorVoz, VozApi } from '../../shared/types'
-import { comoSuena, encaja, grupoEnEspanol, MOTORES, motorDe, muestraDeStudio, type Tono, TONOS } from '../../shared/voz'
-import { api } from './api'
+import {
+  comoSuena,
+  encaja,
+  MOTORES,
+  motorDe,
+  muestraDeStudio,
+  paraEncontrar,
+  paraEncontrarGrupo,
+  type Tono,
+  TONOS,
+  usoDeGrupo
+} from '../../shared/voz'
+import { api, bajarArchivo } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Logo } from './Logos'
 import type { UsoVoz } from './Voz'
+import { recordar } from './recordado'
+import { textos } from './textos'
 import './ElegirVoz.css'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 
 /**
- * El menú «Voz»: todas las voces de AI Studio, Fish Audio y ElevenLabs en una lista que se busca en español («grave
- * narración»), se filtra por motor y por tono y se oye antes de elegir: el botón de oír toca la muestra pública de la
+ * El menú «Voz»: todas las voces de AI Studio, Fish Audio y ElevenLabs en una lista que se busca en español o en inglés
+ * («grave narración», «low narration») con la app en cualquiera de los dos, se filtra por motor y por tono y se oye antes de elegir: el botón de oír toca la muestra pública de la
  * voz al instante (se baja al pasar por encima), y con «Tu frase» la oyes diciendo lo tuyo (se genera una vez y se
  * guarda, `POST /api/voz/probar`). Con el teclado: ↑↓ te mueves, → la oyes (y mientras suena, moverte toca la
  * siguiente), Enter la eliges. Arriba, las recientes y las favoritas; abajo, clonar tu voz grabándola ahí mismo.
@@ -28,14 +44,17 @@ interface Item {
   tono?: Tono
   genero?: Genero
   motor: Motor
+  /** Para qué la pone AI Studio, dicho en el idioma de ahora, y su grupo allí, que no cambia. */
   uso?: string
+  grupo?: string
   muestra?: string
   propia?: boolean
+  /** Con qué se encuentra, en los dos idiomas. */
   textos: string[]
   /** Una de la biblioteca de Fish Audio que aún no está en el menú: al elegirla, se queda. */
   remota?: VozApi
-  /** Por qué no se puede generar con ella con tu plan: se oye su muestra, pero no se elige ni dice tu frase. */
-  bloqueo?: string
+  /** Pide un plan de pago de ElevenLabs: se oye su muestra, pero no se elige ni dice tu frase. */
+  bloqueo?: boolean
 }
 
 const NOMBRE_MOTOR: Record<Motor, string> = { 'ai-studio': 'AI Studio', ...MOTORES }
@@ -43,17 +62,17 @@ const NOMBRE_MOTOR: Record<Motor, string> = { 'ai-studio': 'AI Studio', ...MOTOR
  * De dónde sale cada motor, para no confundirlos: Fish Audio y ElevenLabs van con la llave que pusiste; AI Studio, con
  * tu cuenta de Google.
  */
-const ORIGEN: Record<Motor, string> = { 'ai-studio': 'tu cuenta de Google', fish: 'tu llave', elevenlabs: 'tu llave' }
-const conOrigen = (m: Motor) => `${NOMBRE_MOTOR[m]} · ${ORIGEN[m]}`
-/** La sección de las de ElevenLabs que tu plan gratis no deja usar (las de su biblioteca). */
-const PIDEN_PAGO = (n: number) => `ElevenLabs · ${n} ${n === 1 ? 'pide' : 'piden'} plan de pago · se oye su muestra`
+const conOrigen = (m: Motor) =>
+  `${NOMBRE_MOTOR[m]} · ${m === 'ai-studio' ? textos('voz').tuCuentaDeGoogle : textos('voz').tuLlave}`
 /** De dónde sale una fila: su uso en AI Studio, o el motor con la llave que pusiste. */
 const origenDe = (it: { motor: Motor; uso?: string }) => it.uso ?? conOrigen(it.motor)
 const LOGO: Record<Motor, string> = { 'ai-studio': 'gemini', fish: 'fish', elevenlabs: 'elevenlabs' }
 /** Las voces tuyas guardadas en esta computadora (`server/voz/apis.ts`, `TUYA`): se pueden quitar desde el menú. */
 const TUYA = 'tuya-'
-/** Con qué frase se prueba una voz que no trae muestra, si no escribiste la tuya. */
+/** Con qué frase se prueba una voz que no trae muestra, si no escribiste la tuya. Va al proveedor: es del idioma del video. */
 const FRASE_BASE = 'Hola, así sonaría tu video con esta voz.'
+/** La de un video en inglés. */
+const FRASE_BASE_EN = 'Hi, this is how your video would sound with this voice.'
 const RECIENTES = 'voz-recientes'
 const FAVORITAS = 'voz-favoritas'
 const FRASE = 'voz-frase'
@@ -75,16 +94,23 @@ const leerLista = (k: string): string[] => {
     return []
   }
 }
-const guardarLista = (k: string, v: string[]) => {
-  try {
-    localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    // Sin almacenamiento, solo dura esta vez.
-  }
+const guardarLista = (k: string, v: string[]) => recordar(k, JSON.stringify(v))
+
+/** «2.3 M usos», como las cuenta Fish Audio. Uno por idioma: hacer un `Intl` por fila es lento. */
+const cifras = new Map<string, Intl.NumberFormat>()
+function usos(n: number) {
+  const i = idioma()
+  let cifra = cifras.get(i)
+  if (!cifra) cifras.set(i, (cifra = new Intl.NumberFormat(i, { notation: 'compact', maximumFractionDigits: 1 })))
+  return textos('voz').usos(n, cifra.format(n))
 }
 
-/** «2.3 M usos», como las cuenta Fish Audio. */
-const usos = new Intl.NumberFormat(IDIOMA, { notation: 'compact', maximumFractionDigits: 1 })
+/** Lo que se añade para encontrarla por su género y por ser tuya, en los dos idiomas. */
+const BUSCAR = {
+  mujer: 'mujer female woman',
+  hombre: 'hombre male man',
+  propia: 'tuya mia clonada your my voice mine cloned'
+}
 
 function itemDeApi(motor: ProveedorVoz, v: VozApi, remota = false): Item {
   const { texto, tono } = comoSuena(v.descripcion)
@@ -92,14 +118,20 @@ function itemDeApi(motor: ProveedorVoz, v: VozApi, remota = false): Item {
   return {
     valor: `${motor}:${v.id}`,
     nombre: v.nombre,
-    como: [v.propia ? texto || 'Tu voz' : texto, v.usos ? `${usos.format(v.usos)} usos` : ''].filter(Boolean).join(' · '),
-    ...(v.bloqueo ? { bloqueo: v.bloqueo } : {}),
+    como: [v.propia ? texto || textos('voz').tuVoz : texto, v.usos ? usos(v.usos) : ''].filter(Boolean).join(' · '),
+    ...(v.bloqueo ? { bloqueo: true } : {}),
     ...(tono ? { tono } : {}),
     ...(genero ? { genero } : {}),
     motor,
     ...(v.muestra ? { muestra: v.muestra } : {}),
     ...(v.propia ? { propia: true } : {}),
-    textos: [v.nombre, v.descripcion, texto, NOMBRE_MOTOR[motor], v.propia ? 'tuya mia clonada' : ''],
+    textos: [
+      v.nombre,
+      ...paraEncontrar(v.descripcion),
+      NOMBRE_MOTOR[motor],
+      genero ? BUSCAR[genero] : '',
+      v.propia ? BUSCAR.propia : ''
+    ],
     ...(remota ? { remota: v } : {})
   }
 }
@@ -108,12 +140,12 @@ function itemDeApi(motor: ProveedorVoz, v: VozApi, remota = false): Item {
 export function itemsDeVoz(e: EstadoVoz | undefined): Item[] {
   if (!e) return []
   const items: Item[] = []
-  for (const m of ['fish', 'elevenlabs'] as ProveedorVoz[]) if (e.motores?.[m]?.llave) items.push(...e.motores[m].voces.map((v) => itemDeApi(m, v)))
+  for (const m of ['fish', 'elevenlabs'] as ProveedorVoz[])
+    if (e.motores?.[m]?.llave) items.push(...e.motores[m].voces.map((v) => itemDeApi(m, v)))
   if (e.cuenta)
     for (const v of e.voces) {
       const { texto, tono } = comoSuena(v.descripcion)
-      const uso = grupoEnEspanol(v.grupo)
-      const genero = v.genero === 'mujer' ? 'Mujer' : v.genero === 'hombre' ? 'Hombre' : ''
+      const genero = v.genero ? textos('voz')[v.genero] : ''
       items.push({
         valor: v.nombre,
         nombre: v.nombre,
@@ -121,9 +153,16 @@ export function itemsDeVoz(e: EstadoVoz | undefined): Item[] {
         ...(tono ? { tono } : {}),
         ...(v.genero ? { genero: v.genero } : {}),
         motor: 'ai-studio',
-        uso,
+        uso: usoDeGrupo(v.grupo),
+        grupo: v.grupo,
         muestra: v.muestra ?? muestraDeStudio(v.nombre),
-        textos: [v.nombre, v.descripcion, texto, uso, v.grupo, genero, 'AI Studio Gemini']
+        textos: [
+          v.nombre,
+          ...paraEncontrar(v.descripcion),
+          ...paraEncontrarGrupo(v.grupo),
+          v.genero ? BUSCAR[v.genero] : '',
+          'AI Studio Gemini'
+        ]
       })
     }
   return items
@@ -143,11 +182,20 @@ function Huella({ de }: { de: string }) {
   )
 }
 
+/** Un error que se dice aquí: guarda cómo se dice, para volver a decirlo si la app cambia de idioma. */
+class Avisa extends Error {
+  constructor(readonly dice: () => string) {
+    super(dice())
+  }
+}
+
 /** Lo que se oye: un solo audio a la vez; las muestras ya bajadas (al pasar por encima) suenan sin esperar. */
-function useOir(frase: string) {
+function useOir(frase: string, ingles: boolean) {
   const [sonando, setSonando] = useState<string>()
   const [cargando, setCargando] = useState<string>()
-  const [error, setError] = useState('')
+  // Cómo se dice, y no el texto: se vuelve a decir si la app cambia de idioma.
+  const [error, setError] = useState<() => string>()
+  const avisar = (dice?: () => string) => setError(() => dice)
   const [duracion, setDuracion] = useState(0)
   const audios = useRef(new Map<string, { a: HTMLAudioElement; listo: Promise<void>; blob?: string }>())
   const actual = useRef<HTMLAudioElement>(undefined)
@@ -165,13 +213,13 @@ function useOir(frase: string) {
       const a = new Audio()
       a.preload = 'auto'
       const entrada: { a: HTMLAudioElement; listo: Promise<void>; blob?: string } = { a, listo: Promise.resolve() }
-      entrada.listo = fetch(url)
-        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      entrada.listo = bajarArchivo(url, 'blob')
         .then((b) => void ((entrada.blob = URL.createObjectURL(b)), (a.src = entrada.blob), a.load()))
         .catch(() => void (a.src = url))
       audios.current.set(url, (e = entrada))
       // Las de hace rato se sueltan.
-      for (const [k, v] of [...audios.current].slice(0, -16)) v.blob && URL.revokeObjectURL(v.blob), audios.current.delete(k)
+      for (const [k, v] of [...audios.current].slice(0, -16))
+        v.blob && URL.revokeObjectURL(v.blob), audios.current.delete(k)
     }
     return e
   }
@@ -187,9 +235,9 @@ function useOir(frase: string) {
 
   /** La muestra (o la frase), si hace falta pedirla. */
   async function url(it: Item): Promise<string> {
-    const texto = frase.trim() || (it.muestra ? '' : FRASE_BASE)
+    const texto = frase.trim() || (it.muestra ? '' : ingles ? FRASE_BASE_EN : FRASE_BASE)
     if (!texto && it.muestra) return local(it.muestra)
-    if (it.bloqueo) throw new Error(`${it.nombre}: ${it.bloqueo}. Su muestra sí se oye (borra tu frase); para tu frase, usa otra voz.`)
+    if (it.bloqueo) throw new Avisa(() => textos('voz').fraseConPago(it.nombre))
     const clave = `${it.valor}\n${texto}`
     const ya = generadas.current.get(clave)
     if (ya) return ya
@@ -201,10 +249,10 @@ function useOir(frase: string) {
   return {
     sonando,
     cargando,
-    error,
+    error: error?.(),
     duracion,
     parar,
-    avisar: setError,
+    avisar,
     /** Si suena sin generar nada: con su muestra, o con tu frase ya generada antes. */
     gratis: (it: Item) => (frase.trim() ? generadas.current.has(`${it.valor}\n${frase.trim()}`) : !!it.muestra),
     /** Baja de antemano las muestras de estas voces (la activa y sus vecinas), para que al pulsar oír suenen ya. */
@@ -215,7 +263,7 @@ function useOir(frase: string) {
       if (sonando === it.valor || cargando === it.valor) return parar()
       parar()
       const n = pedido.current
-      setError('')
+      avisar()
       setCargando(it.valor)
       try {
         const u = await url(it)
@@ -224,15 +272,20 @@ function useOir(frase: string) {
         if (n !== pedido.current) return
         a.currentTime = 0
         a.onended = () => n === pedido.current && setSonando(undefined)
-        a.onplaying = () => n === pedido.current && (setCargando(undefined), setSonando(it.valor), setDuracion(a.duration || 0))
+        a.onplaying = () =>
+          n === pedido.current && (setCargando(undefined), setSonando(it.valor), setDuracion(a.duration || 0))
         actual.current = a
         await a.play()
       } catch (x) {
         if (n !== pedido.current) return
         setCargando(undefined)
-        // Los del navegador (NotSupportedError, «no supported sources»…) vienen en inglés: se dicen en español.
-        const navegador = x instanceof DOMException || /supported source|NotAllowed|NotSupported|play\(\)/i.test(String(x))
-        setError(navegador ? `No se pudo oír ${it.nombre}: su muestra no está disponible ahora. Prueba con tu frase.` : x instanceof Error && x.message ? x.message : 'No se pudo oír esta voz.')
+        if (x instanceof Avisa) return avisar(x.dice)
+        // Los del navegador (NotSupportedError, «no supported sources»…) vienen en inglés y para quien programa: se dicen con palabras de aquí.
+        const navegador =
+          x instanceof DOMException || /supported source|NotAllowed|NotSupported|play\(\)/i.test(String(x))
+        avisar(() =>
+          navegador ? textos('voz').sinSonar(it.nombre) : (x instanceof Error && x.message) || textos('voz').noSeOyo
+        )
       }
     }
   }
@@ -242,65 +295,55 @@ function useOir(frase: string) {
  * El menú «Voz» del compositor y de la etapa de la voz. `propia`: la primera opción, la que no genera nada («La mando
  * yo»); sin ella, solo voces. `onCambio` recibe la voz elegida (vacía: la propia).
  */
-export function ElegirVoz(props: { voz: UsoVoz; valor: string; etiqueta: string; propia?: string; deshabilitado?: boolean; ancho?: number; onCambio(v: string): void }) {
+export function ElegirVoz(props: {
+  voz: UsoVoz
+  valor: string
+  etiqueta: string
+  propia?: string
+  deshabilitado?: boolean
+  ancho?: number
+  onCambio(v: string): void
+}) {
   const [abierto, setAbierto] = useState(false)
-  const [lugar, setLugar] = useState({ abajo: false, alto: 520, izquierda: 0 })
   const raiz = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const disparador = useRef<HTMLButtonElement>(null)
   const porPuntero = useRef(false)
-  /** Hacia dónde se abre, cuánto alto le cabe y cuánto se corre a la izquierda para no salirse de la ventana. */
-  const medir = () => {
-    if (!raiz.current) return
-    const r = raiz.current.getBoundingClientRect()
-    const arriba = r.top - 16
-    const debajo = innerHeight - r.bottom - 16
-    const abajo = arriba < 420 && debajo > arriba
-    const ancho = Math.min(props.ancho ?? 520, innerWidth - 24)
-    const caja = raiz.current.closest('.composer, .generar-voz')?.getBoundingClientRect() ?? r
-    const centrado = caja.left + (caja.width - ancho) / 2 - r.left
-    setLugar({ abajo, alto: Math.max(260, Math.min(560, abajo ? debajo : arriba)), izquierda: Math.max(12 - r.left, Math.min(centrado, innerWidth - 12 - ancho - r.left)) })
-  }
+  const ancho = props.ancho ?? 520
+  const { estilo, abajo } = useMenuFlotante({
+    abierto,
+    ancla: raiz,
+    menu,
+    cerrar: () => setAbierto(false),
+    ancho,
+    alto: 560,
+    // A la altura de «Voz», pero centrado en el compositor (o en la etapa de la voz).
+    junto: () => {
+      const r = raiz.current?.getBoundingClientRect()
+      if (!r) return
+      const caja = raiz.current?.closest('.composer, .generar-voz')?.getBoundingClientRect() ?? r
+      const left = caja.left + (caja.width - Math.min(ancho, innerWidth - 24)) / 2
+      return { left, right: left + ancho, top: r.top, bottom: r.bottom }
+    }
+  })
+  // El panel sigue armado al cerrarlo: aquí sale de la capa superior.
+  useLayoutEffect(() => {
+    if (!abierto) menu.current?.hidePopover()
+  }, [abierto])
   // El menú se arma oculto antes de abrirlo (1,5 s después de salir el compositor, o antes si pasas el puntero o el
   // foco por «Voz»), y abrir es solo enseñarlo: sin eso, la primera vez se armaban sus cien filas en el clic y pintaba a
-  // la par de AI Studio (26 ms contra 25, medido hasta el cuadro pintado). Oculto también va en su sitio, dentro de la
-  // ventana: si no, la página se podía mover de lado.
+  // la par de AI Studio (26 ms contra 25, medido hasta el cuadro pintado).
   const [preparado, setPreparado] = useState(false)
-  const preparar = () => {
-    if (preparado) return
-    medir()
-    setPreparado(true)
-  }
+  const preparar = () => setPreparado(true)
   useEffect(() => {
     const id = setTimeout(preparar, 1500)
     return () => clearTimeout(id)
-    // Solo al salir el compositor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => {
-    if (!preparado) return
-    // En el cuadro siguiente: durante el `resize` el ancho y el sitio de «Voz» aún no van a la par (medido: salía 0).
-    let cuadro = 0
-    const alCambiar = () => (cancelAnimationFrame(cuadro), (cuadro = requestAnimationFrame(medir)))
-    addEventListener('resize', alCambiar)
-    return () => (removeEventListener('resize', alCambiar), cancelAnimationFrame(cuadro))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preparado])
-
-  const abrir = () => {
-    if (!abierto) medir()
-    setAbierto(!abierto)
-  }
+  const abrir = () => setAbierto(!abierto)
   const cerrar = () => {
     setAbierto(false)
     disparador.current?.focus()
   }
-
-  useEffect(() => {
-    if (!abierto) return
-    const fuera = (ev: PointerEvent) => !raiz.current?.contains(ev.target as Node) && setAbierto(false)
-    addEventListener('pointerdown', fuera)
-    return () => removeEventListener('pointerdown', fuera)
-  }, [abierto])
 
   return (
     <div ref={raiz} className={`picker elegir-voz ${abierto ? 'open' : ''}`}>
@@ -324,11 +367,20 @@ export function ElegirVoz(props: { voz: UsoVoz; valor: string; etiqueta: string;
         onPointerEnter={preparar}
         onFocus={preparar}
         onKeyDown={(ev) => {
-          if (!abierto && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) (ev.preventDefault(), abrir())
+          if (!abierto && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) ev.preventDefault(), abrir()
         }}
       >
         {props.etiqueta}
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
@@ -336,9 +388,9 @@ export function ElegirVoz(props: { voz: UsoVoz; valor: string; etiqueta: string;
         <Panel
           {...props}
           abierto={abierto}
-          alto={lugar.alto}
-          abajo={lugar.abajo}
-          izquierda={lugar.izquierda}
+          menu={menu}
+          abajo={abajo}
+          estilo={{ width: ancho, ...estilo }}
           onCerrar={cerrar}
           onQuitada={(v) => v === props.valor && props.onCambio('')}
           onElegir={(v) => {
@@ -353,8 +405,20 @@ export function ElegirVoz(props: { voz: UsoVoz; valor: string; etiqueta: string;
 
 type Filtro = 'todas' | 'favoritas' | Motor
 
-function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: number; abierto: boolean; alto: number; abajo: boolean; izquierda: number; onCerrar(): void; onElegir(v: string): void; onQuitada(v: string): void }) {
+function Panel(props: {
+  voz: UsoVoz
+  valor: string
+  propia?: string
+  abierto: boolean
+  menu: RefObject<HTMLDivElement | null>
+  abajo: boolean
+  estilo: CSSProperties
+  onCerrar(): void
+  onElegir(v: string): void
+  onQuitada(v: string): void
+}) {
   const { voz } = props
+  const t = useTextos('voz')
   const e = voz.estado
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todas')
@@ -363,7 +427,7 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
   const [frase, setFrase] = useState(() => leerTexto(FRASE))
   const [favoritas, setFavoritas] = useState(() => leerLista(FAVORITAS))
   const [recientesGuardadas, setRecientes] = useState(() => leerLista(RECIENTES))
-  const [remotas, setRemotas] = useState<Item[]>([])
+  const [deFuera, setDeFuera] = useState<{ motor: ProveedorVoz; voz: VozApi }[]>([])
   const [buscandoFuera, setBuscandoFuera] = useState(false)
   const [activoMovido, setActivo] = useState<number>()
   const [clonando, setClonando] = useState(false)
@@ -371,80 +435,109 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
   const [aQuitar, setAQuitar] = useState('')
   const campo = useRef<HTMLInputElement>(null)
   const lista = useRef<HTMLDivElement>(null)
-  const oir = useOir(frase)
+  const oir = useOir(frase, e?.idioma === 'en')
 
-  const todas = useMemo(() => itemsDeVoz(e), [e])
+  // `t` cambia con el idioma: las filas llevan texto.
+  const todas = useMemo(() => itemsDeVoz(e), [e, t])
+  const remotas = useMemo(() => deFuera.map((f) => itemDeApi(f.motor, f.voz, true)), [deFuera, t])
   const motores = useMemo(() => [...new Set(todas.map((i) => i.motor))], [todas])
   const hayTonos = todas.some((i) => i.tono)
   const hayGeneros = todas.some((i) => i.genero)
   const deRasgo = (i: Item) => (!tono || i.tono === tono) && (!genero || i.genero === genero)
-  const pasa = (i: Item) => (filtro === 'todas' || (filtro === 'favoritas' ? favoritas.includes(i.valor) : i.motor === filtro)) && deRasgo(i) && encaja(busqueda, i.textos)
+  const pasa = (i: Item) =>
+    (filtro === 'todas' || (filtro === 'favoritas' ? favoritas.includes(i.valor) : i.motor === filtro)) &&
+    deRasgo(i) &&
+    encaja(busqueda, i.textos)
   const buscando = !!busqueda.trim() || !!tono || !!genero || filtro !== 'todas'
 
   // Buscando, también en toda la biblioteca de Fish Audio (lo que no está ya en el menú).
+  const ingles = e?.idioma === 'en'
   const conFish = !!e?.motores?.fish?.llave
   useEffect(() => {
     const q = busqueda.trim()
-    setRemotas([])
+    setDeFuera([])
     if (!conFish || q.length < 3 || (filtro !== 'todas' && filtro !== 'fish')) return
     setBuscandoFuera(true)
-    const t = setTimeout(() => {
-      api<{ motor: ProveedorVoz; voces: VozApi[] }[]>(`/api/voz/buscar?q=${encodeURIComponent(q)}`)
-        .then((r) => setRemotas(r.flatMap((g) => g.voces.slice(0, 8).map((v) => itemDeApi(g.motor, v, true)))))
+    const reloj = setTimeout(() => {
+      api<{ motor: ProveedorVoz; voces: VozApi[] }[]>(
+        `/api/voz/buscar?q=${encodeURIComponent(q)}${ingles ? '&idioma=en' : ''}`
+      )
+        .then((r) => setDeFuera(r.flatMap((g) => g.voces.slice(0, 8).map((v) => ({ motor: g.motor, voz: v })))))
         .catch(() => {})
         .finally(() => setBuscandoFuera(false))
     }, 350)
-    return () => (clearTimeout(t), setBuscandoFuera(false))
-  }, [busqueda, filtro, conFish])
+    return () => (clearTimeout(reloj), setBuscandoFuera(false))
+  }, [busqueda, filtro, conFish, ingles])
 
-  /** «23 voces funcionan con tu plan gratis · te quedan 9.800 letras este mes», sobre las de ElevenLabs que sí sirven. */
+  /** Las letras que te quedan este mes, para decirlas sobre las de ElevenLabs que sirven con tu plan gratis. */
   const letras = e?.motores?.elevenlabs?.plan?.letras
-  const quedan = letras ? ` · quedan ${Math.max(0, letras.limite - letras.usadas).toLocaleString(IDIOMA)} letras` : ''
-  const conPlan = (n: number) => `ElevenLabs · ${n} con tu plan gratis${quedan}`
+  const quedan = letras ? Math.max(0, letras.limite - letras.usadas).toLocaleString(idioma()) : ''
 
   /** Las secciones de la lista, ya filtradas. Sin buscar: recientes, favoritas, tuyas y cada motor por su uso. */
   const secciones = useMemo(() => {
     const porValor = new Map(todas.map((i) => [i.valor, i]))
-    const s: { titulo: string; items: Item[] }[] = []
+    // `id`: para React, que el título cambia con el idioma.
+    const s: { id: string; titulo: string; items: Item[] }[] = []
     if (buscando) {
       const q = busqueda.trim().toLowerCase()
-      const halladas = todas.filter(pasa).sort((a, b) => Number(b.nombre.toLowerCase().startsWith(q)) - Number(a.nombre.toLowerCase().startsWith(q)))
+      const halladas = todas
+        .filter(pasa)
+        .sort((a, b) => Number(b.nombre.toLowerCase().startsWith(q)) - Number(a.nombre.toLowerCase().startsWith(q)))
       const usables = halladas.filter((i) => !i.bloqueo)
       const dePago = halladas.filter((i) => i.bloqueo)
-      s.push({ titulo: dePago.length && filtro === 'elevenlabs' ? conPlan(usables.length) : usables.length ? `${usables.length} ${usables.length === 1 ? 'voz' : 'voces'}` : '', items: usables })
-      if (dePago.length) s.push({ titulo: PIDEN_PAGO(dePago.length), items: dePago })
+      s.push({
+        id: 'halladas',
+        titulo:
+          dePago.length && filtro === 'elevenlabs'
+            ? t.conPlanGratis(usables.length, quedan)
+            : usables.length
+              ? t.cuantasVoces(usables.length)
+              : '',
+        items: usables
+      })
+      if (dePago.length) s.push({ id: 'pago', titulo: t.pidenPago(dePago.length), items: dePago })
       const fuera = remotas.filter(deRasgo)
-      if (fuera.length) s.push({ titulo: 'En toda la biblioteca de Fish Audio', items: fuera })
+      if (fuera.length) s.push({ id: 'fuera', titulo: t.bibliotecaFish, items: fuera })
       return s
     }
-    const recientes = recientesGuardadas.map((v) => porValor.get(v)).filter((i): i is Item => !!i).slice(0, 3)
-    if (recientes.length) s.push({ titulo: 'Recientes', items: recientes })
+    const recientes = recientesGuardadas
+      .map((v) => porValor.get(v))
+      .filter((i): i is Item => !!i)
+      .slice(0, 3)
+    if (recientes.length) s.push({ id: 'recientes', titulo: t.recientes, items: recientes })
     const favs = favoritas.map((v) => porValor.get(v)).filter((i): i is Item => !!i)
-    if (favs.length) s.push({ titulo: 'Favoritas', items: favs })
+    if (favs.length) s.push({ id: 'favoritas', titulo: t.favoritas, items: favs })
     for (const m of ['fish', 'elevenlabs'] as const) {
       const tuyas = todas.filter((i) => i.propia && i.motor === m)
-      if (tuyas.length) s.push({ titulo: `Tus voces · ${conOrigen(m)}`, items: tuyas })
+      if (tuyas.length) s.push({ id: `tuyas-${m}`, titulo: t.tusVoces(conOrigen(m)), items: tuyas })
     }
     const porUso = new Map<string, Item[]>()
-    for (const i of todas.filter((x) => x.motor === 'ai-studio')) porUso.set(i.uso ?? '', [...(porUso.get(i.uso ?? '') ?? []), i])
-    for (const [uso, items] of porUso) s.push({ titulo: `AI Studio · ${uso}`, items })
+    for (const i of todas.filter((x) => x.motor === 'ai-studio'))
+      porUso.set(i.grupo ?? '', [...(porUso.get(i.grupo ?? '') ?? []), i])
+    for (const [grupo, items] of porUso)
+      s.push({ id: `uso-${grupo}`, titulo: `AI Studio · ${usoDeGrupo(grupo)}`, items })
     for (const m of ['fish', 'elevenlabs'] as const) {
       const items = todas.filter((i) => i.motor === m && !i.propia)
       const usables = items.filter((i) => !i.bloqueo)
       const dePago = items.filter((i) => i.bloqueo)
-      if (usables.length) s.push({ titulo: dePago.length ? `${conOrigen(m)} · con tu plan gratis${quedan}` : conOrigen(m), items: usables })
-      if (dePago.length) s.push({ titulo: PIDEN_PAGO(dePago.length), items: dePago })
+      if (usables.length)
+        s.push({
+          id: m,
+          titulo: dePago.length ? t.motorConPlanGratis(conOrigen(m), quedan) : conOrigen(m),
+          items: usables
+        })
+      if (dePago.length) s.push({ id: 'pago', titulo: t.pidenPago(dePago.length), items: dePago })
     }
     return s
     // `pasa` sale de busqueda, filtro y tono, que ya están aquí.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [todas, busqueda, filtro, tono, genero, remotas, favoritas, recientesGuardadas, buscando, quedan])
+  }, [todas, busqueda, filtro, tono, genero, remotas, favoritas, recientesGuardadas, buscando, quedan, t])
 
   // Lo que se recorre con las flechas: la propia y luego cada fila, en orden (una repetida cuenta una vez por sitio).
   const filas = useMemo(() => {
     const f: { clave: string; item?: Item }[] = []
     if (props.propia !== undefined && !buscando) f.push({ clave: 'propia' })
-    for (const s of secciones) for (const i of s.items) f.push({ clave: `${s.titulo}\n${i.valor}`, item: i })
+    for (const s of secciones) for (const i of s.items) f.push({ clave: `${s.id}\n${i.valor}`, item: i })
     return f
   }, [secciones, props.propia, buscando])
 
@@ -453,7 +546,9 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
   useEffect(() => {
     if (!props.abierto || calentado.current) return
     calentado.current = true
-    void api('/api/voz/muestras', { urls: filas.flatMap((f) => (f.item?.muestra ? [f.item.muestra] : [])).slice(0, 40) }).catch(() => {})
+    void api('/api/voz/muestras', {
+      urls: filas.flatMap((f) => (f.item?.muestra ? [f.item.muestra] : [])).slice(0, 40)
+    }).catch(() => {})
   }, [props.abierto]) // eslint-disable-line react-hooks/exhaustive-deps
   // Al abrir, el foco en el buscador y la elegida a la vista; al cerrar, se calla y vuelve a empezar (sin buscar, sin
   // filtros), lo que se hace ya cerrado para que abrir no espere a nada.
@@ -476,8 +571,16 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
     setRecientes(leerLista(RECIENTES)) // la que acabas de elegir sale arriba la próxima vez
     setAQuitar('') // el primer clic de «quitar» no sigue armado la próxima vez
   }, [props.abierto]) // eslint-disable-line react-hooks/exhaustive-deps
-  const activo = activoMovido ?? Math.max(0, filas.findIndex((f) => (f.item ? f.item.valor === props.valor : !props.valor)))
-  useEffect(() => setActivo((a) => (buscando ? 0 : a === undefined ? a : Math.min(a, Math.max(0, filas.length - 1)))), [busqueda, filtro, tono, genero]) // eslint-disable-line react-hooks/exhaustive-deps
+  const activo =
+    activoMovido ??
+    Math.max(
+      0,
+      filas.findIndex((f) => (f.item ? f.item.valor === props.valor : !props.valor))
+    )
+  useEffect(
+    () => setActivo((a) => (buscando ? 0 : a === undefined ? a : Math.min(a, Math.max(0, filas.length - 1)))),
+    [busqueda, filtro, tono, genero]
+  ) // eslint-disable-line react-hooks/exhaustive-deps
   const actual = filas[activo]
   // Al abrir se pintan las primeras filas, las que caben, y el resto en el cuadro siguiente: así abre sin esperar a
   // las cien.
@@ -498,7 +601,7 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
     oir.parar()
     if (!it) return props.onElegir('')
     // Con ella no saldría la voz del video: se dice aquí, no a medio video.
-    if (it.bloqueo) return oir.avisar(`${it.nombre}: ${it.bloqueo} para generar con ella. Su muestra sí se oye; para el video, usa otra voz.`)
+    if (it.bloqueo) return oir.avisar(() => textos('voz').elegirConPago(it.nombre))
     guardarLista(RECIENTES, [it.valor, ...leerLista(RECIENTES).filter((v) => v !== it.valor)].slice(0, 6))
     if (it.remota) {
       setEligiendo(it.valor)
@@ -524,11 +627,13 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
   }
 
   const teclas = (ev: React.KeyboardEvent<HTMLInputElement>) => {
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') return ev.preventDefault(), mover(ev.key === 'ArrowDown' ? 1 : -1)
-    if (ev.key === 'Enter') return ev.preventDefault(), void elegir(actual?.item)
-    if (ev.key === 'Escape') return ev.preventDefault(), ev.stopPropagation(), oir.sonando || oir.cargando ? oir.parar() : props.onCerrar()
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')
+      return (ev.preventDefault(), mover(ev.key === 'ArrowDown' ? 1 : -1))
+    if (ev.key === 'Enter') return (ev.preventDefault(), void elegir(actual?.item))
+    if (ev.key === 'Escape')
+      return (ev.preventDefault(), ev.stopPropagation(), oir.sonando || oir.cargando ? oir.parar() : props.onCerrar())
     const alFinal = ev.currentTarget.selectionStart === ev.currentTarget.value.length
-    if (ev.key === 'ArrowRight' && alFinal && actual?.item) return ev.preventDefault(), void oir.oir(actual.item)
+    if (ev.key === 'ArrowRight' && alFinal && actual?.item) return (ev.preventDefault(), void oir.oir(actual.item))
   }
 
   const conGoogle = !!e?.cuenta
@@ -538,7 +643,16 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
 
   if (clonando)
     return (
-      <div className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? '' : 'voz-oculto'}`} inert={!props.abierto} aria-hidden={!props.abierto} style={{ maxHeight: props.alto, width: props.ancho ?? 520, left: props.izquierda }} role="dialog" aria-label="Clonar tu voz">
+      <div
+        ref={props.menu}
+        popover="manual"
+        className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? 'picker-flotante' : 'voz-oculto'}`}
+        inert={!props.abierto}
+        aria-hidden={!props.abierto}
+        style={props.estilo}
+        role="dialog"
+        aria-label={t.clonarTuVoz}
+      >
         <Clonar
           voz={voz}
           onListo={(v) => {
@@ -553,7 +667,16 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
     )
 
   return (
-    <div className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? '' : 'voz-oculto'}`} inert={!props.abierto} aria-hidden={!props.abierto} style={{ maxHeight: props.alto, width: props.ancho ?? 520, left: props.izquierda }} role="dialog" aria-label="Elegir la voz">
+    <div
+      ref={props.menu}
+      popover="manual"
+      className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? 'picker-flotante' : 'voz-oculto'}`}
+      inert={!props.abierto}
+      aria-hidden={!props.abierto}
+      style={props.estilo}
+      role="dialog"
+      aria-label={t.elegirLaVoz}
+    >
       <div className="voz-cabeza">
         <label className="voz-buscar">
           <Icono de="buscar" />
@@ -563,25 +686,53 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
             aria-expanded="true"
             aria-controls="voz-lista"
             aria-activedescendant={filas.length ? idDe(activo) : undefined}
-            aria-label="Buscar una voz"
-            placeholder="Busca: grave, cálida, narración, Fola…"
+            aria-label={t.buscarUna}
+            placeholder={t.busca}
             value={busqueda}
             onChange={(ev) => setBusqueda(ev.target.value)}
             onKeyDown={teclas}
             spellCheck={false}
           />
           {busqueda && (
-            <button className="voz-limpiar" aria-label="Borrar la búsqueda" onClick={() => (setBusqueda(''), campo.current?.focus())}>
+            <button
+              className="voz-limpiar"
+              aria-label={t.borrarBusqueda}
+              onClick={() => (setBusqueda(''), campo.current?.focus())}
+            >
               <Icono de="cerrar" />
             </button>
           )}
         </label>
         <div className="voz-filtros">
-          <div className="voz-pestanas" role="group" aria-label="Motor">
+          <div className="voz-pestanas" role="group" aria-label={t.motor}>
             {(['todas', 'favoritas', ...motores] as Filtro[]).map((m) => (
-              <button key={m} className={filtro === m ? 'on' : ''} aria-pressed={filtro === m} onClick={() => (setFiltro(m), campo.current?.focus())} title={m === 'todas' ? 'Todas las voces' : m === 'favoritas' ? 'Las que marcaste con la estrella' : conOrigen(m)}>
-                {m === 'todas' ? 'Todas' : m === 'favoritas' ? <><Icono de="estrella" />Favoritas</> : <><Logo de={LOGO[m]} nombre={NOMBRE_MOTOR[m]} chico />{NOMBRE_MOTOR[m]}</>}
-                <span className="voz-cuenta">{m === 'todas' ? todas.length : m === 'favoritas' ? favoritas.filter((v) => todas.some((i) => i.valor === v)).length : todas.filter((i) => i.motor === m).length}</span>
+              <button
+                key={m}
+                className={filtro === m ? 'on' : ''}
+                aria-pressed={filtro === m}
+                onClick={() => (setFiltro(m), campo.current?.focus())}
+                title={m === 'todas' ? t.todasLasVoces : m === 'favoritas' ? t.lasFavoritas : conOrigen(m)}
+              >
+                {m === 'todas' ? (
+                  t.todas
+                ) : m === 'favoritas' ? (
+                  <>
+                    <Icono de="estrella" />
+                    {t.favoritas}
+                  </>
+                ) : (
+                  <>
+                    <Logo de={LOGO[m]} nombre={NOMBRE_MOTOR[m]} chico />
+                    {NOMBRE_MOTOR[m]}
+                  </>
+                )}
+                <span className="voz-cuenta">
+                  {m === 'todas'
+                    ? todas.length
+                    : m === 'favoritas'
+                      ? favoritas.filter((v) => todas.some((i) => i.valor === v)).length
+                      : todas.filter((i) => i.motor === m).length}
+                </span>
               </button>
             ))}
           </div>
@@ -589,19 +740,29 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
         {(hayTonos || hayGeneros) && (
           <div className="voz-filtros voz-rasgos">
             {hayGeneros && (
-              <div className="voz-pestanas" role="group" aria-label="Género">
+              <div className="voz-pestanas" role="group" aria-label={t.genero}>
                 {GENEROS.map((g) => (
-                  <button key={g} className={genero === g ? 'on' : ''} aria-pressed={genero === g} onClick={() => (setGenero(genero === g ? '' : g), campo.current?.focus())}>
-                    {g === 'mujer' ? 'Mujer' : 'Hombre'}
+                  <button
+                    key={g}
+                    className={genero === g ? 'on' : ''}
+                    aria-pressed={genero === g}
+                    onClick={() => (setGenero(genero === g ? '' : g), campo.current?.focus())}
+                  >
+                    {t[g]}
                   </button>
                 ))}
               </div>
             )}
             {hayTonos && (
-              <div className="voz-pestanas voz-tonos" role="group" aria-label="Tono">
-                {TONOS.map((t) => (
-                  <button key={t} className={tono === t ? 'on' : ''} aria-pressed={tono === t} onClick={() => (setTono(tono === t ? '' : t), campo.current?.focus())}>
-                    {t[0].toUpperCase() + t.slice(1)}
+              <div className="voz-pestanas voz-tonos" role="group" aria-label={t.tono}>
+                {TONOS.map((x) => (
+                  <button
+                    key={x}
+                    className={tono === x ? 'on' : ''}
+                    aria-pressed={tono === x}
+                    onClick={() => (setTono(tono === x ? '' : x), campo.current?.focus())}
+                  >
+                    {t.tonos[x]}
                   </button>
                 ))}
               </div>
@@ -610,21 +771,36 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
         )}
       </div>
       {/* Pulsar en la lista (oír, guardar, elegir) no le quita el foco al buscador: se sigue escribiendo y con las flechas. */}
-      <div className="voz-lista" id="voz-lista" role="listbox" aria-label="Voces" ref={lista} onMouseDown={(ev) => ev.preventDefault()}>
+      <div
+        className="voz-lista"
+        id="voz-lista"
+        role="listbox"
+        aria-label={t.voces}
+        ref={lista}
+        onMouseDown={(ev) => ev.preventDefault()}
+      >
         {props.propia !== undefined && !buscando && (
-          <div id={idDe(0)} data-fila={0} role="option" aria-selected={!props.valor} className={`voz-fila voz-propia ${activo === 0 ? 'activa' : ''} ${!props.valor ? 'on' : ''}`} onPointerEnter={() => setActivo(0)} onClick={() => void elegir()}>
+          <div
+            id={idDe(0)}
+            data-fila={0}
+            role="option"
+            aria-selected={!props.valor}
+            className={`voz-fila voz-propia ${activo === 0 ? 'activa' : ''} ${!props.valor ? 'on' : ''}`}
+            onPointerEnter={() => setActivo(0)}
+            onClick={() => void elegir()}
+          >
             <span className="voz-oir quieto" aria-hidden="true">
               <Icono de="microfono" />
             </span>
             <span className="voz-texto">
               <strong>{props.propia}</strong>
-              <small>Grabas tú la voz y la subes en su etapa</small>
+              <small>{t.grabasTu}</small>
             </span>
             {!props.valor && <Icono de="palomita" className="ico voz-hecha" />}
           </div>
         )}
         {secciones.map((s) => (
-          <div key={s.titulo || 'halladas'} role="group" aria-label={s.titulo || 'Voces'}>
+          <div key={s.id} role="group" aria-label={s.titulo || t.voces}>
             {s.titulo && <div className="voz-seccion">{s.titulo}</div>}
             {s.items.map((it) => {
               const k = n++
@@ -634,7 +810,7 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
               const fav = favoritas.includes(it.valor)
               return (
                 <div
-                  key={`${s.titulo}${it.valor}`}
+                  key={`${s.id}${it.valor}`}
                   id={idDe(k)}
                   data-fila={k}
                   role="option"
@@ -646,13 +822,34 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
                   <button
                     className={`voz-oir ${carga ? 'cargando' : ''}`}
                     tabIndex={-1}
-                    aria-label={`${suena ? 'Parar' : 'Escuchar'} ${it.nombre}`}
-                    title={frase.trim() ? `Oír «${frase.trim().slice(0, 40)}» con ${it.nombre}${it.motor === 'ai-studio' ? ' (gasta un pedido de AI Studio)' : ''}` : it.muestra ? `Oír su muestra${it.motor === 'ai-studio' ? ' (en inglés)' : ''}` : `Esta voz no trae muestra: oírla genera una frase de prueba con ${NOMBRE_MOTOR[it.motor]}, que gasta de tu cuenta`}
+                    aria-label={suena ? t.parar(it.nombre) : t.escuchar(it.nombre)}
+                    title={
+                      frase.trim()
+                        ? (it.motor === 'ai-studio' ? t.oirFraseGasta : t.oirFrase)(
+                            frase.trim().slice(0, 40),
+                            it.nombre
+                          )
+                        : it.muestra
+                          ? it.motor === 'ai-studio'
+                            ? t.oirMuestraEnIngles
+                            : t.oirMuestra
+                          : t.sinMuestraGasta(NOMBRE_MOTOR[it.motor])
+                    }
                     // Suena al apretar, no al soltar: unos 100 ms antes con el ratón. El clic ya no hace nada (ni elige la fila).
                     onPointerDown={(ev) => ev.button === 0 && (ev.stopPropagation(), setActivo(k), void oir.oir(it))}
                     onClick={(ev) => ev.stopPropagation()}
                   >
-                    {suena ? <span className="voz-ecualizador" aria-hidden="true"><i /><i /><i /></span> : carga ? <span className="voz-girando" aria-hidden="true" /> : <Icono de="play" />}
+                    {suena ? (
+                      <span className="voz-ecualizador" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    ) : carga ? (
+                      <span className="voz-girando" aria-hidden="true" />
+                    ) : (
+                      <Icono de="play" />
+                    )}
                   </button>
                   <Huella de={it.valor} />
                   <span className="voz-texto">
@@ -660,8 +857,8 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
                       {it.nombre}
                       <em>{origenDe(it)}</em>
                     </strong>
-                    <small>
-                      {it.bloqueo && <b className="voz-pago">Plan de pago</b>}
+                    <small title={it.como || undefined}>
+                      {it.bloqueo && <b className="voz-pago">{t.planDePago}</b>}
                       {it.como || NOMBRE_MOTOR[it.motor]}
                     </small>
                   </span>
@@ -673,40 +870,53 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
                     <button
                       className={`voz-fav voz-quitar ${aQuitar === it.valor ? 'on' : ''}`}
                       tabIndex={-1}
-                      aria-label={aQuitar === it.valor ? `Pulsa otra vez para quitar ${it.nombre}` : `Quitar ${it.nombre} de esta computadora`}
-                      title={aQuitar === it.valor ? 'Pulsa otra vez para quitarla, con su grabación' : 'Quitar tu voz de esta computadora'}
+                      aria-label={aQuitar === it.valor ? t.quitarSeguro(it.nombre) : t.quitarDeAqui(it.nombre)}
+                      title={aQuitar === it.valor ? t.quitarSeguroAyuda : t.quitarDeAquiAyuda}
                       onClick={(ev) => {
                         ev.stopPropagation()
                         if (aQuitar !== it.valor) return setAQuitar(it.valor)
                         setAQuitar('')
                         // Si era la elegida, el video vuelve a «la mando yo»: esa voz ya no se puede generar.
-                        void voz.quitarTuya(motorDe(it.valor).motor as ProveedorVoz, motorDe(it.valor).id).then(() => props.onQuitada(it.valor), () => {})
+                        void voz.quitarTuya(motorDe(it.valor).motor as ProveedorVoz, motorDe(it.valor).id).then(
+                          () => props.onQuitada(it.valor),
+                          () => {}
+                        )
                       }}
                     >
                       <Icono de="basura" />
                     </button>
                   )}
-                  <button className={`voz-fav ${fav ? 'on' : ''}`} tabIndex={-1} aria-label={fav ? `Quitar ${it.nombre} de favoritas` : `Guardar ${it.nombre} en favoritas`} aria-pressed={fav} onClick={(ev) => (ev.stopPropagation(), favorita(it.valor))}>
+                  <button
+                    className={`voz-fav ${fav ? 'on' : ''}`}
+                    tabIndex={-1}
+                    aria-label={fav ? t.deFavoritas(it.nombre) : t.aFavoritas(it.nombre)}
+                    aria-pressed={fav}
+                    onClick={(ev) => (ev.stopPropagation(), favorita(it.valor))}
+                  >
                     <Icono de="estrella" />
                   </button>
                   {props.valor === it.valor && <Icono de="palomita" className="ico voz-hecha" />}
-                  {suena && oir.duracion > 0 && <span className="voz-avance" style={{ animationDuration: `${oir.duracion}s` }} />}
+                  {suena && oir.duracion > 0 && (
+                    <span className="voz-avance" style={{ animationDuration: `${oir.duracion}s` }} />
+                  )}
                 </div>
               )
             })}
           </div>
         ))}
-        {filtro === 'favoritas' && !filas.length && <p className="voz-vacio">Aún no tienes favoritas: pulsa la estrella de una voz y quedará aquí, y arriba de la lista.</p>}
-        {buscando && filtro !== 'favoritas' && !filas.length && !buscandoFuera && <p className="voz-vacio">Nada con «{busqueda.trim() || 'ese filtro'}». Prueba con grave, cálida, hombre, mujer o narración.</p>}
-        {buscandoFuera && <p className="voz-vacio">Buscando en la biblioteca de Fish Audio…</p>}
+        {filtro === 'favoritas' && !filas.length && <p className="voz-vacio">{t.sinFavoritas}</p>}
+        {buscando && filtro !== 'favoritas' && !filas.length && !buscandoFuera && (
+          <p className="voz-vacio">{t.nada(busqueda.trim())}</p>
+        )}
+        {buscandoFuera && <p className="voz-vacio">{t.buscandoEnFish}</p>}
         {!buscando && (
           <div className="voz-acciones">
             {!conGoogle && (
               <button onClick={() => (voz.conectar(), props.onCerrar())}>
                 <Logo de="gemini" nombre="AI Studio" chico />
                 <span className="voz-texto">
-                  <strong>Conectar tu cuenta de Google</strong>
-                  <small>Las voces de AI Studio, gratis</small>
+                  <strong>{t.conectaGoogle}</strong>
+                  <small>{t.studioGratis}</small>
                 </span>
               </button>
             )}
@@ -714,8 +924,12 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
               <a href="#/opciones">
                 <Icono de="mas" />
                 <span className="voz-texto">
-                  <strong>Añadir {!e?.motores?.fish?.llave && !e?.motores?.elevenlabs?.llave ? 'Fish Audio o ElevenLabs' : !e?.motores?.fish?.llave ? 'Fish Audio' : 'ElevenLabs'}</strong>
-                  <small>Con tu llave, en Opciones → Voz</small>
+                  <strong>
+                    {t.anadirMotor(
+                      (['fish', 'elevenlabs'] as const).filter((m) => !e?.motores?.[m]?.llave).map((m) => MOTORES[m])
+                    )}
+                  </strong>
+                  <small>{t.conTuLlave}</small>
                 </span>
               </a>
             )}
@@ -725,25 +939,23 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
 
       <div className="voz-pie">
         <label className="voz-frase">
-          <span>Tu frase</span>
+          <span>{t.tuFrase}</span>
           <input
             value={frase}
             maxLength={240}
-            placeholder="Escribe algo y oye cualquier voz diciéndolo"
+            placeholder={t.escribeFrase}
             onChange={(ev) => {
               setFrase(ev.target.value)
-              try {
-                localStorage.setItem(FRASE, ev.target.value)
-              } catch {
-                // Solo dura esta vez.
-              }
+              recordar(FRASE, ev.target.value)
             }}
             onKeyDown={(ev) => {
               // Como en el buscador: Esc primero para lo que suena, y luego cierra.
-              if (ev.key === 'Escape') ev.preventDefault(), ev.stopPropagation(), oir.sonando || oir.cargando ? oir.parar() : props.onCerrar()
+              if (ev.key === 'Escape')
+                ev.preventDefault(), ev.stopPropagation(), oir.sonando || oir.cargando ? oir.parar() : props.onCerrar()
               if (ev.key === 'Enter' && actual?.item) ev.preventDefault(), void oir.oir(actual.item)
               // Con tu frase escrita también te mueves entre voces, para oírlas diciéndola una tras otra.
-              if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') ev.preventDefault(), mover(ev.key === 'ArrowDown' ? 1 : -1)
+              if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')
+                ev.preventDefault(), mover(ev.key === 'ArrowDown' ? 1 : -1)
             }}
           />
         </label>
@@ -752,18 +964,18 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
         ) : (
           <p className="voz-aviso">
             {actual?.item && !actual.item.muestra && !frase.trim()
-              ? `Sin muestra: oírla genera una frase con ${NOMBRE_MOTOR[actual.item.motor]} y gasta de tu cuenta.`
+              ? t.avisoSinMuestra(NOMBRE_MOTOR[actual.item.motor])
               : actual?.item?.motor === 'ai-studio' && !frase.trim()
-              ? 'Su muestra es en inglés: escribe tu frase para oírla en español.'
-              : frase.trim()
-                ? '↑↓ otra voz · Enter la oye: se genera una vez y luego suena al instante.'
-                : '↑↓ moverte · → escuchar · Enter elegir · Esc cerrar'}
+                ? t.avisoEnIngles
+                : frase.trim()
+                  ? t.teclasConFrase
+                  : t.teclas}
           </p>
         )}
         {puedeClonar && (
           <button className="voz-clonar" onClick={() => (oir.parar(), setClonando(true))}>
             <Icono de="microfono" />
-            Clonar tu voz
+            {t.clonarTuVoz}
           </button>
         )}
       </div>
@@ -771,32 +983,28 @@ function Panel(props: { voz: UsoVoz; valor: string; propia?: string; ancho?: num
   )
 }
 
-/** Textos para leer al grabar tu voz: unos 30 s cada uno, en español de todos los días. */
-const PARA_LEER = [
-  'El sábado fui al mercado temprano. Compré mangos, un poco de queso y pan recién hecho. De regreso me encontré a una vecina y nos quedamos platicando media hora sobre el clima, los precios y lo rápido que se va el año.',
-  'Hoy les quiero contar algo que me pasó en el trabajo. Llegué tarde por el tráfico, pero nadie se dio cuenta porque la reunión también empezó tarde. Al final salió todo bien, y hasta nos invitaron un café.',
-  'Si tuviera una tarde libre, me iría al parque con un libro y unos audífonos. Me sentaría bajo un árbol, vería pasar a la gente y dejaría el celular en la mochila por lo menos una hora.',
-  'Para preparar un buen café de olla necesitas agua, canela, piloncillo y café molido. Hierve todo junto unos minutos, apaga el fuego, deja que repose y cuélalo antes de servirlo bien caliente.'
-]
-
 /**
  * Clonar tu voz sin salir del menú: la grabas ahí mismo (o subes una grabación) y queda en Fish Audio o ElevenLabs, en
  * tu cuenta. `onListo` recibe la voz nueva.
  */
 function Clonar({ voz, onListo, onVolver }: { voz: UsoVoz; onListo(v?: string): void; onVolver(): void }) {
+  const t = useTextos('voz')
   const e = voz.estado
   const destinos = (['fish', 'elevenlabs'] as ProveedorVoz[]).filter((p) => e?.motores?.[p]?.llave)
   /** El plan gratis de ElevenLabs no deja clonar (`can_use_instant_voice_cloning`). */
   const sinClonar = (p: ProveedorVoz) => p === 'elevenlabs' && e?.motores?.elevenlabs?.plan?.clonar === false
   const [destino, setDestino] = useState<ProveedorVoz>(destinos[0] ?? 'fish')
-  const [nombre, setNombre] = useState('Mi voz')
+  // Sin tocarlo, el nombre de siempre en el idioma de ahora.
+  const [escrito, setNombre] = useState<string>()
+  const nombre = escrito ?? t.miVoz
   const [archivo, setArchivo] = useState<File>()
   const [grabando, setGrabando] = useState(false)
   const [segundos, setSegundos] = useState(0)
   const [nivel, setNivel] = useState(0)
-  const [texto, setTexto] = useState(() => Math.floor(Math.random() * PARA_LEER.length))
+  const [texto, setTexto] = useState(() => Math.floor(Math.random() * t.paraLeer.length))
   const [ocupado, setOcupado] = useState(false)
-  const [error, setError] = useState('')
+  // Como en `useOir`: cómo se dice, que cambia con el idioma.
+  const [error, setError] = useState<() => string>()
   const grabadora = useRef<{ parar(): void }>(undefined)
   useEffect(() => () => grabadora.current?.parar(), [])
   // El foco entra aquí: así Esc vuelve a las voces y el teclado sigue en el menú.
@@ -804,9 +1012,11 @@ function Clonar({ voz, onListo, onVolver }: { voz: UsoVoz; onListo(v?: string): 
   useEffect(() => volver.current?.focus(), [])
 
   async function grabar() {
-    setError('')
+    setError(undefined)
     try {
-      const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } })
+      const flujo = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: true }
+      })
       const rec = new MediaRecorder(flujo)
       const trozos: Blob[] = []
       const ctx = new AudioContext()
@@ -838,81 +1048,108 @@ function Clonar({ voz, onListo, onVolver }: { voz: UsoVoz; onListo(v?: string): 
       setSegundos(0)
       setGrabando(true)
     } catch {
-      setError('No pude usar tu micrófono. Dale permiso o sube una grabación.')
+      setError(() => () => textos('voz').sinMicrofono)
     }
   }
 
   async function clonar() {
     if (!archivo || !nombre.trim()) return
     setOcupado(true)
-    setError('')
+    setError(undefined)
     try {
       const nuevo = await voz.clonar(destino, nombre.trim(), archivo)
       const nueva = nuevo.motores?.[destino]?.voces.find((v) => v.propia && v.nombre === nombre.trim())
       onListo(nueva ? `${destino}:${nueva.id}` : undefined)
     } catch (x) {
-      setError(x instanceof Error ? x.message : String(x))
+      setError(() => () => mensaje(x))
     } finally {
       setOcupado(false)
     }
   }
 
   return (
-    <div className="voz-clonar-panel" onKeyDown={(ev) => ev.key === 'Escape' && !grabando && (ev.preventDefault(), ev.stopPropagation(), onVolver())}>
+    <div
+      className="voz-clonar-panel"
+      onKeyDown={(ev) => ev.key === 'Escape' && !grabando && (ev.preventDefault(), ev.stopPropagation(), onVolver())}
+    >
       <div className="voz-clonar-cabeza">
-        <button ref={volver} className="voz-volver" onClick={onVolver} aria-label="Volver a las voces">
+        <button ref={volver} className="voz-volver" onClick={onVolver} aria-label={t.volverALasVoces}>
           <Icono de="izquierda" />
         </button>
-        <strong>Clonar tu voz</strong>
+        <strong>{t.clonarTuVoz}</strong>
       </div>
-      <div className="voz-pestanas" role="group" aria-label="Dónde se clona">
+      <div className="voz-pestanas" role="group" aria-label={t.dondeSeClona}>
         {destinos.map((p) => (
-          <button key={p} className={destino === p ? 'on' : ''} aria-pressed={destino === p} onClick={() => setDestino(p)}>
+          <button
+            key={p}
+            className={destino === p ? 'on' : ''}
+            aria-pressed={destino === p}
+            onClick={() => setDestino(p)}
+          >
             <Logo de={LOGO[p]} nombre={MOTORES[p]} chico />
             {MOTORES[p]}
-            {sinClonar(p) && <b className="voz-pago">Plan de pago</b>}
+            {sinClonar(p) && <b className="voz-pago">{t.planDePago}</b>}
           </button>
         ))}
       </div>
       {/* Qué decir mientras grabas: así no te quedas en blanco y la voz sale con ritmo natural. */}
       <figure className="voz-leer">
-        <blockquote>{PARA_LEER[texto]}</blockquote>
+        <blockquote>{t.paraLeer[texto]}</blockquote>
         <figcaption>
-          No hace falta leerlo igual: dilo a tu modo.
-          <button type="button" className="voz-otro" onClick={() => setTexto((t) => (t + 1) % PARA_LEER.length)}>
+          {t.dilo}
+          <button type="button" className="voz-otro" onClick={() => setTexto((n) => (n + 1) % t.paraLeer.length)}>
             <Icono de="recargar" />
-            Otro texto
+            {t.otroTexto}
           </button>
         </figcaption>
       </figure>
       <div className={`voz-grabar ${grabando ? 'grabando' : ''}`}>
-        <button className={`voz-boton ${grabando ? 'grabando' : ''}`} onClick={() => (grabando ? grabadora.current?.parar() : void grabar())}>
+        <button
+          className={`voz-boton ${grabando ? 'grabando' : ''}`}
+          onClick={() => (grabando ? grabadora.current?.parar() : void grabar())}
+        >
           <Icono de={grabando ? 'pausa' : 'microfono'} />
-          {grabando ? `Parar · ${segundos} s` : archivo ? 'Grabar otra vez' : 'Grabar ahora'}
+          {grabando ? t.pararDeGrabar(segundos) : archivo ? t.grabarOtraVez : t.grabarAhora}
         </button>
         <span className="voz-nivel" aria-hidden="true">
           <i style={{ transform: `scaleX(${nivel})` }} />
         </span>
         <label className="voz-boton voz-subir">
-          Subir grabación
-          <input type="file" accept="audio/*,.m4a,.opus" onChange={(ev) => ev.target.files?.[0] && setArchivo(ev.target.files[0])} />
+          {t.subirGrabacion}
+          <input
+            type="file"
+            accept="audio/*,.m4a,.opus"
+            onChange={(ev) => ev.target.files?.[0] && setArchivo(ev.target.files[0])}
+          />
         </label>
       </div>
       <p className="small muted">
         {grabando
           ? segundos < 30
-            ? `Lee en voz alta, natural, sin ruido de fondo. Unos ${30 - segundos} s más.`
-            : 'Listo cuando quieras: con 30 s a un minuto sale mejor.'
+            ? t.leeEnVozAlta(30 - segundos)
+            : t.listoCuandoQuieras
           : archivo
-            ? `${archivo.name}, ${(archivo.size / 1e6).toFixed(1)} MB. Queda privada: en tu cuenta de ${MOTORES[destino]}${destino === 'fish' ? ' o, si no deja crearla sin saldo, en esta computadora' : ''}.`
-            : 'De 30 s a un minuto hablando tú, sin música. Queda privada, en tu cuenta.'}
-        {sinClonar(destino) && ' Tu plan gratis de ElevenLabs no deja clonar: elige Fish Audio, o sube de plan en ElevenLabs.'}
+            ? destino === 'fish'
+              ? t.grabacionEnFish(archivo.name, (archivo.size / 1e6).toFixed(1))
+              : t.grabacionEn(archivo.name, (archivo.size / 1e6).toFixed(1), MOTORES[destino])
+            : t.queGrabar}
+        {sinClonar(destino) && ` ${t.planSinClonar}`}
       </p>
-      <input className="voz-nombre" value={nombre} onChange={(ev) => setNombre(ev.target.value)} placeholder="Cómo se llama" aria-label="Cómo se llama tu voz" />
-      {error && <p className="bad small">{error}</p>}
+      <input
+        className="voz-nombre"
+        value={nombre}
+        onChange={(ev) => setNombre(ev.target.value)}
+        placeholder={t.comoSeLlama}
+        aria-label={t.comoSeLlamaTuVoz}
+      />
+      {error && <p className="bad small">{error()}</p>}
       <div className="voz-clonar-pie">
-        <button className="primary" disabled={ocupado || grabando || !archivo || !nombre.trim() || sinClonar(destino)} onClick={() => void clonar()}>
-          {ocupado ? 'Clonando…' : 'Clonar y usarla'}
+        <button
+          className="primary"
+          disabled={ocupado || grabando || !archivo || !nombre.trim() || sinClonar(destino)}
+          onClick={() => void clonar()}
+        >
+          {ocupado ? t.clonando : t.clonarYUsarla}
         </button>
       </div>
     </div>

@@ -32,6 +32,7 @@ Hermit manda la línea `Marca: <nombre>` cuando el usuario elige una; con ella, 
 
 `personaje`: `perro` (el de la skill), `ninguno` o el id de uno propio. `cierre.red`: telegram, whatsapp, instagram,
 tiktok, youtube, x, web o ninguna. `cierre.frase` es la última frase de cada guion; con red `ninguna` no hace falta.
+`cierre.frase_en`, si está, es la de sus videos en inglés (INGLES.md).
 """
 
 import json
@@ -42,6 +43,10 @@ import unicodedata
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
+# Al final de la ruta: los scripts de esta skill ganan a los de igual nombre de la base (subtitulos.py).
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 REDES = ("telegram", "whatsapp", "instagram", "tiktok", "youtube", "x", "web", "ninguna")
 
 
@@ -124,7 +129,7 @@ def guardar(carpeta: Path, cambios: dict, nombre: str | None = None) -> dict:
         shutil.copy(origen, destino)
         cierre["avatar"] = destino.relative_to(carpeta).as_posix()
     ruta.parent.mkdir(exist_ok=True)
-    ruta.write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    guardar_json(ruta, m, indent=2)
     return m
 
 
@@ -164,7 +169,7 @@ def aplicar(proyecto: Path, nombre: str | None = None) -> None:
         datos["avatar"] = avatar
     if nombre:
         datos["marca"] = nombre
-    (proyecto / "src" / "datos" / "marca.json").write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    guardar_json(proyecto / "src" / "datos" / "marca.json", datos, indent=2)
 
 
 def vaciar_personaje(proyecto: Path) -> None:
@@ -172,7 +177,7 @@ def vaciar_personaje(proyecto: Path) -> None:
     for carpeta in (proyecto / "public" / "perro", proyecto / "perro"):
         shutil.rmtree(carpeta, ignore_errors=True)
     (proyecto / "perro" / "bocas").mkdir(parents=True)
-    (proyecto / "src" / "datos" / "personaje.json").write_text('{"poses": {}, "anclas": {}}\n', encoding="utf-8")
+    guardar_json(proyecto / "src" / "datos" / "personaje.json", {"poses": {}, "anclas": {}}, indent=None)
 
 
 def guardar_personaje(id_: str, proyecto: Path, descripcion: str) -> None:

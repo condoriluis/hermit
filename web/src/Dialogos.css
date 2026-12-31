@@ -1,0 +1,306 @@
+/* Los botones de siempre, los diálogos y lo que se escucha y elige en ellos, los tooltips y los avisos. Va la última
+   (main.tsx). */
+
+.empty { margin: auto; color: var(--muted); }
+
+.primary { background: var(--accent); color: var(--on-solid); font-weight: 650; padding: 9px 18px; border-radius: var(--radio); }
+.primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* El foco (el modal se lo da al abrir) en la paleta, no el anillo blanco de Chromium. */
+.primary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.ghost { color: var(--muted); padding: 6px 0; text-align: left; }
+.ghost:hover:not(:disabled) { color: var(--text); }
+
+/* El diálogo (`Dialogo.tsx`): el título y las acciones no se mueven; lo del medio se desplaza. */
+.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: var(--shadow-fuerte); }
+.modal { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; padding: 22px 24px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 48px var(--shadow); }
+.modal.grande { width: min(640px, calc(100vw - 32px)); }
+.modal:focus { outline: none; }
+.modal > h2, .modal > .modal-actions, .modal > p.bad { flex: none; }
+.modal > h2 { overflow-wrap: anywhere; }
+.modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; color: var(--muted); font-size: var(--texto-14); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.modal-body::-webkit-scrollbar { width: 8px; }
+.modal-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }
+.modal-body::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+.modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-body a { color: var(--accent); }
+.modal h2 { margin: 0 0 8px; font-size: var(--texto-16); font-weight: 650; }
+.modal-body code { font-family: var(--mono); font-size: var(--texto-13); color: var(--accent); }
+.modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-top: 20px; }
+.modal-body:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.modal .ghost:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.modal-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* Mientras un modal trabaja: la barra indeterminada bajo el contenido y el spinner del botón. */
+.modal-progreso { height: 3px; margin-top: 12px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.modal-progreso::before { content: ''; display: block; height: 100%; width: 40%; border-radius: 99px; background: var(--accent); animation: modal-carga 1.1s ease-in-out infinite; }
+@keyframes modal-carga { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+.btn-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: btn-giro 0.7s linear infinite; }
+@keyframes btn-giro { to { transform: rotate(360deg); } }
+.modal-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: var(--texto-13); cursor: pointer; }
+.modal-check input { accent-color: var(--accent); }
+/* «Pasar a video»: la elección con o sin música, y la muestra para escucharla antes. */
+.musica-video-opciones { display: inline-flex; gap: 2px; margin-top: 12px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.musica-video-opciones button { padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, background 0.15s; }
+.musica-video-opciones button:hover { color: var(--text); }
+.musica-video-opciones button.on { color: var(--accent); background: var(--accent-soft); }
+.musica-video-audio { display: block; width: 100%; height: 34px; margin-top: 10px; }
+/* «Pasar a video»: la vista previa del movimiento (la misma fórmula del mp4) y el selector de duración. */
+/* La vista previa del «Pasar a video»: la misma coreografía del mp4 — zoom/paneo con easing, color, grano, viñeta y fundidos. */
+.video-previa-caja { position: relative; overflow: hidden; margin: 4px auto 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.video-previa-caja img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; /* eq=contrast=1.07:saturation=1.08:gamma=1.01 del filtro (el gamma va como un punto de brillo). */ filter: contrast(1.07) saturate(1.08) brightness(1.006); }
+/* La viñeta del mp4 (`vignette` de ffmpeg) y el grano (`noise=alls=6:allf=t`): un mosaico de ruido animado por pasos. */
+.video-previa-acabado { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(115% 95% at 50% 50%, transparent 55%, color-mix(in srgb, var(--media-bg) 40%, transparent) 100%); }
+.video-previa-caja::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 180px 180px; opacity: 0.07; animation: video-grano 0.48s steps(4) infinite; }
+@keyframes video-grano { 0% { background-position: 0 0; } 25% { background-position: 47px 83px; } 50% { background-position: -31px 57px; } 75% { background-position: 66px -24px; } 100% { background-position: 0 0; } }
+/* En un lote, cada imagen con su mini-animación: la misma fórmula y su proporción real (una vertical se ve vertical),
+   en una tira que envuelve sola. */
+/* El lote de «Pasar a video»: fichas grandes que conservan la proporción de cada imagen, con su control de movimiento. */
+.video-previa-lote { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; align-items: start; gap: 12px; margin: 4px auto 0; max-width: 100%; }
+.video-previa-lote .previa-pieza { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.video-previa-lote .video-previa-caja { margin: 0; border-radius: 8px; }
+.previa-modo { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; color: var(--muted); font-size: var(--texto-11); }
+.previa-modo button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: var(--texto-13); line-height: 1; }
+.previa-modo button:hover { background: var(--bg); color: var(--text); }
+.previa-modo span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* La pista de música de cada imagen del lote: escuchar y elegir, debajo de su animación. La píldora es el select disfrazado, como `.com-elegir`. */
+.previa-pista { display: flex; align-items: center; gap: 4px; width: 100%; max-width: 190px; padding: 0 6px 0 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); transition: border-color 0.15s; }
+.previa-pista:focus-within { border-color: var(--accent); }
+.previa-oido { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
+.previa-oido:hover { color: var(--accent); background: var(--bg); }
+.previa-oido svg { width: 11px; height: 11px; }
+.previa-pista .picker { flex: 1; min-width: 0; }
+.previa-pista .picker-trigger { width: 100%; height: 28px; padding: 0 4px; justify-content: space-between; gap: 4px; color: var(--text); font-size: var(--texto-12); font-weight: 600; }
+.previa-pista-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musica-repartir { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.musica-repartir svg { width: 13px; height: 13px; }
+/* El selector de movimiento del diálogo: «Automático» y los ocho, como pildoras. */
+.mov-pick { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.mov-pick-t { font-size: var(--texto-11); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.mov-opciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.mov-opciones button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: var(--texto-12); font-weight: 600; }
+.mov-opciones button:hover { border-color: var(--accent); color: var(--text); }
+.mov-opciones button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.video-seg { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: var(--texto-13); }
+/* El selector de rango del diálogo (duración y volumen): pista fina y perilla del acento, como los de las apps de vídeo. */
+.video-seg input[type='range'] { -webkit-appearance: none; appearance: none; flex: 1; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.video-seg input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--relleno, 100%), var(--line) var(--relleno, 100%)); }
+.video-seg input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%; background: var(--accent); border: 2.5px solid var(--panel); box-shadow: 0 1px 4px var(--shadow); transition: transform 0.12s; }
+.video-seg input[type='range']::-webkit-slider-thumb:hover { transform: scale(1.2); }
+.video-seg input[type='range']::-moz-range-track { height: 5px; border-radius: 999px; background: var(--line); }
+.video-seg input[type='range']::-moz-range-progress { height: 5px; border-radius: 999px; background: var(--accent); }
+.video-seg input[type='range']::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2.5px solid var(--panel); box-shadow: 0 1px 4px var(--shadow); }
+.video-seg input[type='range']:focus-visible { outline: none; }
+.video-seg input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft); }
+.video-seg output { min-width: 3.4em; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* La biblioteca de música: cada pista con su escuchar, elegible con un clic. */
+.pista-lista { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pista-scroll { max-height: 230px; overflow-y: auto; }
+.pista-cat { margin: 10px 12px 2px; font-size: var(--texto-11); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.pista-grupo:first-child .pista-cat { margin-top: 8px; }
+.pista-fila { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; }
+.pista-fila + .pista-fila { border-top: 1px solid var(--line); }
+.pista-fila.on { background: var(--accent-soft); }
+.pista-fila.sonando .pista-elegir { color: var(--accent); }
+.pista-oido { flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: var(--texto-11); }
+.pista-oido svg { width: 12px; height: 12px; }
+.pista-oido:hover:not(:disabled) { color: var(--accent); background: var(--bg); }
+.pista-oido:disabled { opacity: 0.4; cursor: default; }
+.pista-fila.sonando .pista-oido { color: var(--accent); }
+.pista-elegir { flex: 1; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: var(--texto-13); text-align: left; }
+.pista-elegir:hover { background: var(--bg); }
+.pista-fila.on .pista-elegir { color: var(--accent); font-weight: 600; }
+/* El reproductor de la previa queda fijo abajo de la lista mientras se recorre. */
+.pista-sonando { position: sticky; bottom: 0; margin: 0; padding: 6px 8px; background: var(--panel); border-top: 1px solid var(--line); }
+/* El reproductor de Hermit: play/pausa, barra para buscar y tiempo — sin los controles del navegador. */
+.reproductor { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.reproductor-boton { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--accent); background: var(--accent-soft); transition: transform 0.12s, background 0.15s; }
+.reproductor-boton:hover { background: var(--line); transform: scale(1.05); }
+.reproductor-boton svg { width: 14px; height: 14px; }
+.reproductor-cuerpo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.reproductor-titulo { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--texto-13); font-weight: 600; }
+.reproductor-barra { position: relative; flex: 1; height: 5px; border-radius: 999px; background: var(--line); cursor: pointer; }
+.reproductor-barra::before { content: ''; position: absolute; inset: -6px 0; }
+.reproductor-lleno { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.15s linear; }
+.reproductor-tiempo { flex: none; color: var(--muted); font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
+/* La biblioteca de música en Opciones → Música: la pista sonando arriba y, debajo, las filas del panel de Opciones
+   (las mismas de Redes: logo, nombre con su línea y las acciones a la derecha), agrupadas por categoría. */
+.musica-conteo { color: var(--muted); font-size: var(--texto-12); font-weight: 600; }
+/* El buscador de la biblioteca: filtra en vivo y se limpia con su equis. */
+.musica-busca { display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; height: 36px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
+.musica-busca:hover { border-color: var(--line-fuerte); }
+.musica-busca:focus-within { border-color: var(--accent); color: var(--text); }
+.musica-busca .ico { width: 15px; height: 15px; flex: none; }
+.musica-busca input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: var(--texto-13); }
+.musica-busca-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
+.musica-busca-x:hover { color: var(--text); background: var(--bg); }
+.musica-busca-x svg { width: 12px; height: 12px; }
+.musica-busca-n { flex: none; color: var(--muted); font-size: var(--texto-12); font-weight: 600; font-variant-numeric: tabular-nums; }
+.musica-seccion + .musica-seccion > .musica-cat { border-top: 1px solid var(--line); }
+.musica-cat { padding: 10px 16px 4px; color: var(--muted); font-size: var(--texto-11); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.musica-item.on .fila { background: var(--accent-soft); }
+.musica-oido { flex: none; width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.musica-oido:hover { color: var(--accent); }
+.musica-oido svg { width: 13px; height: 13px; }
+.musica-fila-sonando { margin: 2px 10px 10px; padding: 5px 8px; gap: 8px; }
+.musica-fila-sonando .reproductor-boton { width: 26px; height: 26px; }
+.musica-fila-sonando .reproductor-boton svg { width: 11px; height: 11px; }
+.musica-fila-sonando .reproductor-cuerpo { gap: 8px; }
+.musica-categoria { flex: none; width: 118px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); font-size: var(--texto-12); text-align: center; }
+.musica-categoria:hover, .musica-categoria:focus { border-color: var(--accent); color: var(--text); outline: none; }
+@media (max-width: 640px) {
+  .musica-categoria { width: 92px; }
+}
+.primary.danger { background: var(--bad); color: var(--on-solid); }
+.primary.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+
+/* Tooltip profesional flotante de Hermit */
+.hermit-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: var(--texto-12);
+  line-height: 1.4;
+  /* El texto envuelve: los \n de los `title` hacen salto de línea y lo largo baja, nunca se corta. */
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  max-width: 300px;
+  box-shadow: 0 6px 18px var(--shadow);
+  transform-origin: center;
+  transition: opacity 0.12s ease-out, transform 0.12s ease-out;
+  opacity: 0;
+}
+/* Un tooltip de una línea muy corta («Hermit 0.3.44 — acerca de») no queda raquítico: ancho mínimo solo para esos. */
+.hermit-tooltip.corto { min-width: 120px; text-align: center; }
+.hermit-tooltip.arriba {
+  transform: translate(-50%, calc(-100% - 6px)) scale(0.96);
+}
+.hermit-tooltip.arriba.visible {
+  opacity: 1;
+  transform: translate(-50%, calc(-100% - 6px)) scale(1);
+}
+.hermit-tooltip.abajo {
+  transform: translate(-50%, 6px) scale(0.96);
+}
+.hermit-tooltip.abajo.visible {
+  opacity: 1;
+  transform: translate(-50%, 6px) scale(1);
+}
+/* Tooltip al lado del elemento (p.ej. barra lateral plegada): centrado en vertical, a su derecha o su izquierda. */
+.hermit-tooltip.derecho {
+  transform: translate(8px, -50%) scale(0.96);
+  max-width: 280px;
+}
+.hermit-tooltip.derecho.visible {
+  opacity: 1;
+  transform: translate(8px, -50%) scale(1);
+}
+.hermit-tooltip.izquierda {
+  transform: translate(calc(-100% - 8px), -50%) scale(0.96);
+  max-width: 280px;
+}
+.hermit-tooltip.izquierda.visible {
+  opacity: 1;
+  transform: translate(calc(-100% - 8px), -50%) scale(1);
+}
+
+/* Toasts modernos estilo Sonner */
+.hermit-toast-container {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.hermit-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 320px;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px var(--shadow-fuerte);
+  cursor: pointer;
+  animation: toast-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.hermit-toast:hover {
+  filter: brightness(1.05);
+}
+.hermit-toast-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.hermit-toast-icono .ico {
+  width: 16px;
+  height: 16px;
+}
+.hermit-toast-success .hermit-toast-icono {
+  color: var(--ok);
+}
+.hermit-toast-error .hermit-toast-icono {
+  color: var(--bad);
+}
+.hermit-toast-info .hermit-toast-icono {
+  color: var(--accent);
+}
+.hermit-toast-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.hermit-toast-titulo {
+  font-size: var(--texto-13);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+.hermit-toast-desc {
+  font-size: var(--texto-12);
+  color: var(--muted);
+  line-height: 1.35;
+  word-break: break-word;
+}
+.hermit-toast-cerrar {
+  color: var(--muted);
+  opacity: 0.6;
+  padding: 2px;
+  margin: -2px -4px 0 0;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+}
+.hermit-toast-cerrar:hover {
+  opacity: 1;
+  color: var(--text);
+}
+.hermit-toast-cerrar .ico {
+  width: 13px;
+  height: 13px;
+}

@@ -1,16 +1,48 @@
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { partirOpciones } from '../../shared/opciones'
-import type { AgentEvent } from '../../shared/types'
-import { IDIOMA } from '../../shared/idioma'
+import type { ContextoEstudio } from '../../shared/contexto-estudio'
+import type { AgentEvent, CambiosTurno } from '../../shared/types'
+import { CLAVES_TURNO, type Dicho } from '../../shared/errores'
+import { idioma } from '../../shared/idioma'
+import type { AccionTimeline } from '../../shared/recortes-acciones'
+// Las frases guardadas en un hilo las escribió el servidor: su `clave` es de su diccionario.
+import { enIdioma } from '../../server/textos/index'
+import { textos } from './textos/index'
 
 /** Lo que se dibuja: los eventos de la sesión juntados en bloques. */
 export type Item =
-  | { kind: 'user'; key: string; text: string; images: string[] }
+  | { kind: 'user'; key: string; text: string; images: string[]; estudio?: ContextoEstudio }
   | { kind: 'text'; key: string; text: string; parent?: string; opciones?: string[] }
   | { kind: 'thinking'; key: string; text: string; parent?: string; at?: number }
-  | { kind: 'tool'; key: string; id: string; name: string; input: any; output: string; largo?: number; done: boolean; error: boolean; parent?: string; subagente?: Subagente }
-  | { kind: 'turn_end'; key: string; ok: boolean; error?: string; caida?: boolean; costUsd?: number; ms: number }
-  | { kind: 'info'; key: string; text: string }
+  | {
+      kind: 'tool'
+      key: string
+      id: string
+      name: string
+      input: any
+      output: string
+      largo?: number
+      done: boolean
+      error: boolean
+      parent?: string
+      subagente?: Subagente
+      /** Cuándo empezó. Los hilos de antes no lo guardaban. */
+      at?: number
+    }
+  | (Dicho & {
+      kind: 'turn_end'
+      key: string
+      ok: boolean
+      /** Con su `clave` y sus `datos`, si los trae. */
+      error?: string
+      caida?: boolean
+      costUsd?: number
+      ms: number
+      /** Lo que cambió en la carpeta durante el turno, si se sabe, y las escenas que tocó su montaje (`timeline_acciones`). */
+      cambios?: CambiosTurno
+      escenas?: string[]
+    })
+  | (Dicho & { kind: 'info'; key: string; text: string })
   | { kind: 'arranque'; key: string; nombre: string; desde: number; dura: number; acabado?: boolean }
 
 export type EstadoSubagente = Extract<AgentEvent, { t: 'subagent' }>['status']
@@ -21,7 +53,10 @@ export type EstadoSubagente = Extract<AgentEvent, { t: 'subagent' }>['status']
  */
 export interface Subagente {
   id: string
-  titulo: string
+  /** En el idioma de ahora si no lo tituló nadie. */
+  readonly titulo: string
+  /** Como lo llama la lista de lo que sigue en segundo plano. */
+  tarea: string
   encargo: string
   modelo?: string
   esfuerzo?: string
@@ -33,7 +68,14 @@ export interface Subagente {
 }
 
 /** La herramienta que lanza un subagente: `Agent` (antes `Task`) en Claude; en Codex, la que lo crea. */
-const lanzaSubagente = (name: string, input: any) => (name === 'Agent' || name === 'Task') && (input?.tool === undefined || input.tool === 'spawnAgent')
+const lanzaSubagente = (name: string, input: any) =>
+  (name === 'Agent' || name === 'Task') && (input?.tool === undefined || input.tool === 'spawnAgent')
+
+/** Cómo se guarda en el hilo uno de Codex sin título. Es un dato, no un texto: se compara, y al enseñarlo se traduce. */
+const SIN_TITULO_CODEX = 'Subagente de Codex'
+
+/** `clave` y `datos` de un evento, si los trae. */
+const suDicho = ({ clave, datos }: Dicho): Dicho => ({ ...(clave ? { clave } : {}), ...(datos ? { datos } : {}) })
 
 /** Lo que se sabe de un subagente por sus avisos. `cortado`: el segundo plano se vació sin que avisara de su fin. */
 type Aviso = { status: EstadoSubagente; desde?: number; hasta?: number; cortado?: boolean }
@@ -59,6 +101,8 @@ type Armado = {
   avisos: Map<string, Aviso>
   fondo: string[]
   turnStart: number
+  /** Dónde está el fin de cada turno, por su hora: su lista de cambios llega después, a veces con el siguiente en marcha. */
+  fines: Map<number, number>
   /** Dónde está la barra del arranque que sigue en curso. */
   arranque?: number
   /** El subagente de cada lanzador la vez anterior: si nada suyo cambió, va el mismo. */
@@ -80,7 +124,19 @@ export function buildTimeline(events: AgentEvent[]): Item[] {
   if (hecho) return hecho
   let a = armados.get(events[0])
   if (!a || a.n > events.length || events[a.n - 1] !== a.ultimo) {
-    a = { n: 0, bloques: [], donde: new Map(), abiertas: new Set(), lanzadores: [], idsLanzadores: new Set(), avisos: new Map(), fondo: [], turnStart: 0, previos: new Map() }
+    a = {
+      n: 0,
+      bloques: [],
+      donde: new Map(),
+      abiertas: new Set(),
+      lanzadores: [],
+      idsLanzadores: new Set(),
+      avisos: new Map(),
+      fondo: [],
+      turnStart: 0,
+      fines: new Map(),
+      previos: new Map()
+    }
     armados.set(events[0], a)
   }
   for (let i = a.n; i < events.length; i++) leer(a, events[i], i)
@@ -108,7 +164,13 @@ function leer(a: Armado, e: AgentEvent, i: number) {
   }
   switch (e.t) {
     case 'user':
-      poner({ kind: 'user', key: `u${i}`, text: e.text, images: e.images ?? [] })
+      poner({
+        kind: 'user',
+        key: `u${i}`,
+        text: e.text,
+        images: e.images ?? [],
+        ...(e.estudio ? { estudio: e.estudio } : {})
+      })
       break
     case 'turn_start':
       a.turnStart = e.at
@@ -118,8 +180,17 @@ function leer(a: Armado, e: AgentEvent, i: number) {
       const key = `${e.t}:${e.id}`
       const k = donde.get(key)
       const found = k === undefined ? undefined : bloques[k]
-      if (found && (found.kind === 'text' || found.kind === 'thinking')) bloques[k!] = { ...found, text: found.text + e.delta }
-      else donde.set(key, poner(e.t === 'thinking' ? { kind: e.t, key, text: e.delta, parent: e.parent, at: e.at } : { kind: e.t, key, text: e.delta, parent: e.parent }))
+      if (found && (found.kind === 'text' || found.kind === 'thinking'))
+        bloques[k!] = { ...found, text: found.text + e.delta }
+      else
+        donde.set(
+          key,
+          poner(
+            e.t === 'thinking'
+              ? { kind: e.t, key, text: e.delta, parent: e.parent, at: e.at }
+              : { kind: e.t, key, text: e.delta, parent: e.parent }
+          )
+        )
       break
     }
     case 'tool': {
@@ -127,14 +198,34 @@ function leer(a: Armado, e: AgentEvent, i: number) {
       // Los hilos de Codex de antes guardaron cada aviso de un subagente (`subAgentActivity`) como un paso: el primero de
       // cada uno es su fila, como la que hace ahora server/codex.ts, y los demás no se ven.
       if (name === 'subAgentActivity') {
-        const s = (input ?? {}) as { agentThreadId?: string; agentPath?: string; model?: string | null; reasoningEffort?: string | null }
+        const s = (input ?? {}) as {
+          agentThreadId?: string
+          agentPath?: string
+          model?: string | null
+          reasoningEffort?: string | null
+        }
         id = `subagente:${s.agentThreadId}`
         if (donde.has(`tool:${id}`)) break
         name = 'Agent'
-        input = { description: s.agentPath?.split('/').filter(Boolean).pop() || 'Subagente de Codex', model: s.model ?? undefined, effort: s.reasoningEffort ?? undefined }
+        input = {
+          description: s.agentPath?.split('/').filter(Boolean).pop() || SIN_TITULO_CODEX,
+          model: s.model ?? undefined,
+          effort: s.reasoningEffort ?? undefined
+        }
       }
       const key = `tool:${id}`
-      const k = poner({ kind: 'tool', key, id, name, input, output: '', done: false, error: false, parent: e.parent })
+      const k = poner({
+        kind: 'tool',
+        key,
+        id,
+        name,
+        input,
+        output: '',
+        done: false,
+        error: false,
+        parent: e.parent,
+        ...(e.at === undefined ? {} : { at: e.at })
+      })
       donde.set(key, k)
       a.abiertas.add(k)
       if (lanzaSubagente(name, input)) a.lanzadores.push(k), a.idsLanzadores.add(id)
@@ -157,7 +248,17 @@ function leer(a: Armado, e: AgentEvent, i: number) {
     }
     case 'turn_end':
       acabarArranque(a)
-      poner({ kind: 'turn_end', key: `end${i}`, ok: e.ok, error: e.error, caida: e.caida, costUsd: e.costUsd, ms: a.turnStart ? e.at - a.turnStart : 0 })
+      a.fines.set(e.at, bloques.length)
+      poner({
+        kind: 'turn_end',
+        key: `end${i}`,
+        ok: e.ok,
+        error: e.error,
+        ...suDicho(e),
+        caida: e.caida,
+        costUsd: e.costUsd,
+        ms: a.turnStart ? e.at - a.turnStart : 0
+      })
       // Lo que quedó a medias cuando el turno acabó (cortado o con error) ya no va a terminar. Lo de un subagente sí
       // puede: trabaja aparte, y lo suyo se cierra con él.
       for (const k of a.abiertas) {
@@ -167,8 +268,14 @@ function leer(a: Armado, e: AgentEvent, i: number) {
         a.abiertas.delete(k)
       }
       break
+    case 'cambios': {
+      const k = a.fines.get(e.turno)
+      const fin = k === undefined ? undefined : bloques[k]
+      if (fin?.kind === 'turn_end') bloques[k!] = { ...fin, cambios: e, escenas: escenasTocadas(bloques, k!) }
+      break
+    }
     case 'info':
-      poner({ kind: 'info', key: `i${i}`, text: e.text })
+      poner({ kind: 'info', key: `i${i}`, text: e.text, ...suDicho(e) })
       break
     case 'arranque':
       if (e.listo) acabarArranque(a)
@@ -184,9 +291,23 @@ function leer(a: Armado, e: AgentEvent, i: number) {
     case 'background':
       a.fondo = e.tasks
       // Sin nada en segundo plano no queda ningún subagente vivo: el que no avisó de su fin se cortó con su proceso.
-      if (!e.tasks.length) for (const [id, aviso] of a.avisos) if (aviso.status === 'running') a.avisos.set(id, { ...aviso, cortado: true })
+      if (!e.tasks.length)
+        for (const [id, aviso] of a.avisos)
+          if (aviso.status === 'running') a.avisos.set(id, { ...aviso, cortado: true })
       break
   }
+}
+
+/** Las escenas que nombró el montaje del turno que acaba en `fin`, sin lo que falló. */
+function escenasTocadas(bloques: Item[], fin: number): string[] {
+  const escenas = new Set<string>()
+  for (let k = fin - 1; k >= 0 && bloques[k].kind !== 'turn_end'; k--) {
+    const b = bloques[k]
+    // Sin salida, el turno se cortó antes de que contestara: no se sabe si se hizo.
+    if (b.kind !== 'tool' || b.error || !(b.output || b.largo) || sinMcp(b.name) !== 'timeline_acciones') continue
+    for (const { clipId } of accionesDe(b.input)) if (typeof clipId === 'string') escenas.add(clipId)
+  }
+  return [...escenas].sort()
 }
 
 /** El texto llega a trozos: el bloque de opciones se separa ya entero, o hasta donde llegó. */
@@ -228,9 +349,19 @@ function colgarSubagentes(a: Armado, items: Item[]): Item[] {
     const item = items[k]
     if (item.kind !== 'tool') continue
     const i = item.input ?? {}
-    const titulo = toolSummary(item.name, i).detail || 'Subagente'
+    const dado = toolSummary(item.name, i).detail
+    // Lo que se compara no cambia de idioma, y así se guardó en los hilos de antes.
+    const tarea = dado || 'Subagente'
     const aviso = a.avisos.get(item.id)
-    const estado: EstadoSubagente = aviso ? (aviso.cortado && aviso.status === 'running' ? 'stopped' : aviso.status) : !item.done || a.fondo.includes(titulo) ? 'running' : item.error ? 'failed' : 'completed'
+    const estado: EstadoSubagente = aviso
+      ? aviso.cortado && aviso.status === 'running'
+        ? 'stopped'
+        : aviso.status
+      : !item.done || a.fondo.includes(tarea)
+        ? 'running'
+        : item.error
+          ? 'failed'
+          : 'completed'
     const suyos = (ultimo.get(item.id) === k ? (hijos.get(item.id) ?? []) : []).map((h) => {
       let hijo = items[h]
       // Lo que dejó a medias un subagente que ya no trabaja no va a terminar.
@@ -242,11 +373,31 @@ function colgarSubagentes(a: Armado, items: Item[]): Item[] {
       return hijo
     })
     const previo = a.previos.get(k)
-    if (previo && previo.bloque === item && previo.estado === estado && previo.aviso === aviso && mismos(previo.sub.items, suyos)) {
+    if (
+      previo &&
+      previo.bloque === item &&
+      previo.estado === estado &&
+      previo.aviso === aviso &&
+      mismos(previo.sub.items, suyos)
+    ) {
       items[k] = previo.fila
       continue
     }
-    const sub: Subagente = { id: item.id, titulo, encargo: String(i.prompt ?? ''), modelo: i.model, esfuerzo: i.effort, estado, desde: aviso?.desde, hasta: aviso?.hasta, items: suyos }
+    const sub: Subagente = {
+      id: item.id,
+      // Lo armado se guarda (`armados`): se lee al dibujarlo.
+      get titulo() {
+        return dado === SIN_TITULO_CODEX ? textos('chat').subagenteCodex : dado || textos('chat').subagente
+      },
+      tarea,
+      encargo: String(i.prompt ?? ''),
+      modelo: i.model,
+      esfuerzo: i.effort,
+      estado,
+      desde: aviso?.desde,
+      hasta: aviso?.hasta,
+      items: suyos
+    }
     const fila = { ...item, subagente: sub }
     a.previos.set(k, { bloque: item, estado, aviso, sub, fila })
     items[k] = fila
@@ -262,14 +413,19 @@ export function delHilo(items: Item[]): Item[] {
   return items.filter((i) => !('parent' in i && i.parent && lanzados.has(i.parent)))
 }
 
-export const ESTADO_SUBAGENTE: Record<EstadoSubagente, string> = { running: 'Trabajando', completed: 'Listo', failed: 'Falló', stopped: 'Detenido' }
-
 /**
  * La segunda línea de su fila: lo último que hace, o en qué estaba si falló o se detuvo; si acabó bien, el principio
  * de su respuesta.
  */
 export function lineaDeSubagente(s: Subagente): string {
-  const llano = (t: string) => t.slice(0, 400).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_#>|]/g, '').replace(/^\s*[-•]\s+/gm, '').replace(/\s+/g, ' ').trim()
+  const llano = (t: string) =>
+    t
+      .slice(0, 400)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[`*_#>|]/g, '')
+      .replace(/^\s*[-•]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim()
   if (s.estado === 'completed') {
     const respuesta = s.items.findLast((i) => i.kind === 'text' && i.text.trim())
     return respuesta?.kind === 'text' ? llano(respuesta.text) : ''
@@ -277,66 +433,120 @@ export function lineaDeSubagente(s: Subagente): string {
   const ultimo = s.items.findLast((i) => i.kind !== 'thinking' || i.text.trim())
   if (ultimo?.kind === 'tool') {
     const { verb, detail } = toolSummary(ultimo.name, ultimo.input)
-    return `${verb} · ${detail}`
+    return detail ? `${verb} · ${detail}` : verb
   }
-  if (ultimo?.kind === 'thinking') return 'Pensando…'
+  if (ultimo?.kind === 'thinking') return textos('chat').pensandoAhora
   return ultimo?.kind === 'text' ? llano(ultimo.text) : ''
 }
 
 /** Su modelo y su esfuerzo, como los pidió el agente: «Sonnet · medium», «GPT-6.1 Terra · high». */
-export const modeloDeSubagente = (s: Subagente) => [s.modelo && nombreDeModelo(s.modelo), s.esfuerzo].filter(Boolean).join(' · ')
+export const modeloDeSubagente = (s: Subagente) =>
+  [s.modelo && nombreDeModelo(s.modelo), s.esfuerzo].filter(Boolean).join(' · ')
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const nombreDeModelo = (m: string) => {
   const gpt = /^gpt-([\d.]+)(?:-(.+))?$/i.exec(m)
   return gpt ? [`GPT-${gpt[1]}`, ...(gpt[2]?.split('-') ?? []).map(mayuscula)].join(' ') : mayuscula(m)
 }
 
-/** Lo que se le manda al agente al pulsar «Reintentar». */
-export const REINTENTAR = 'Sigue donde te quedaste.'
+/** Qué le pasó a un turno que acabó mal. */
+type Motivo =
+  | 'cortado'
+  | 'detenido'
+  | 'sinCuentaOpenCode'
+  | 'sinUsoGratis'
+  | 'modeloSaturado'
+  | 'sinCuota'
+  | 'limite'
+  | 'desconectada'
+  | 'sinInternet'
+  | 'noRespondio'
+  | 'demasiadoLarga'
+  | 'discoLleno'
+  | 'sinTerminar'
+  | 'otroError'
+
+/** Lo que dice la `clave` de un error de Hermit, sea cual sea su idioma. */
+const POR_CLAVE: Record<string, Motivo> = {
+  [CLAVES_TURNO.caida]: 'cortado',
+  [CLAVES_TURNO.detenido]: 'detenido',
+  [CLAVES_TURNO.sinCuentaOpenCode]: 'sinCuentaOpenCode',
+  [CLAVES_TURNO.sinUsoGratis]: 'sinUsoGratis',
+  [CLAVES_TURNO.modeloSaturado]: 'modeloSaturado',
+  [CLAVES_TURNO.sinCuota]: 'sinCuota'
+}
+
+/** Por las palabras del error: lo que dice el proveedor, y los hilos de antes de la `clave`, que están en español. */
+function motivoPorTexto(error: string, agente: Proveedor): Motivo {
+  // La caída la marca el servidor. Los hilos de antes de la marca traen la frase con que sessions.ts cierra el turno.
+  if (/^el servidor se cerró a mitad del turno/.test(error)) return 'cortado'
+  if (/^lo detuviste/i.test(error)) return 'detenido'
+  if (agente === 'opencode') {
+    if (/^Conecta tu cuenta de OpenCode/.test(error)) return 'sinCuentaOpenCode'
+    // El uso gratis se acaba en todos los modelos gratis a la vez: cambiar a otro gratis no sirve.
+    if (/uso gratis|free usage/i.test(error)) return 'sinUsoGratis'
+    if (/modelo gratis|rate.?limit|too many requests|\b429\b/i.test(error)) return 'modeloSaturado'
+  }
+  if (agente === 'antigravity' && /^Se acabó tu cuota/.test(error)) return 'sinCuota'
+  if (/hit your .*limit|usage limit|rate.?limit|out of usage|spend limit|credit balance|\b429\b/i.test(error))
+    return 'limite'
+  if (/\/login|not logged in|authenticat|oauth|\b401\b|invalid api key|credential/i.test(error)) return 'desconectada'
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|network|fetch failed|connection error|socket hang up/i.test(error))
+    return 'sinInternet'
+  if (
+    /overload|API Error:? 5\d\d|ETIMEDOUT|timed? ?out|service unavailable|internal server error|bad gateway/i.test(
+      error
+    )
+  )
+    return 'noRespondio'
+  if (/prompt is too long|too many tokens|context (window|length)/i.test(error)) return 'demasiadoLarga'
+  if (/ENOSPC|no space left/i.test(error)) return 'discoLleno'
+  // Casi siempre es que lo detuviste, en los hilos de antes de que el servidor lo dijera.
+  return error === 'error_during_execution' ? 'sinTerminar' : 'otroError'
+}
 
 /**
  * Un turno que acabó mal, en palabras de todos los días: qué pasó y qué hacer. `reintentar`: pedirle que siga puede
  * bastar. `tuyo`: lo detuviste tú, no es un fallo. El error tal cual se ve al pasar el ratón. `agente`: el del hilo, que
  * nombra el plan y la cuenta (con Codex, los de ChatGPT). Con OpenCode, sus modelos gratis se saturan o se acaba el uso gratis.
+ * `suyo`: la `clave` y los `datos` del error, que mandan sobre sus palabras.
  */
-export function errorLlano(error = '', caida = false, agente: Proveedor = 'claude'): { titulo: string; ayuda: string; reintentar: boolean; tuyo?: boolean } {
+export function errorLlano(
+  error = '',
+  caida = false,
+  agente: Proveedor = 'claude',
+  suyo: Dicho = {}
+): { titulo: string; ayuda: string; reintentar: boolean; tuyo?: boolean } {
+  const t = textos('chat')
   const nombre = NOMBRE_AGENTE[agente]
-  // La caída la marca el servidor. Los hilos de antes de la marca traen la frase con que sessions.ts cierra el turno.
-  if (caida || /^el servidor se cerró a mitad del turno/.test(error)) {
-    return { titulo: 'Se cortó a mitad del trabajo', ayuda: 'Lo que ya hizo sigue en su carpeta. Pulsa «Reintentar» y sigue desde ahí.', reintentar: true }
+  const clave = suyo.clave ?? ''
+  const motivo = caida ? 'cortado' : Object.hasOwn(POR_CLAVE, clave) ? POR_CLAVE[clave] : motivoPorTexto(error, agente)
+  switch (motivo) {
+    case 'detenido':
+      return { ...t.detenido, reintentar: true, tuyo: true }
+    case 'sinCuota':
+      return { titulo: t.sinCuotaAntigravity, ayuda: enIdioma(error, suyo), reintentar: true }
+    case 'limite': {
+      const cuando = reinicio(error)
+      return {
+        titulo: t.limite.titulo(nombre),
+        ayuda: cuando ? t.limite.ayudaCuando(cuando) : t.limite.ayuda,
+        reintentar: true
+      }
+    }
+    case 'desconectada':
+    case 'noRespondio':
+      return { titulo: t[motivo].titulo(nombre), ayuda: t[motivo].ayuda, reintentar: true }
+    case 'demasiadoLarga':
+      return { ...t.demasiadoLarga, reintentar: false }
+    case 'otroError':
+      return {
+        titulo: t.otroError.titulo,
+        ayuda: error ? t.otroError.ayudaDice(enIdioma(error, suyo).slice(0, 160)) : t.otroError.ayuda,
+        reintentar: true
+      }
+    default:
+      return { ...t[motivo], reintentar: true }
   }
-  if (/^lo detuviste/i.test(error)) return { titulo: 'Lo detuviste', ayuda: 'Dile qué cambiar, o pulsa «Reintentar» para que siga.', reintentar: true, tuyo: true }
-  if (agente === 'opencode' && /^Conecta tu cuenta de OpenCode/.test(error)) {
-    return { titulo: 'Falta tu cuenta de OpenCode', ayuda: 'Conéctala en Opciones: es gratis. Luego pulsa «Reintentar».', reintentar: true }
-  }
-  // El uso gratis se acaba en todos los modelos gratis a la vez: cambiar a otro gratis no sirve.
-  if (agente === 'opencode' && /uso gratis|free usage/i.test(error)) {
-    return { titulo: 'Se acabó tu uso gratis de OpenCode', ayuda: 'Vuelve solo, en unas horas o al día siguiente: OpenCode no dice cuándo. Es de tu computadora: cambiar de cuenta no lo repone. Mientras, elige abajo un modelo de pago de OpenCode, Claude o ChatGPT, y pulsa «Reintentar».', reintentar: true }
-  }
-  if (agente === 'opencode' && /modelo gratis|rate.?limit|too many requests|\b429\b/i.test(error)) {
-    return { titulo: 'El modelo gratis está saturado', ayuda: 'Espera unos minutos y pulsa «Reintentar», o elige otro modelo gratis.', reintentar: true }
-  }
-  if (agente === 'antigravity' && /^Se acabó tu cuota/.test(error)) return { titulo: 'Se acabó tu cuota de Antigravity', ayuda: error, reintentar: true }
-  if (/hit your .*limit|usage limit|rate.?limit|out of usage|spend limit|credit balance|\b429\b/i.test(error)) {
-    const cuando = reinicio(error)
-    return { titulo: `Llegaste al límite de tu plan de ${nombre}`, ayuda: `${cuando ? `Se reinicia: ${cuando}.` : 'En Opciones ves cuándo se reinicia.'} Entonces pulsa «Reintentar».`, reintentar: true }
-  }
-  if (/\/login|not logged in|authenticat|oauth|\b401\b|invalid api key|credential/i.test(error)) {
-    return { titulo: `Tu cuenta de ${nombre} se desconectó`, ayuda: 'Vuelve a conectarla en Opciones y pulsa «Reintentar».', reintentar: true }
-  }
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|network|fetch failed|connection error|socket hang up/i.test(error)) {
-    return { titulo: 'No hay conexión a internet', ayuda: 'Revisa la conexión y pulsa «Reintentar».', reintentar: true }
-  }
-  if (/overload|API Error:? 5\d\d|ETIMEDOUT|timed? ?out|service unavailable|internal server error|bad gateway/i.test(error)) {
-    return { titulo: `${nombre} no respondió`, ayuda: 'Suele ser pasajero: espera un momento y pulsa «Reintentar».', reintentar: true }
-  }
-  if (/prompt is too long|too many tokens|context (window|length)/i.test(error)) {
-    return { titulo: 'La conversación ya es demasiado larga', ayuda: 'Abre un hilo nuevo y cuéntale dónde se quedó este.', reintentar: false }
-  }
-  if (/ENOSPC|no space left/i.test(error)) return { titulo: 'El disco está lleno', ayuda: 'Libera espacio y pulsa «Reintentar».', reintentar: true }
-  // Casi siempre es que lo detuviste, en los hilos de antes de que el servidor lo dijera.
-  if (error === 'error_during_execution') return { titulo: 'Se detuvo antes de terminar', ayuda: 'Si lo detuviste tú, dile qué cambiar. Si no, pulsa «Reintentar».', reintentar: true }
-  return { titulo: 'Se detuvo por un error', ayuda: `${error ? `El error dice: «${error.slice(0, 160)}». ` : ''}Pulsa «Reintentar» o cuéntale qué pasó.`, reintentar: true }
 }
 
 /**
@@ -344,7 +554,10 @@ export function errorLlano(error = '', caida = false, agente: Proveedor = 'claud
  * «|<segundos>». ChatGPT: «try again at Oct 27th, 2026 1:12 AM.», en la hora de esta computadora.
  */
 function reinicio(error: string): string | undefined {
-  const fecha = (d: Date) => d.toLocaleString(IDIOMA, { weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  // En inglés, con AM y PM.
+  const reloj = idioma() === 'en' ? { hour: 'numeric' } : { hour: '2-digit', hourCycle: 'h23' }
+  const fecha = (d: Date) =>
+    d.toLocaleString(idioma(), { weekday: 'long', minute: '2-digit', ...reloj } as Intl.DateTimeFormatOptions)
   const segundos = /\|(\d{10})\b/.exec(error)?.[1]
   if (segundos) return fecha(new Date(Number(segundos) * 1000))
   const chatgpt = /try again at (.+?)\.?\s*$/i.exec(error)?.[1]
@@ -355,72 +568,211 @@ function reinicio(error: string): string | undefined {
   return /\bresets? (?:at )?([^·(\n]+)/i.exec(error)?.[1].trim() || undefined
 }
 
-/** Lo que hace Codex con sus subagentes, aparte de lanzarlos. */
-const CON_SUBAGENTES: Record<string, string> = {
-  wait: 'Espera a sus subagentes',
-  sendInput: 'Escribe al subagente',
-  sendMessage: 'Escribe al subagente',
-  followupTask: 'Le encarga más al subagente',
-  resumeAgent: 'Retoma un subagente',
-  closeAgent: 'Cierra un subagente',
-  interruptAgent: 'Detiene un subagente',
-  listAgents: 'Mira sus subagentes'
+/** Lo que se lee de una herramienta: qué hace, dicho en su fila («Lee») y mientras trabaja («Leyendo»). */
+type Nombre = readonly string[]
+
+/**
+ * Las herramientas que no llevan nada más que decir que su nombre y un campo son las de los MCP de Hermit (voz, Ideas y el
+ * navegador), las demás de Claude y las de Codex que no son un comando ni un cambio. Su nombre está en `herramientas`
+ * (`textos/chat/es.ts`), y aquí, de qué campo sale lo demás. Las que no están, sin campo.
+ */
+const CAMPO: Record<string, string | undefined> = {
+  voces: 'buscar',
+  generar_voz: 'salida',
+  parecidos: 'texto',
+  buscar_tiktok: 'termino',
+  buscar_instagram: 'termino',
+  buscar_shorts: 'termino',
+  cuenta_tiktok: 'usuario',
+  comentarios_tiktok: 'usuario',
+  cuenta_instagram: 'usuario',
+  cuenta_youtube: 'canal',
+  browser_navigate: 'url',
+  browser_click: 'element',
+  browser_hover: 'element',
+  browser_type: 'element',
+  browser_select_option: 'element',
+  browser_press_key: 'key',
+  browser_wait_for: 'text',
+  Glob: 'pattern',
+  LS: 'path',
+  NotebookEdit: 'notebook_path',
+  TaskCreate: 'subject',
+  TaskUpdate: 'subject',
+  imageView: 'path'
 }
 
 /** El final de una ruta, que es lo que cambia de un clip a otro (`clips/esc-03.mp4`). */
 export const finDeRuta = (ruta: string) => ruta.split(/[\\/]/).slice(-2).join('/')
 
-/** Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. */
-export function toolSummary(name: string, input: any): { verb: string; detail: string } {
+/** El nombre de una herramienta sin su MCP, que cada agente escribe a su manera: `mcp__voz__voces`, `voz_voces`, `voz/voces`. */
+export function sinMcp(name: string): string {
+  return name
+    .replace(/^mcp__.+?__/, '')
+    .replace(/^(?:editor|voz|flow|ideas|navegador)(?:__|[_.:/-])(?=[a-z])/, '')
+    .replace(/ \([^)]* MCP Server\)$/i, '')
+}
+
+/** El nombre de una herramienta que Hermit no conoce, en palabras: `create_issue` → «create issue». Lo que no son palabras, nada. */
+export const enPalabras = (name: string) =>
+  /[{}[\]<>]/.test(name)
+    ? ''
+    : name
+        .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .toLowerCase()
+        .slice(0, 60)
+
+/** Los archivos que cambia un `Edit`: uno en Claude; en Codex, los de sus `changes`. */
+export const rutasDeCambio = (input: any): string[] =>
+  input?.file_path
+    ? [String(input.file_path)]
+    : Array.isArray(input?.changes)
+      ? input.changes.flatMap((c: any) => (typeof c?.path === 'string' ? [c.path] : []))
+      : []
+
+/** Las acciones de un `timeline_acciones`: una (`accion`) o un lote (`acciones`). */
+export const accionesDe = (input: any): Record<string, any>[] =>
+  (Array.isArray(input?.acciones) ? input.acciones : [input?.accion]).filter((a: any) => a && typeof a === 'object')
+
+/** Una acción del Editor dicha en llano: qué hace y a qué. Una nueva en `AccionTimeline` no compila hasta tener su nombre. */
+export function deAccion(a: Record<string, any>): { nombre: Nombre; que: string } {
+  const t = textos('chat')
+  // Copias: solo dos acciones con su propio nombre cuentan como iguales (`timeline_acciones`).
+  const nombre = a.tipo === 'render' && a.soloAudio ? [...t.exportaAudio] : undefined
+  const id = a.clipId ?? a.clip ?? a.imagenId ?? a.textoId ?? a.efectoId ?? a.audioId
+  const archivo = a.ruta ?? a.archivo
+  return {
+    nombre: nombre ?? t.acciones[a.tipo as AccionTimeline['tipo']] ?? [...t.editaVideo],
+    que: String(id ?? (archivo ? finDeRuta(String(archivo)) : (a.texto ?? '')))
+  }
+}
+
+/** Los primeros de una lista: «esc-01, esc-02 y 3 más». */
+const primeros = (cosas: string[], n = 2) =>
+  cosas.length > n + 1 ? textos('chat').yMas(cosas.slice(0, n).join(', '), cosas.length - n) : cosas.join(', ')
+
+/** El archivo que corre un comando (`python skills/x/unir.py …` → `unir.py`): lo único suyo que dice algo sin saber de comandos. */
+const programa = (comando: unknown) =>
+  /(?:^|[\s"'\\/])([\w.-]+\.(?:py|mjs|cjs|js|ts|sh|ps1))(?=["'\s]|$)/.exec(String(comando ?? ''))?.[1] ?? ''
+
+/**
+ * Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. `ahora` es el verbo mientras trabaja
+ * (`paso-actual.ts`), con `corto` si su objeto se dice con menos: ahí y en su fila. `desconocida`: una de otro MCP, o una
+ * nueva de un agente.
+ */
+export function toolSummary(
+  name: string,
+  input: any
+): { verb: string; ahora: string; detail: string; corto?: string; desconocida?: true } {
+  const t = textos('chat')
   const i = input ?? {}
-  const short = (p: string) => String(p ?? '').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
+  const short = (p: unknown) => String(p ?? '').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
+  const con = ([verb, ahora]: Nombre, detail: unknown = '', corto?: string) => ({
+    verb,
+    ahora,
+    detail: typeof detail === 'string' ? detail : String(detail ?? ''),
+    ...(corto === undefined ? {} : { corto })
+  })
   switch (name) {
     case 'Bash':
-    case 'PowerShell':
-      return { verb: name === 'Bash' ? 'Comando' : 'PowerShell', detail: i.description ? `${i.description} · ${i.command}` : i.command }
+    case 'PowerShell': {
+      // Un agente que no describe sus comandos repite el comando donde iría.
+      const que = i.description && i.description !== i.command ? String(i.description) : ''
+      return con(
+        [name === 'Bash' ? t.comando[0] : 'PowerShell', t.comando[1]],
+        que ? `${que} · ${i.command}` : i.command,
+        que || programa(i.command)
+      )
+    }
     case 'Read':
-      return { verb: 'Lee', detail: short(i.file_path) }
+      return con(t.lee, short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Write':
-      return { verb: 'Escribe', detail: short(i.file_path) }
+      return con(t.escribe, short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Edit':
-      return { verb: 'Edita', detail: short(i.file_path) }
+    case 'MultiEdit': {
+      const rutas = rutasDeCambio(i)
+      return con(t.edita, primeros(rutas.map(short)), primeros(rutas.map(finDeRuta)))
+    }
     case 'Grep':
-      return { verb: 'Busca', detail: `${i.pattern}${i.path ? ` en ${short(i.path)}` : ''}` }
+      return con(
+        t.busca,
+        i.path ? t.buscaEn(i.pattern ?? i.query ?? '', short(i.path)) : `${i.pattern ?? i.query ?? ''}`
+      )
     case 'WebSearch':
-      return { verb: 'Busca en la web', detail: i.query }
+      return con(t.buscaWeb, i.query)
     case 'WebFetch':
-      return { verb: 'Lee la web', detail: i.url }
+      return con(t.leeWeb, i.url)
     case 'Skill':
-      return { verb: 'Skill', detail: i.skill ?? i.name }
+      return con(t.skill, i.skill ?? i.name)
     case 'Agent':
       // En Codex, `tool` dice qué hace con sus subagentes: solo `spawnAgent` lanza uno.
-      if (i.tool && i.tool !== 'spawnAgent') return { verb: CON_SUBAGENTES[i.tool] ?? 'Subagentes', detail: i.prompt?.slice(0, 120) ?? '' }
-      return { verb: 'Subagente', detail: i.description ?? i.prompt?.slice(0, 120) ?? '' }
+      if (i.tool && i.tool !== 'spawnAgent')
+        return con(t.conSubagentes[i.tool as keyof typeof t.conSubagentes] ?? t.susSubagentes, i.prompt?.slice(0, 120))
+      return con(t.unSubagente, i.description ?? i.prompt?.slice(0, 120))
     case 'SendMessage':
-      return { verb: 'Escribe al subagente', detail: i.summary ?? i.message ?? '' }
+      return con(t.escribeSubagente, i.summary ?? i.message)
     case 'TaskStop':
-      return { verb: 'Detiene la tarea', detail: i.task_id ?? '' }
+      return con(t.detieneTarea, i.task_id, '')
     case 'Monitor':
-      return { verb: 'Vigila', detail: i.description ?? i.command ?? '' }
+      return con(t.vigila, i.description ?? i.command, String(i.description ?? ''))
     case 'ScheduleWakeup': {
-      if (i.stop) return { verb: 'Ya no vuelve', detail: 'cancela su aviso' }
+      if (i.stop) return con(t.yaNoVuelve, t.cancelaAviso, '')
       const s = Number(i.delaySeconds) || 0
-      return { verb: 'Vuelve en', detail: `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}` }
+      return con(t.vuelveEn, `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}`)
     }
-    case 'mcp__flow__generar_video':
-    case 'mcp__flow__generar_imagen':
-      return { verb: name.endsWith('video') ? 'Video' : 'Imagen', detail: finDeRuta(String(i.salida ?? '')) }
-    case 'mcp__flow__estado_flow':
-      return i.id ? { verb: 'Espera en Flow', detail: `pedido ${i.id}` } : { verb: 'Créditos de Flow', detail: 'lo que les queda a tus cuentas' }
     case 'ToolSearch':
       // `select:WebSearch,WebFetch` dice qué herramientas carga.
-      return { verb: 'Carga herramientas', detail: String(i.query ?? '').replace(/^select:/, '').replaceAll(',', ', ') }
-    default:
-      // Las demás (las de un MCP, una nueva del SDK): su nombre sin el prefijo del MCP y el primer texto que llevan.
-      return {
-        verb: name.replace(/^mcp__.+?__/, ''),
-        detail: typeof input === 'object' ? String(Object.values(i).find((v) => typeof v === 'string') ?? '') : String(input ?? '')
-      }
+      return con(
+        t.cargaHerramientas,
+        String(i.query ?? '')
+          .replace(/^select:/, '')
+          .replaceAll(',', ', '),
+        ''
+      )
+    case 'TodoWrite': {
+      const tareas: any[] = Array.isArray(i.todos) ? i.todos : []
+      const hechas = tareas.filter((x) => x?.status === 'completed').length
+      const una = tareas.find((x) => x?.status === 'in_progress')?.content
+      return con(
+        t.listaTareas,
+        tareas.length ? `${t.tareasHechas(hechas, tareas.length)}${una ? ` · ${una}` : ''}` : ''
+      )
+    }
+  }
+  const suya = sinMcp(name)
+  switch (suya) {
+    case 'generar_video':
+      return con(t.video, finDeRuta(String(i.salida ?? '')))
+    case 'generar_imagen':
+      return con(t.imagen, finDeRuta(String(i.salida ?? '')))
+    case 'estado_flow':
+      return i.id ? con(t.esperaFlow, t.pedidoFlow(i.id), '') : con(t.creditosFlow, t.creditosQueQuedan, '')
+    case 'timeline_leer':
+      return con(t.leeLinea, i.video)
+    case 'timeline_estado':
+      return con(t.estadoVideo, i.video)
+    case 'timeline_acciones': {
+      const acciones = accionesDe(i).map(deAccion)
+      const iguales = acciones.length > 0 && acciones.every((a) => a.nombre === acciones[0].nombre)
+      if (iguales) return con(acciones[0].nombre, primeros([...new Set(acciones.map((a) => a.que).filter(Boolean))]))
+      return con(t.editaVideo, acciones.length ? t.cambios(acciones.length) : '')
+    }
+  }
+  if (Object.hasOwn(t.herramientas, suya)) {
+    const campo = CAMPO[suya] ?? ''
+    const valor = typeof i[campo] === 'string' ? (i[campo] as string) : ''
+    const nombre = t.herramientas[suya as keyof typeof t.herramientas]
+    return con(nombre, valor, /^(salida|path|notebook_path)$/.test(campo) ? finDeRuta(valor) : undefined)
+  }
+  if (suya.startsWith('browser_')) return con(t.usaNavegador)
+  // Las demás (las de otro MCP, una nueva de un agente): cómo se llama, en palabras, y el primer texto que lleva.
+  const primero = typeof input === 'object' ? Object.values(i).find((v) => typeof v === 'string') : String(input ?? '')
+  const palabras = enPalabras(suya)
+  return {
+    ...con(t.usaHerramienta, [palabras, primero].filter(Boolean).join(' · '), palabras),
+    desconocida: true
   }
 }
 

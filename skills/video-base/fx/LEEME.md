@@ -74,6 +74,13 @@ de tramo.
 | `LightLeak` | overlay | Fugas de luz cálidas derivando (ciclo `dur` cuadros) | `intensidad`, `dur` |
 | `Letterbox` | overlay en Sequence | Barras de cine que entran y se quedan | `dur`, `alto`, `color` |
 
+## Las piezas que también son efectos del Editor
+
+`Viñeta`, `Letterbox`, `ZoomCorte` y `BarridoCorte` se ponen también encima de un proyecto del Editor de clips. Lo que
+dibujan está una sola vez, en `mascaras.mjs` (`mascaraDeEfecto`: de cada píxel, cuánto tapa en ese momento), y lo usan
+la pieza (con `Mascara.tsx`), el export (`scripts/efectos.mjs`) y la vista previa. Para cambiar cómo se ve una, se
+cambia ahí. Van en segundos y en partes del cuadro: a 30 fps, los cuadros de `dur` son los de siempre.
+
 ## Reglas de uso
 
 - **El acento manda**: `color`/`dir`/`intensidad` se pasan desde el `acento` y el ánimo del
@@ -84,4 +91,5 @@ de tramo.
 - **`dur` en cuadros** del video (30 fps en todos los estilos): 8–12 para cortes, 10–14
   para transiciones de escena.
 - La demo que lo prueba todo está en `prueba/` (`Demo.tsx`): 6 escenas, 6 transiciones,
-  4 overlays y todos los efectos en 12 s — se renderiza con `remotion render src/index.ts Demo`.
+  4 overlays y todos los efectos en 12 s — se renderiza con `remotion render src/index.ts Demo`. Su `src/fx/` es una
+  copia de `src/`: tras cambiar el kit, `python ../scripts/fx.py traer` desde `prueba/`.

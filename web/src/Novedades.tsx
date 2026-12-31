@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { bienvenidaPendiente } from './Bienvenida'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { rico, useIdioma, useTextos } from './idioma'
+import { emitir, escuchar } from './senales'
+import { recordar } from './recordado'
 import './Novedades.css'
 
 /**
@@ -10,13 +13,13 @@ import './Novedades.css'
  * cero tiene la bienvenida y no la ve. La guía avisa que terminó con `postMessage`; también se cierra con la X, Escape o
  * un clic fuera.
  * «Ver novedades» en Opciones la abre de nuevo, también en el navegador de desarrollo.
- * Para la guía de otra versión: su página en `web/public/novedades/` y su número aquí.
+ * Para la guía de otra versión: su página en `web/public/novedades/`, su número aquí y si tiene la inglesa
+ * (`<VERSION>.en.html`); sin ella, en inglés sale la española.
  */
-const VERSION = '0.7.8'
+const VERSION = '0.8.0'
+const EN_INGLES: boolean = true
 const VISTA = 'hermit-novedades-vistas'
-const ABRIR = 'hermit-novedades-abrir'
-export const NOVEDADES_CERRADAS = 'hermit-novedades-cerradas'
-export const abrirNovedades = () => dispatchEvent(new Event(ABRIR))
+export const abrirNovedades = () => emitir('novedades-abrir')
 
 const vista = () => {
   try {
@@ -25,18 +28,16 @@ const vista = () => {
     return true
   }
 }
-const marcar = () => {
-  try {
-    localStorage.setItem(VISTA, VERSION)
-  } catch {
-    // Sin almacenamiento: solo se ve esta vez.
-  }
-}
+const marcar = () => recordar(VISTA, VERSION)
 
 /** Si la guía va a salir al abrir Hermit. */
 export const novedadesPendiente = () => !!window.hermit && !vista() && !bienvenidaPendiente()
 
 export function Novedades() {
+  const t = useTextos('marco')
+  const base = useTextos('base')
+  const idioma = useIdioma()
+  const pagina = EN_INGLES && idioma === 'en' ? `${VERSION}.en` : VERSION
   const [abierta, setAbierta] = useState(() => {
     if (!window.hermit || vista()) return false
     // Instaló de cero: lo nuevo para ella es todo, y eso lo cuenta la bienvenida.
@@ -46,9 +47,7 @@ export function Novedades() {
   const marco = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
-    const abrir = () => setAbierta(true)
-    addEventListener(ABRIR, abrir)
-    return () => removeEventListener(ABRIR, abrir)
+    return escuchar('novedades-abrir', () => setAbierta(true))
   }, [])
 
   useEffect(() => {
@@ -56,35 +55,33 @@ export function Novedades() {
     const alMensaje = (e: MessageEvent) => {
       if (e.source === marco.current?.contentWindow && e.data === 'hermit-novedades-cerrar') cerrar()
     }
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cerrar()
-    }
     addEventListener('message', alMensaje)
-    addEventListener('keydown', alPulsar)
-    return () => {
-      removeEventListener('message', alMensaje)
-      removeEventListener('keydown', alPulsar)
-    }
+    return () => removeEventListener('message', alMensaje)
   }, [abierta])
 
   function cerrar() {
     marcar()
     setAbierta(false)
-    dispatchEvent(new Event(NOVEDADES_CERRADAS))
   }
 
   if (!abierta) return null
-  return createPortal(
-    <div className="novedades" onClick={(e) => e.target === e.currentTarget && cerrar()}>
+  return (
+    <Dialogo titulo={t.novedades(VERSION)} clase="novedades" onCerrar={cerrar}>
       <span className="nov-sello">
         <img src="/icon.svg" alt="" />
-        Novedades <b>Hermit {VERSION}</b>
+        {rico(t.novedadesSello(VERSION), { b: (x) => <b>{x}</b> })}
       </span>
-      <iframe ref={marco} className="nov-marco" src={`/novedades/${VERSION}.html`} title={`Lo nuevo de la ${VERSION}`} allow="autoplay" onLoad={() => marco.current?.focus()} />
-      <button className="nov-cerrar" onClick={cerrar} aria-label="Cerrar" title="Cerrar (Esc)">
+      <iframe
+        ref={marco}
+        className="nov-marco"
+        src={`/novedades/${pagina}.html`}
+        title={t.novedadesGuia(VERSION)}
+        allow="autoplay"
+        onLoad={() => marco.current?.focus()}
+      />
+      <button className="nov-cerrar" onClick={cerrar} aria-label={base.cerrar} title={t.cerrarEsc}>
         <Icono de="cerrar" />
       </button>
-    </div>,
-    document.body
+    </Dialogo>
   )
 }

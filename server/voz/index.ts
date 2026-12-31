@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { ErrorConClave, primeraLinea } from '../../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
@@ -7,15 +8,42 @@ import { fileURLToPath } from 'node:url'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Browser, Page } from 'playwright-core'
 import { WebSocket } from 'ws'
+import { z } from 'zod'
 import { conectarCDP } from '../playwright.ts'
-import { type EstadoVoz, NAVEGADOR_VOZ, type ProveedorVoz, type TrabajoVoz, type VozApi, type VozStudio } from '../../shared/types.ts'
+import {
+  type Encargo,
+  type EstadoVoz,
+  NAVEGADOR_VOZ,
+  type ProveedorVoz,
+  type TrabajoVoz,
+  type VozStudio
+} from '../../shared/types.ts'
+import type { IdiomaPieza } from '../../shared/idioma.ts'
 import { VENTA } from '../../shared/venta.ts'
-import { juntarVoces, MOTORES, motorDe, segundosWav, textoParaVoz, vocesDeLista, vocesDelPanel } from '../../shared/voz.ts'
-import { chromiumParaGoogle, lanzarChromium, matarNavegador, nombreDe, paginaNueva, SIN_CHROMIUM, SIN_VENTANA } from '../chromium.ts'
+import {
+  juntarVoces,
+  MOTORES,
+  motorDe,
+  segundosWav,
+  textoParaVoz,
+  vocesDeLista,
+  vocesDelPanel
+} from '../../shared/voz.ts'
+import {
+  chromiumParaGoogle,
+  lanzarChromium,
+  matarNavegador,
+  nombreDe,
+  paginaNueva,
+  SIN_CHROMIUM,
+  SIN_VENTANA
+} from '../chromium.ts'
 import { guardar } from '../disco.ts'
-import { bytes, cuerpo } from '../http.ts'
+import { bytes, cuerpo, falla, responderError } from '../http.ts'
 import { integrado } from '../navegador-agente.ts'
-import { vozPorApi } from './apis.ts'
+import { textos } from '../textos/index.ts'
+import { decir, fallo, vozPorApi } from './apis.ts'
+import { botonDeBajar, controlesALaVista } from './descarga.ts'
 import { enviarAudio, muestras } from './muestras.ts'
 
 /**
@@ -36,7 +64,8 @@ import { enviarAudio, muestras } from './muestras.ts'
  * desde el último WAV de ese sitio (`.huella`), no se pide nada.
  *
  * Los botones se buscan por su texto en inglés, que es como sale AI Studio en cualquier idioma de la cuenta (solo
- * cambian los de la cuenta y el de cerrar el panel). Si la página cambia, falla con una captura en `data/voz/error.png`.
+ * cambian los de la cuenta y el de cerrar el panel). Si la página cambia, falla con una captura en `data/voz/error.png`
+ * y los nombres de sus controles en `error.txt`.
  *
  * Las voces de Fish Audio y ElevenLabs (`fish:<id>`, `elevenlabs:<id>`) van por su API, con la llave de cada quien
  * (`apis.ts`): no pasan por la página ni esperan su fila, y dejan el WAV en el mismo sitio, con la misma huella.
@@ -48,7 +77,6 @@ const URL_VOZ = 'https://aistudio.google.com/generate-speech'
  * aceptar sus términos, y hasta entonces no deja generar. Solo se aceptan a mano, en la ventana donde se entra.
  */
 const BIENVENIDA = /^https:\/\/aistudio\.google\.com\/(onboarding|welcome)\b/
-const SIN_BIENVENIDA = 'AI Studio te pide aceptar sus términos la primera vez. Pulsa «Conectar con Google» (Opciones → Voz) y acéptalos en la ventana que se abre: se cierra sola al terminar.'
 const ENTRAR = `https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent(URL_VOZ)}`
 /** El del script con que El Diff generaba antes la voz: si dejó abierto su Edge, con el mismo perfil, se usa ese. */
 const PUERTO = 9336
@@ -66,11 +94,109 @@ const PRUEBA_MAXIMA = 240
 /** Cuántas pruebas se guardan en `data/voz/pruebas`. */
 const PRUEBAS_GUARDADAS = 80
 
-type Trabajo = TrabajoVoz & { texto: string; salida: string; huella: string }
-type Cookie = { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite?: string; partitionKey?: unknown }
+/** `fallo`: lo que se atrapó, que a la persona se le dice en su idioma; `error` va en español, para el agente. */
+type Trabajo = TrabajoVoz & { texto: string; salida: string; huella: string; fallo?: unknown }
+type Cookie = {
+  name: string
+  value: string
+  domain: string
+  path: string
+  expires: number
+  httpOnly: boolean
+  secure: boolean
+  sameSite?: string
+  partitionKey?: unknown
+}
 
-/** Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. */
-export function voz(app: string) {
+// ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
+// Con la forma que mandan sus clientes: `web/src/Voz.tsx`, `web/src/ElegirVoz.tsx`, el MCP `voz` (`mcp.mjs`) y los
+// scripts de voz de las skills (`voz.py`, `voz_tts.py`, `hacer.py` de El Diff).
+
+/**
+ * `POST /api/voz/generar`: el texto (o el archivo con él), la voz y el `.wav` donde va. `hilo` y `pedidoEnElChat` solo los
+ * manda el MCP: con ellos manda lo que el usuario eligió para ese hilo (`vozDelHilo`).
+ */
+const PedidoVoz = z.object({
+  texto: z.string().optional(),
+  archivo: z.string().optional(),
+  voz: z.string().optional(),
+  salida: z.string().optional(),
+  hilo: z.string().optional(),
+  pedidoEnElChat: z.boolean().optional()
+})
+
+/** `POST /api/voz/probar`: una frase con una voz, para oírla antes de elegirla. */
+const PruebaVoz = z.object({ texto: z.string().optional(), voz: z.string().optional() })
+
+/** `POST /api/voz/:motor/elegir`: una voz de la biblioteca (`VozApi`), como la dio la búsqueda. */
+const VozElegida = z.object({
+  voz: z
+    .object({
+      id: z.string(),
+      nombre: z.string(),
+      descripcion: z.string().optional(),
+      muestra: z.string().optional(),
+      usos: z.number().optional()
+    })
+    .optional()
+})
+
+/** `POST /api/voz/:motor/quitar`: el id de una voz tuya. */
+const VozQuitada = z.object({ id: z.string() })
+
+/** `POST /api/voz/:motor/llave`: la llave nueva, o `null` para quitarla. */
+const Llave = z.object({ llave: z.string().nullish() })
+
+/** `POST /api/voz/:motor/clonar`: la grabación, con su tope; lo que pasa se corta mientras llega, con 413. */
+const GRABACION = {
+  max: 25e6,
+  get aviso() {
+    return textos('voz').grabacionGrande
+  }
+}
+
+// texto-fijo: lo lee el agente
+/** Lo que cierra cada aviso de que un pedido del agente no es lo que eligió el usuario (también los de Flow). */
+export const SOLO_SI_LO_PIDIO =
+  'No se generó ni se gastó nada. Solo si el usuario pidió este cambio en el chat, repite la llamada con `pedidoEnElChat: true`; por tu cuenta, no.'
+
+const mismaVoz = (a: string, b: string) =>
+  motorDe(a).motor === 'ai-studio' ? a.toLowerCase() === b.toLowerCase() : a === b
+
+/**
+ * La voz de un pedido del agente: la que puso o, si no puso ninguna, la que el usuario eligió para el hilo. Si puso otra, o
+ * el usuario dijo que la manda él, `error`: así una elección que el agente olvidó no gasta nada.
+ */
+function vozDelHilo(
+  pedida: string | undefined,
+  elegida: Encargo['voz'],
+  pedidoEnElChat = false
+): { voz?: string; error?: string } {
+  if (!elegida || (pedidoEnElChat && pedida)) return { voz: pedida }
+  if (!elegida.id) {
+    if (pedidoEnElChat) return {}
+    // texto-fijo: lo lee el agente
+    return {
+      error: `El usuario eligió mandar él la voz: no la generes, pídesela como diga tu skill. ${SOLO_SI_LO_PIDIO}`
+    }
+  }
+  if (!pedida || mismaVoz(pedida, elegida.id)) return { voz: elegida.id }
+  const cual = elegida.nombre ? `«${elegida.nombre}» (${elegida.id})` : elegida.id
+  // texto-fijo: lo lee el agente
+  return {
+    error: `El usuario eligió la voz ${cual} para este hilo: repite sin \`voz\` y sale con ella. ${SOLO_SI_LO_PIDIO}`
+  }
+}
+
+/**
+ * Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. `encargoDe`: lo que el
+ * usuario tiene elegido en un hilo (`Sessions.encargoDe`). `idiomaDe`: en qué idioma va lo que hace.
+ */
+export function voz(
+  app: string,
+  encargoDe: (hilo: string) => Encargo | undefined = () => undefined,
+  idiomaDe: (hilo: string) => IdiomaPieza | undefined = () => undefined
+) {
   const carpeta = join(app, 'data', 'voz')
   const descargas = join(carpeta, 'descargas')
   // El perfil del Edge donde se entra con Google. El del script viejo de El Diff ya tiene la sesión: se usa mientras no
@@ -89,8 +215,11 @@ export function voz(app: string) {
   let cuenta: string | null = guardada.correo ?? null
   let voces: VozStudio[] = guardada.voces ?? []
   let conectando = false
-  let error: string | undefined
-  const guardarCuenta = () => (mkdirSync(carpeta, { recursive: true }), guardar(archivoCuenta, JSON.stringify({ correo: cuenta, voces }, null, 1)))
+  /** Lo último que falló al conectar, como se atrapó. */
+  let error: unknown
+  const guardarCuenta = () => (
+    mkdirSync(carpeta, { recursive: true }), guardar(archivoCuenta, JSON.stringify({ correo: cuenta, voces }, null, 1))
+  )
 
   const apis = vozPorApi(carpeta)
   const deMuestra = muestras(carpeta)
@@ -124,12 +253,19 @@ export function voz(app: string) {
 
   // ── Edge, con el perfil donde se entra ──────────────────────────────────────────────────────────────────────────
 
-  const responde = () => fetch(`http://127.0.0.1:${PUERTO}/json/version`).then((r) => r.ok, () => false)
+  const responde = () =>
+    fetch(`http://127.0.0.1:${PUERTO}/json/version`).then(
+      (r) => r.ok,
+      () => false
+    )
   /** ¿Le queda alguna ventana? En Mac, cerrar la ventana no cierra el navegador. */
   const conVentana = () =>
     fetch(`http://127.0.0.1:${PUERTO}/json/list`)
       .then((r) => r.json() as Promise<{ type: string }[]>)
-      .then((l) => l.some((t) => t.type === 'page'), () => false)
+      .then(
+        (l) => l.some((t) => t.type === 'page'),
+        () => false
+      )
   /**
    * ¿Ya volvió a AI Studio, y no a su bienvenida? Google pone la sesión antes de llegar ahí, y lo que falta lo pone al
    * llegar.
@@ -137,7 +273,13 @@ export function voz(app: string) {
   const enAIStudio = () =>
     fetch(`http://127.0.0.1:${PUERTO}/json/list`)
       .then((r) => r.json() as Promise<{ type: string; url: string }[]>)
-      .then((l) => l.some((t) => t.type === 'page' && t.url.startsWith('https://aistudio.google.com/') && !BIENVENIDA.test(t.url)), () => false)
+      .then(
+        (l) =>
+          l.some(
+            (t) => t.type === 'page' && t.url.startsWith('https://aistudio.google.com/') && !BIENVENIDA.test(t.url)
+          ),
+        () => false
+      )
 
   /**
    * Abre Edge con el perfil, si no lo estaba. `ventana`, con `url`, para entrar: ahí no se engancha Playwright (que toca
@@ -155,7 +297,18 @@ export function voz(app: string) {
     const extra = ventana ? [url] : [...SIN_VENTANA, 'about:blank']
     // `--disable-sync` evita el diálogo «Se están sincronizando los datos» de Edge, que bloquea la ventana visible.
     const abrir = async () => {
-      lanzarChromium(edge, [`--remote-debugging-port=${PUERTO}`, `--user-data-dir=${perfil()}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', ...extra], ventana)
+      lanzarChromium(
+        edge,
+        [
+          `--remote-debugging-port=${PUERTO}`,
+          `--user-data-dir=${perfil()}`,
+          '--no-first-run',
+          '--no-default-browser-check',
+          '--disable-sync',
+          ...extra
+        ],
+        ventana
+      )
       for (let i = 0; i < 40 && !(await responde()); i++) await espera(500)
       return responde()
     }
@@ -163,7 +316,7 @@ export function voz(app: string) {
       // Si no abrió, un Edge zombie puede seguir vivo con este perfil (o con el puerto): se mata y se reintenta una vez.
       matarNavegador(perfil())
       await espera(1000)
-      if (!(await abrir())) throw new Error(`${nombreEdge()} no abrió.`)
+      if (!(await abrir())) throw fallo('noAbrio', nombreEdge())
     }
   }
 
@@ -186,14 +339,16 @@ export function voz(app: string) {
 
   /** Un comando a Edge por CDP, sin Playwright ni tocar sus pestañas. */
   async function alNavegador<T>(metodo: string): Promise<T> {
-    const { webSocketDebuggerUrl } = (await (await fetch(`http://127.0.0.1:${PUERTO}/json/version`)).json()) as { webSocketDebuggerUrl: string }
+    const { webSocketDebuggerUrl } = (await (await fetch(`http://127.0.0.1:${PUERTO}/json/version`)).json()) as {
+      webSocketDebuggerUrl: string
+    }
     const ws = new WebSocket(webSocketDebuggerUrl)
     try {
       return await new Promise<T>((ok, mal) => {
         // Sin respuesta en 10 s el comando se da por fallido: un Edge colgado no puede dejarnos esperando siempre.
         const limite = setTimeout(() => {
           ws.close()
-          mal(new Error('Edge no respondió al comando.'))
+          mal(fallo('edgeSinRespuesta'))
         }, 10_000)
         ws.once('open', () => ws.send(JSON.stringify({ id: 1, method: metodo })))
         ws.on('message', (d) => {
@@ -204,7 +359,7 @@ export function voz(app: string) {
           }
         })
         ws.once('error', (e) => (clearTimeout(limite), mal(e)))
-        ws.once('close', () => (clearTimeout(limite), mal(new Error('Edge se cerró.'))))
+        ws.once('close', () => (clearTimeout(limite), mal(fallo('edgeCerrado'))))
       })
     } finally {
       ws.close()
@@ -274,7 +429,12 @@ export function voz(app: string) {
       return {
         page,
         // El relevo anota la carpeta antes de pasarle el comando a Electron, que puede no tenerlo: basta con eso.
-        bajarA: async (c) => void (await (await b.newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: c }).catch(() => {})),
+        bajarA: async (c) =>
+          void (await (
+            await b.newBrowserCDPSession()
+          )
+            .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: c })
+            .catch(() => {})),
         soltar: async () => {
           await page.goto('about:blank').catch(() => {})
           await b.close().catch(() => {})
@@ -285,7 +445,10 @@ export function voz(app: string) {
     const page = await paginaNueva(b)
     return {
       page,
-      bajarA: async (c) => void (await (await b.newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: c, eventsEnabled: true })),
+      bajarA: async (c) =>
+        void (await (
+          await b.newBrowserCDPSession()
+        ).send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: c, eventsEnabled: true })),
       soltar: async () => {
         await page.close().catch(() => {})
         if (!fila.length) await cerrarEdge()
@@ -315,7 +478,7 @@ export function voz(app: string) {
       if (BIENVENIDA.test(page.url())) {
         cuenta = null
         guardarCuenta()
-        throw new Error(SIN_BIENVENIDA)
+        throw fallo('bienvenida')
       }
       const correo = page.url().startsWith('https://accounts.google.com/') ? null : await correoDe(page)
       if (correo) {
@@ -326,10 +489,11 @@ export function voz(app: string) {
       if (intento === 0 && integrado()?.voz && (await copiarSesion().catch(() => false))) continue
       cuenta = null
       guardarCuenta()
-      throw new Error('AI Studio ya no tiene tu sesión de Google. Conecta tu cuenta otra vez (Opciones → Voz).')
+      throw fallo('sinSesion')
     }
     const caja = page.locator('textarea[aria-label="Speech block text"]').first()
-    if (!(await caja.isVisible().catch(() => false))) await page.getByText('Create new dialog', { exact: true }).first().click({ timeout: 30_000 })
+    if (!(await caja.isVisible().catch(() => false)))
+      await page.getByText('Create new dialog', { exact: true }).first().click({ timeout: 30_000 })
     await caja.waitFor({ timeout: 20_000 })
     return caja
   }
@@ -355,12 +519,15 @@ export function voz(app: string) {
     if ((await vozPuesta(page)).toLowerCase() === nombre.toLowerCase()) return vozPuesta(page)
     await conPanel(page, async (panel) => {
       await panel.locator('input[aria-label="Search voices"]').fill(nombre)
-      const boton = panel.locator('button[aria-label]').filter({ hasText: new RegExp(`^\\s*${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') }).first()
+      const boton = panel
+        .locator('button[aria-label]')
+        .filter({ hasText: new RegExp(`^\\s*${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') })
+        .first()
       await boton.click({ timeout: 15_000 })
       await page.waitForTimeout(500)
     })
     const puesta = await vozPuesta(page)
-    if (puesta.toLowerCase() !== nombre.toLowerCase()) throw new Error(`AI Studio no tiene la voz «${nombre}» (quedó «${puesta}»). Mira las que hay con la herramienta voces.`)
+    if (puesta.toLowerCase() !== nombre.toLowerCase()) throw fallo('noEstaEnStudio', nombre, puesta)
     return puesta
   }
 
@@ -380,7 +547,10 @@ export function voz(app: string) {
           await p.page.waitForTimeout(1500)
         }
         try {
-          for (const [g, cual] of [['mujer', 'Feminine'], ['hombre', 'Masculine']] as const) {
+          for (const [g, cual] of [
+            ['mujer', 'Feminine'],
+            ['hombre', 'Masculine']
+          ] as const) {
             await genero(cual)()
             porGenero[g] = vocesDeLista(await panel.innerText())
           }
@@ -411,7 +581,12 @@ export function voz(app: string) {
     error = undefined
     try {
       // Una sesión vieja en el perfil también se copia, pero AI Studio no abre con ella: entonces se entra otra vez.
-      const lista = (await enTurno(copiarSesion)) && (await enTurno(leerVoces).then(() => !!cuenta, () => false))
+      const lista =
+        (await enTurno(copiarSesion)) &&
+        (await enTurno(leerVoces).then(
+          () => !!cuenta,
+          () => false
+        ))
       if (!lista) {
         await lanzarEdge(true)
         // Se cierra cuando lleva unos 4 s en AI Studio con la sesión: a una cuenta nueva, AI Studio la abre y un momento
@@ -421,17 +596,24 @@ export function voz(app: string) {
         for (let i = 0, seguidas = 0; i < 400 && !sesion; i++) {
           await espera(1500)
           if (!(await conVentana())) break
-          seguidas = (await enAIStudio()) && (await cookiesDeEdge().then((c) => c.sesion, () => false)) ? seguidas + 1 : 0
+          seguidas =
+            (await enAIStudio()) &&
+            (await cookiesDeEdge().then(
+              (c) => c.sesion,
+              () => false
+            ))
+              ? seguidas + 1
+              : 0
           sesion = seguidas >= 3
         }
         await cerrarEdge()
-        if (!sesion) throw new Error(`No entraste con Google en ${nombreEdge()}. Vuelve a intentarlo.`)
-        if (!(await enTurno(copiarSesion))) throw new Error(`${nombreEdge()} no guardó la sesión de Google. Vuelve a intentarlo.`)
+        if (!sesion) throw fallo('noEntraste', nombreEdge())
+        if (!(await enTurno(copiarSesion))) throw fallo('sesionSinGuardar', nombreEdge())
         await enTurno(leerVoces)
       }
-      if (!cuenta) throw new Error('AI Studio no abrió con tu cuenta de Google.')
+      if (!cuenta) throw fallo('studioNoAbrio')
     } catch (e) {
-      error = mensaje(e)
+      error = e
     } finally {
       conectando = false
     }
@@ -447,7 +629,10 @@ export function voz(app: string) {
     if (ventana?.voz)
       await enTurno(async () => {
         const b = await conectarCDP(`ws://127.0.0.1:${ventana.puerto}/${ventana.secreto}/${NAVEGADOR_VOZ}`)
-        await b.contexts()[0].clearCookies().catch(() => {})
+        await b
+          .contexts()[0]
+          .clearCookies()
+          .catch(() => {})
         await b.close().catch(() => {})
       })
     await enTurno(async () => {
@@ -474,20 +659,20 @@ export function voz(app: string) {
       rmSync(bajada, { recursive: true, force: true })
       mkdirSync(bajada, { recursive: true })
       await p.bajarA(bajada)
-      const respuesta = p.page.waitForResponse((r) => r.url().includes('MakerSuiteService/GenerateContent'), { timeout: 15 * 60_000 })
+      const respuesta = p.page.waitForResponse((r) => r.url().includes('MakerSuiteService/GenerateContent'), {
+        timeout: 15 * 60_000
+      })
       await p.page.locator('button:has-text("Run")').last().click()
       const r = await respuesta
       if (r.status() !== 200) {
         await p.page.waitForTimeout(1500)
-        throw new Error(`AI Studio no generó la voz (${r.status()}${(await avisos(p.page)) || ''}). Si es la cuota del día, pide la voz al usuario.`)
+        throw fallo('noGenero', r.status(), await avisos(p.page))
       }
       // Llega por partes (la página ya reproduce el principio): Download baja lo que haya, así que se espera a que acabe.
       const corte = await r.finished()
-      if (corte) throw new Error(`AI Studio cortó la voz a medias (${corte}). Vuelve a pedirla una vez; si se repite, pide la voz al usuario.`)
-      const bajar = p.page.getByRole('button', { name: 'Download' }).first()
-      await bajar.waitFor({ timeout: 120_000 }).catch(async () => {
-        throw new Error(`AI Studio no dio el audio${(await avisos(p.page)) || ''}.`)
-      })
+      if (corte) throw fallo('cortada', String(corte))
+      const bajar = await botonDeBajar(p.page, 120_000)
+      if (!bajar) throw fallo('sinAudio', await avisos(p.page))
       // El botón sale antes de que el audio esté listo, y ese primer clic no baja nada: se repite hasta que baje.
       let wav: { ruta: string; segundos: number } | null = null
       for (let i = 0; i < 10 && !wav; i++) {
@@ -498,7 +683,7 @@ export function voz(app: string) {
           wav = completo(bajada)
         }
       }
-      if (!wav) throw new Error('El WAV de AI Studio no bajó.')
+      if (!wav) throw fallo('noBajo')
       mkdirSync(dirname(t.salida), { recursive: true })
       copyFileSync(wav.ruta, t.salida)
       guardar(`${t.salida}.huella`, t.huella)
@@ -507,8 +692,10 @@ export function voz(app: string) {
       t.estado = 'lista'
     } catch (e) {
       t.estado = 'error'
-      t.error = mensaje(e)
+      t.error = primeraLinea(e)
+      t.fallo = e
       await p.page.screenshot({ path: join(carpeta, 'error.png') }).catch(() => {})
+      guardar(join(carpeta, 'error.txt'), await controlesALaVista(p.page).catch(() => ''))
     } finally {
       rmSync(bajada, { recursive: true, force: true })
       await p.soltar()
@@ -552,7 +739,8 @@ export function voz(app: string) {
       t.estado = 'lista'
     } catch (e) {
       t.estado = 'error'
-      t.error = mensaje(e)
+      t.error = primeraLinea(e)
+      t.fallo = e
     } finally {
       porApi--
     }
@@ -560,20 +748,41 @@ export function voz(app: string) {
 
   function pedir(texto: string, nombre: string, salida: string): Trabajo {
     const huella = createHash('sha1').update(`${nombre.toLowerCase()}\n${texto}`).digest('hex')
-    const t: Trabajo = { id: randomBytes(6).toString('hex'), estado: 'en-fila', voz: nombre, palabras: texto.split(/\s+/).length, texto, salida, huella }
+    const t: Trabajo = {
+      id: randomBytes(6).toString('hex'),
+      estado: 'en-fila',
+      voz: nombre,
+      palabras: texto.split(/\s+/).length,
+      texto,
+      salida,
+      huella
+    }
     trabajos.set(t.id, t)
     // Los de hace rato ya los recogió su agente.
     for (const id of [...trabajos.keys()].slice(0, -100)) trabajos.delete(id)
-    const igual = existsSync(salida) && existsSync(`${salida}.huella`) && readFileSync(`${salida}.huella`, 'utf8') === huella
+    const igual =
+      existsSync(salida) && existsSync(`${salida}.huella`) && readFileSync(`${salida}.huella`, 'utf8') === huella
     const segundos = igual ? segundosWav(readFileSync(salida)) : null
-    if (segundos) return Object.assign(t, { estado: 'lista', archivo: salida, segundos: Math.round(segundos * 10) / 10 })
+    if (segundos)
+      return Object.assign(t, { estado: 'lista', archivo: salida, segundos: Math.round(segundos * 10) / 10 })
     if (motorDe(nombre).motor !== 'ai-studio') void generarPorApi(t)
     else fila.push(t), void seguir()
     return t
   }
 
-  const publico = ({ texto: _t, salida: _s, huella: _h, ...t }: Trabajo): TrabajoVoz => t
-  const estado = (): EstadoVoz => ({ cuenta, conectando, navegador: nombreEdge(), voces, enFila: fila.length + (trabajando ? 1 : 0) + porApi, ...(error ? { error } : {}), motores: apis.estado() })
+  const publico = ({ texto: _t, salida: _s, huella: _h, fallo: _f, ...t }: Trabajo): TrabajoVoz => t
+  /** Lo que falló, para el agente: en español, como todo lo que lee. */
+  const alAgente = (e: unknown) => ({ error: primeraLinea(e) })
+  const estado = (comoSeDice: (e: unknown) => { error: string } = decir, ingles = false): EstadoVoz => ({
+    cuenta,
+    conectando,
+    navegador: nombreEdge(),
+    voces,
+    enFila: fila.length + (trabajando ? 1 : 0) + porApi,
+    ...(error ? comoSeDice(error) : {}),
+    motores: apis.estado(comoSeDice, ingles),
+    ...(ingles ? { idioma: 'en' as const } : {})
+  })
 
   // ── La API ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -584,119 +793,178 @@ export function voz(app: string) {
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(datos))
     }
-    if (path === '/api/voz' && metodo === 'GET') return enviar(200, estado()), true
+    // Para qué pieza son las voces: la app dice su idioma (`?idioma=en`) o su hilo, y el MCP, el hilo. Sin eso, español.
+    const pieza = new URL(req.url ?? '', 'http://x').searchParams
+    const suHilo = pieza.get('hilo')
+    const ingles = (pieza.get('idioma') ?? (suHilo ? idiomaDe(suHilo) : undefined)) === 'en'
+    const verEstado = (comoSeDice = decir) => estado(comoSeDice, ingles)
+    if (path === '/api/voz' && metodo === 'GET') {
+      // Con la biblioteca caída, el menú sale sin ellas en vez de esperarla.
+      if (ingles) await Promise.race([apis.prepararIngles(), espera(8000)])
+      // Lo piden la app (`?para=persona`, `web/src/Voz.tsx`) y el MCP de los agentes, que lee sus errores en español.
+      const persona = new URL(req.url ?? '', 'http://x').searchParams.get('para') === 'persona'
+      return (enviar(200, verEstado(persona ? decir : alAgente)), true)
+    }
     if (path === '/api/voz/conectar' && metodo === 'POST') {
       void conectar()
-      return enviar(200, { ...estado(), conectando: true }), true
+      return (enviar(200, { ...verEstado(), conectando: true }), true)
     }
     if (path === '/api/voz/desconectar' && metodo === 'POST') {
       await desconectar()
-      return enviar(200, estado()), true
+      return (enviar(200, verEstado()), true)
     }
     if (path === '/api/voz/voces' && metodo === 'POST') {
-      if (!cuenta) return enviar(409, { error: 'Sin cuenta de Google conectada.' }), true
+      if (!cuenta) return responderError(res, falla(409, 'voz', 'sinCuenta'))
       try {
         await enTurno(leerVoces)
-        return enviar(200, estado()), true
+        return (enviar(200, verEstado()), true)
       } catch (e) {
-        return enviar(500, { error: mensaje(e) }), true
+        return (enviar(500, decir(e)), true)
       }
     }
     if (path === '/api/voz/generar' && metodo === 'POST') {
-      const d = await cuerpo<{ texto?: string; archivo?: string; voz?: string; salida?: string }>(req)
+      const d = await cuerpo(req, PedidoVoz)
+      const hilo = d.hilo?.trim()
+      const suya = vozDelHilo(d.voz?.trim() || undefined, hilo ? encargoDe(hilo)?.voz : undefined, d.pedidoEnElChat)
+      if (suya.error) return (enviar(409, { error: suya.error }), true)
       let texto = d.texto?.trim()
       // Un guion en Markdown se narra como lo copia «Copiar»: sin títulos ni encabezados.
       if (!texto && d.archivo) {
-        if (!isAbsolute(d.archivo) || !existsSync(d.archivo)) return enviar(400, { error: `No encuentro ${d.archivo}: pasa su ruta absoluta.` }), true
+        if (!isAbsolute(d.archivo) || !existsSync(d.archivo))
+          // texto-fijo: lo lee el agente
+          return (enviar(400, { error: `No encuentro ${d.archivo}: pasa su ruta absoluta.` }), true)
         const crudo = readFileSync(d.archivo, 'utf8')
         texto = (/\.md$/i.test(d.archivo) ? textoParaVoz(crudo) : crudo).trim()
       }
-      if (!texto || !d.voz?.trim() || !d.salida || !isAbsolute(d.salida) || !/\.wav$/i.test(d.salida))
-        return enviar(400, { error: 'Pide el texto (o el archivo con él), la voz y la ruta absoluta del .wav donde va.' }), true
-      const { motor } = motorDe(d.voz)
+      if (!texto || !suya.voz || !d.salida || !isAbsolute(d.salida) || !/\.wav$/i.test(d.salida))
+        return (
+          // texto-fijo: lo lee el agente
+          enviar(400, { error: 'Pide el texto (o el archivo con él), la voz y la ruta absoluta del .wav donde va.' }),
+          true
+        )
+      const { motor } = motorDe(suya.voz)
       if (motor !== 'ai-studio' && !apis.tieneLlave(motor))
-        return enviar(409, { error: `No hay llave de ${MOTORES[motor]}: que el usuario la ponga en Opciones → Voz. Mientras, pídele la voz.` }), true
+        return (
+          enviar(409, {
+            // texto-fijo: lo lee el agente
+            error: `No hay llave de ${MOTORES[motor]}: que el usuario la ponga en Opciones → Voz. Mientras, pídele la voz.`
+          }),
+          true
+        )
       if (motor === 'ai-studio' && !cuenta)
-        return enviar(409, { error: 'No hay cuenta de Google conectada para AI Studio: que el usuario la conecte en Opciones → Voz (o en el selector Voz del compositor). Mientras, pídele la voz.' }), true
-      return enviar(200, publico(pedir(texto, d.voz.trim(), resolve(d.salida)))), true
+        return (
+          enviar(409, {
+            // texto-fijo: lo lee el agente
+            error:
+              'No hay cuenta de Google conectada para AI Studio: que el usuario la conecte en Opciones → Voz (o en el selector Voz del compositor). Mientras, pídele la voz.'
+          }),
+          true
+        )
+      return (enviar(200, publico(pedir(texto, suya.voz, resolve(d.salida)))), true)
     }
     if (await deMuestra.api(req, res, path)) return true
     // Oír una voz con tu frase antes de elegirla (el menú «Voz»): sale una vez y se guarda, la segunda no gasta nada.
     if (path === '/api/voz/probar' && metodo === 'POST') {
-      const d = await cuerpo<{ texto?: string; voz?: string }>(req)
+      const d = await cuerpo(req, PruebaVoz)
       const texto = d.texto?.trim().slice(0, PRUEBA_MAXIMA)
       const nombre = d.voz?.trim()
-      if (!texto || !nombre) return enviar(400, { error: 'Escribe una frase y elige una voz.' }), true
+      if (!texto || !nombre) return responderError(res, falla(400, 'voz', 'pideFrase'))
       const { motor } = motorDe(nombre)
-      if (motor === 'ai-studio' ? !cuenta : !apis.tieneLlave(motor)) return enviar(409, { error: 'Esa voz aún no está conectada.' }), true
+      if (motor === 'ai-studio' ? !cuenta : !apis.tieneLlave(motor))
+        return responderError(res, falla(409, 'voz', 'sinConectar'))
       const huella = createHash('sha1').update(`${nombre.toLowerCase()}\n${texto}`).digest('hex').slice(0, 20)
       const t = pedir(texto, nombre, join(pruebas, `${huella}.wav`))
       const hasta = Date.now() + ESPERA_MAXIMA
       while ((t.estado === 'en-fila' || t.estado === 'generando') && Date.now() < hasta) await espera(300)
       limpiarPruebas()
       // El error de la fila está dicho para el agente; aquí lo lee quien prueba voces.
-      const cuota = motor === 'ai-studio' && /\(429\b/.test(t.error ?? '')
-      if (cuota) return enviar(429, { error: 'AI Studio llegó al límite de hoy con tu cuenta. Oye su muestra (sin tu frase) o prueba una voz de otro motor.' }), true
-      if (t.estado !== 'lista') return enviar(t.estado === 'error' ? 500 : 202, { error: t.error ?? 'Sigue generándose: vuelve a pulsar en un momento.' }), true
-      return enviar(200, { url: `/api/voz/prueba/${huella}.wav`, segundos: t.segundos }), true
+      const e = t.fallo
+      if (e instanceof ErrorConClave && e.clave === 'voz.noGenero' && e.datos?.[0] === 429)
+        return responderError(res, falla(429, 'voz', 'limiteDeHoy'))
+      if (t.estado === 'error') return (enviar(500, decir(e)), true)
+      if (t.estado !== 'lista') return responderError(res, falla(202, 'voz', 'sigueGenerando'))
+      return (enviar(200, { url: `/api/voz/prueba/${huella}.wav`, segundos: t.segundos }), true)
     }
     const prueba = /^\/api\/voz\/prueba\/(\w+)\.wav$/.exec(path)
     if (prueba && metodo === 'GET') {
       const ruta = join(pruebas, `${prueba[1]}.wav`)
-      if (!existsSync(ruta)) return enviar(404, { error: 'Ya no está: vuelve a probarla.' }), true
+      if (!existsSync(ruta)) return responderError(res, falla(404, 'voz', 'pruebaPerdida'))
       enviarAudio(req, res, readFileSync(ruta), 'audio/wav', 86400)
       return true
     }
     // Buscar en toda la biblioteca de Fish Audio, y dejar en el menú la que eliges de ahí.
     if (path === '/api/voz/buscar' && metodo === 'GET') {
       const q = new URL(req.url ?? '', 'http://x').searchParams.get('q')?.trim() ?? ''
-      return enviar(200, q.length < 2 ? [] : await apis.buscar(q)), true
+      return (enviar(200, q.length < 2 ? [] : await apis.buscar(q, ingles)), true)
     }
     const elegir = /^\/api\/voz\/(fish|elevenlabs)\/elegir$/.exec(path)
     if (elegir && metodo === 'POST') {
-      const { voz: v } = await cuerpo<{ voz?: VozApi }>(req)
-      if (!v?.id || !v.nombre) return enviar(400, { error: 'Falta la voz.' }), true
-      apis.elegir(elegir[1] as ProveedorVoz, { id: v.id, nombre: v.nombre, descripcion: v.descripcion ?? '', propia: false, ...(v.muestra ? { muestra: v.muestra } : {}), ...(v.usos ? { usos: v.usos } : {}) })
-      return enviar(200, estado()), true
+      const { voz: v } = await cuerpo(req, VozElegida)
+      if (!v?.id || !v.nombre) return responderError(res, falla(400, 'voz', 'faltaVoz'))
+      apis.elegir(elegir[1] as ProveedorVoz, {
+        id: v.id,
+        nombre: v.nombre,
+        descripcion: v.descripcion ?? '',
+        propia: false,
+        ...(v.muestra ? { muestra: v.muestra } : {}),
+        ...(v.usos ? { usos: v.usos } : {})
+      })
+      return (enviar(200, verEstado()), true)
     }
     // Quitar una voz tuya guardada en esta computadora (las que Fish no dejó crear sin saldo).
     const quitar = /^\/api\/voz\/(fish|elevenlabs)\/quitar$/.exec(path)
     if (quitar && metodo === 'POST') {
+      const { id } = await cuerpo(req, VozQuitada)
       try {
-        const { id } = await cuerpo<{ id?: unknown }>(req)
-        if (typeof id !== 'string') return enviar(400, { error: 'Falta la voz.' }), true
         apis.quitarTuya(quitar[1] as ProveedorVoz, id)
-        return enviar(200, estado()), true
+        return (enviar(200, verEstado()), true)
       } catch (e) {
-        return enviar(400, { error: mensaje(e) }), true
+        return (enviar(400, decir(e)), true)
       }
     }
     // Fish Audio y ElevenLabs: poner o quitar la llave, volver a leer sus voces y clonar la tuya.
     const m = /^\/api\/voz\/(fish|elevenlabs)\/(llave|voces|clonar)$/.exec(path)
     if (m && metodo === 'POST') {
       const motor = m[1] as ProveedorVoz
+      // El cuerpo se lee antes: un cuerpo grande o mal escrito se contesta con su 413 o su 400, no con el de abajo.
+      const { llave } = m[2] === 'llave' ? await cuerpo(req, Llave) : {}
+      const audio = m[2] === 'clonar' ? await bytes(req, GRABACION) : undefined
       try {
-        if (m[2] === 'llave') await apis.guardarLlave(motor, (await cuerpo<{ llave?: string | null }>(req)).llave || null)
+        if (m[2] === 'llave') await apis.guardarLlave(motor, llave || null)
         if (m[2] === 'voces') await apis.actualizar(motor)
-        if (m[2] === 'clonar') {
+        if (audio) {
           const q = new URL(req.url ?? '', 'http://x').searchParams
-          const audio = await bytes(req)
-          if (audio.length < 1000) return enviar(400, { error: 'Elige una grabación de tu voz.' }), true
-          if (audio.length > 25e6) return enviar(400, { error: 'La grabación pesa más de 25 MB: con un minuto basta.' }), true
-          await apis.clonar(motor, q.get('nombre')?.trim() || 'Mi voz', audio, String(req.headers['content-type'] ?? ''), q.get('archivo') || 'voz.wav')
+          if (audio.length < 1000) return responderError(res, falla(400, 'voz', 'faltaGrabacion'))
+          await apis.clonar(
+            motor,
+            // Le llega al proveedor, y así se queda guardada en tu cuenta: no cambia con el idioma.
+            q.get('nombre')?.trim() || 'Mi voz',
+            audio,
+            String(req.headers['content-type'] ?? ''),
+            q.get('archivo') || 'voz.wav'
+          )
         }
-        return enviar(200, estado()), true
+        return (enviar(200, verEstado()), true)
       } catch (e) {
-        return enviar(400, { error: mensaje(e) }), true
+        return (enviar(400, decir(e)), true)
       }
     }
     const t = /^\/api\/voz\/trabajos\/(\w+)$/.exec(path)
     if (t && metodo === 'GET') {
       const trabajo = trabajos.get(t[1])
-      if (!trabajo) return enviar(404, { error: 'No conozco esa voz: Hermit se reinició. Vuelve a pedirla (si ya estaba hecha, sale al momento).' }), true
-      const hasta = Date.now() + Math.min(ESPERA_MAXIMA, Number(new URL(req.url ?? '', 'http://x').searchParams.get('esperar') ?? 0) * 1000)
+      if (!trabajo)
+        return (
+          enviar(404, {
+            // texto-fijo: lo lee el agente
+            error: 'No conozco esa voz: Hermit se reinició. Vuelve a pedirla (si ya estaba hecha, sale al momento).'
+          }),
+          true
+        )
+      const hasta =
+        Date.now() +
+        Math.min(ESPERA_MAXIMA, Number(new URL(req.url ?? '', 'http://x').searchParams.get('esperar') ?? 0) * 1000)
       while ((trabajo.estado === 'en-fila' || trabajo.estado === 'generando') && Date.now() < hasta) await espera(500)
-      return enviar(200, publico(trabajo)), true
+      return (enviar(200, publico(trabajo)), true)
     }
     return false
   }
@@ -704,7 +972,7 @@ export function voz(app: string) {
   return {
     api,
     /** Por qué no se puede reiniciar el servidor: cortaría una voz a medias. */
-    ocupado: () => (trabajando || porApi ? 'Hermit está generando una voz. Espera a que termine.' : null),
+    ocupado: () => (trabajando || porApi ? textos('voz').ocupado : null),
     /** Lo que Flow (`server/flow/`) toma de aquí: la cuenta y el Edge con la sesión, en el turno de la voz (ver `enTurno`). */
     google: {
       cuenta: () => cuenta,
@@ -723,21 +991,32 @@ export function voz(app: string) {
 }
 
 /** El MCP `voz` para los agentes (`mcp.mjs`): lo corre el Node de Hermit y habla con la API de este servidor. */
-export function mcpVoz(): Record<string, McpStdioServerConfig> {
+export function mcpVoz(hilo?: string): Record<string, McpStdioServerConfig> {
   const aqui = dirname(fileURLToPath(import.meta.url))
   // Compilada (`scripts/compilar.mjs`), el servidor va en un solo archivo, server/index.mjs, y el MCP a su lado.
   const script = VENTA ? join(aqui, 'voz', 'mcp.mjs') : join(aqui, 'mcp.mjs')
   if (!existsSync(script) || !process.env.HERMIT_URL) return {}
-  return { voz: { type: 'stdio', command: process.execPath, args: [script], env: { HERMIT_URL: process.env.HERMIT_URL } } }
+  return {
+    voz: {
+      type: 'stdio',
+      command: process.execPath,
+      args: [script],
+      env: { HERMIT_URL: process.env.HERMIT_URL, ...(hilo ? { HERMIT_HILO: hilo } : {}) }
+    }
+  }
 }
 
 /** Los avisos que la página enseña, para decir por qué no generó. */
 async function avisos(page: Page): Promise<string> {
   const texto = await page
-    .evaluate(() => [...document.querySelectorAll('mat-snack-bar-container, [role=alert], .error, .error-message')].map((d) => (d as HTMLElement).innerText.trim()).filter(Boolean).join(' · '))
+    .evaluate(() =>
+      [...document.querySelectorAll('mat-snack-bar-container, [role=alert], .error, .error-message')]
+        .map((d) => (d as HTMLElement).innerText.trim())
+        .filter(Boolean)
+        .join(' · ')
+    )
     .catch(() => '')
-  return texto ? `: ${texto}` : ''
+  return texto
 }
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const mensaje = (e: unknown) => String(e instanceof Error ? e.message : e).split('\n')[0]

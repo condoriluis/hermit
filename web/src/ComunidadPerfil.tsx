@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Autor } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { Cara, Icono, type Yo } from './ComunidadBase'
+import { useTextos } from './idioma'
 import './Comunidad.css'
 
 export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): void; onCerrar(): void }) {
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [nombre, setNombre] = useState(yo.nombre)
   const [creditos, setCreditos] = useState(!!yo.creditos)
   // `undefined`: la foto que ya tenías; `null`: sin foto; o la nueva.
@@ -22,16 +26,18 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
 
   async function subir(f?: File) {
     if (!f) return
-    if (!f.type.startsWith('image/')) return setError('Tu foto debe ser una imagen.')
+    if (!f.type.startsWith('image/')) return setError(t.fotoNoEsImagen)
     setSubiendo(true)
     setError('')
     try {
-      const r = await fetch(`/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`, { method: 'POST', body: f })
-      const j = (await r.json().catch(() => ({}))) as { llave?: string; url?: string; error?: string }
-      if (!r.ok || !j.llave || !j.url) throw new Error(j.error ?? 'No se pudo subir tu foto.')
-      setFoto({ llave: j.llave, url: j.url })
+      const { ok, datos } = await subirArchivo<{ llave: string; url: string }>(
+        `/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`,
+        f
+      )
+      if (!ok || !datos?.llave || !datos.url) throw new Error(datos?.error ?? t.fotoNoSubio)
+      setFoto({ llave: datos.llave, url: datos.url })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setSubiendo(false)
     }
@@ -50,7 +56,7 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
         })
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setOcupado(false)
     }
   }
@@ -59,29 +65,35 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
   return (
     <div className="com-velo" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
       <div className="com-caja" role="dialog" aria-modal="true" aria-labelledby="com-perfil-titulo">
-        <h2 id="com-perfil-titulo">{yo.nombre ? 'Tu perfil' : '¿Cómo te llamas?'}</h2>
-        <p>Así te ven en la comunidad: tu nombre y, si quieres, tu foto.</p>
+        <h2 id="com-perfil-titulo">{yo.nombre ? t.tuPerfil : t.comoTeLlamas}</h2>
+        <p>{t.asiTeVen}</p>
         <div className="com-perfil-foto">
-          <button className={subiendo ? 'subiendo' : ''} title="Elegir una foto" onClick={() => elegir.current?.click()}>
+          <button className={subiendo ? 'subiendo' : ''} title={t.elegirFoto} onClick={() => elegir.current?.click()}>
             <Cara autor={vista} tam="grande" />
           </button>
           <div>
             <button className="com-boton" disabled={subiendo} onClick={() => elegir.current?.click()}>
-              <Icono de="imagen" /> {subiendo ? 'Subiendo…' : vista.foto ? 'Cambiar la foto' : 'Poner una foto'}
+              <Icono de="imagen" /> {subiendo ? t.subiendo : vista.foto ? t.cambiarFoto : t.ponerFoto}
             </button>
             {vista.foto && (
               <button className="com-boton" onClick={() => setFoto(null)}>
-                Quitarla
+                {t.quitarFoto}
               </button>
             )}
           </div>
-          <input ref={elegir} type="file" accept="image/*" hidden onChange={(e) => (void subir(e.target.files?.[0]), (e.target.value = ''))} />
+          <input
+            ref={elegir}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => (void subir(e.target.files?.[0]), (e.target.value = ''))}
+          />
         </div>
         <input
           className="com-perfil-nombre"
           value={nombre}
           maxLength={40}
-          placeholder="Tu nombre"
+          placeholder={t.tuNombre}
           autoFocus
           onChange={(e) => setNombre(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void guardar()}
@@ -89,16 +101,16 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
         {yo.insignia === 'fundador' && (
           <label className="com-creditos">
             <input type="checkbox" checked={creditos} onChange={(e) => setCreditos(e.target.checked)} />
-            <span>Salir con este nombre en los créditos de los Fundadores, en myhermit.vercel.app</span>
+            <span>{t.creditos}</span>
           </label>
         )}
         {error && <p className="bad small">{error}</p>}
         <div className="com-caja-pie">
           <button className="esc-cancelar" onClick={onCerrar}>
-            Cancelar
+            {base.cancelar}
           </button>
           <button className="esc-listo" disabled={!nombre.trim() || subiendo || ocupado} onClick={() => void guardar()}>
-            Guardar
+            {base.guardar}
           </button>
         </div>
       </div>

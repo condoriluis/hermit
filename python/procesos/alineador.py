@@ -1,5 +1,5 @@
 """
-El alineador del camino de Parakeet, sin WhisperX: el mismo modelo (`voxpopuli-es`, un wav2vec2 de torchaudio) con el
+El alineador del camino de Parakeet, sin WhisperX: el mismo modelo (`voxpopuli-es` o, en inglés, `base-960h-en`) con el
 alineamiento forzado de torchaudio (`forced_align`). Importar `whisperx.alignment` trae transformers, nltk y pandas: 11 s
 más que torch solo con todo ya en memoria (medido en un Core 5 210H), y mucho más con un disco viejo. Aquí solo se
 importan torch y torchaudio.
@@ -9,9 +9,12 @@ voces de cuatro videos, sus inicios quedan a 6–9 ms (mediana; 22–25 ms el p9
 68–92 ms con los de Parakeet solo. Una palabra sin letras que el modelo conozca (una cifra, un símbolo) toma el hueco entre sus vecinas; un
 trozo que no se deja alinear se queda con los tiempos de Parakeet.
 
-Solo sirve con los alineadores de torchaudio (`TorchaudioModel`); con uno de Hugging Face, `transcribir.py` usa WhisperX.
+Sirve con los alineadores de torchaudio (`TorchaudioModel`) y con el del inglés (`Wav2Vec2Base`); con otro de Hugging
+Face, `transcribir.py` usa WhisperX.
 """
 
+import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -26,18 +29,55 @@ WINDOW = 500
 CONTEXT = 50
 
 
+# Cómo llama torchaudio a cada capa que en Hugging Face se llama de otra manera.
+LAYERS = (
+    (r"^lm_head\.", "aux."),
+    (r"^wav2vec2\.", ""),
+    (r"^feature_projection\.", "encoder.feature_projection."),
+    (r"^encoder\.(layers|pos_conv_embed|layer_norm)\.", r"encoder.transformer.\1."),
+    (r"\.weight_g$", ".parametrizations.weight.original0"),
+    (r"\.weight_v$", ".parametrizations.weight.original1"),
+)
+
+
+def layer(name: str) -> str:
+    for theirs, ours in LAYERS:
+        name = re.sub(theirs, ours, name)
+    return name
+
+
+def from_hugging_face(folder: Path):
+    """Un wav2vec2 base de Hugging Face en el modelo de torchaudio, y qué letra es cada salida (la 0, ninguna)."""
+    from safetensors.torch import load_file
+    from torchaudio.models import wav2vec2_base
+
+    vocab = json.loads((folder / "vocab.json").read_text(encoding="utf8"))
+    model = wav2vec2_base(aux_num_out=len(vocab))
+    weights = load_file(str(folder / "model.safetensors"))
+    # Solo sirve para entrenarlo.
+    weights.pop("wav2vec2.masked_spec_embed", None)
+    model.load_state_dict({layer(name): weight for name, weight in weights.items()})
+    return model, vocab
+
+
 class Aligner:
     def __init__(self, folder: Path, name: str):
         import torch
         import torchaudio
 
         model = models.aligner(name)
-        if not isinstance(model, models.TorchaudioModel):
+        if isinstance(model, models.Wav2Vec2Base):
+            loaded, labels = from_hugging_face(model.folder(folder))
+        elif isinstance(model, models.TorchaudioModel):
+            bundle = getattr(torchaudio.pipelines, model.bundle)
+            loaded = bundle.get_model(dl_kwargs={"model_dir": str(model.folder(folder))})
+            labels = {c: i for i, c in enumerate(bundle.get_labels())}
+        else:
             raise ValueError(f"«{name}» no es un alineador de torchaudio.")
-        bundle = getattr(torchaudio.pipelines, model.bundle)
         self.torch = torch
-        self.model = bundle.get_model(dl_kwargs={"model_dir": str(model.folder(folder))}).eval()
-        self.labels = {c: i for i, c in enumerate(bundle.get_labels())}
+        self.model = loaded.eval()
+        # El alfabeto del inglés va en mayúsculas, y las palabras se buscan en minúsculas.
+        self.labels = {c.lower(): i for c, i in labels.items()}
 
     def chunk(self, voice: np.ndarray, chunk: dict) -> list[dict]:
         """Las palabras de un trozo de Parakeet, con los tiempos del alineador."""

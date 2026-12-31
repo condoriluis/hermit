@@ -4,9 +4,10 @@ import type { OrigenMejora, PublicacionComunidad, SessionMeta } from '../../shar
 import { api } from './api'
 import { abrirPublicacion } from './Comunidad'
 import { Escribir } from './Escribir'
-import { MEJORA_EVENT } from './etiquetas'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { MarcaAgente } from './Logos'
+import { escuchar, type Senales } from './senales'
 import './PedirMejora.css'
 
 /**
@@ -17,16 +18,19 @@ import './PedirMejora.css'
  * Un aviso lleva a ella.
  */
 export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
+  const { mejora: t, cerrarEsc } = useTextos('marco')
   const [origen, setOrigen] = useState<OrigenMejora | null>(null)
   const [anotada, setAnotada] = useState<PublicacionComunidad | null>(null)
 
   useEffect(() => {
-    const abrir = (e: Event) => {
-      const { hilo, cita } = (e as CustomEvent<{ hilo: string; cita?: string }>).detail
-      setOrigen({ hilo, titulo: sessions.find((s) => s.id === hilo)?.title ?? '', ...(cita?.trim() ? { cita: cita.trim() } : {}) })
+    const abrir = ({ hilo, cita }: Senales['pedir-mejora']) => {
+      setOrigen({
+        hilo,
+        titulo: sessions.find((s) => s.id === hilo)?.title ?? '',
+        ...(cita?.trim() ? { cita: cita.trim() } : {})
+      })
     }
-    addEventListener(MEJORA_EVENT, abrir)
-    return () => removeEventListener(MEJORA_EVENT, abrir)
+    return escuchar('pedir-mejora', abrir)
   }, [sessions])
   useEffect(() => {
     if (!origen) return
@@ -52,24 +56,24 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
                 <MarcaAgente de={agente} />
               </span>
               <div>
-                <h2 id="pm-titulo">Pedir una mejora</h2>
-                <p>Dilo como te salga: se publica en Mejoras de la comunidad, sin este hilo. Si no sabes cómo decirlo, {NOMBRE_AGENTE[agente]} te ayuda con lo que pasó aquí.</p>
+                <h2 id="pm-titulo">{t.pedir}</h2>
+                <p>{t.ayuda(NOMBRE_AGENTE[agente])}</p>
               </div>
-              <button className="pm-cerrar" title="Cerrar (Esc)" onClick={() => setOrigen(null)}>
+              <button className="pm-cerrar" title={cerrarEsc} onClick={() => setOrigen(null)}>
                 <Icono de="cerrar" />
               </button>
             </header>
             <div className="pm-desde">
               <div className="pm-desde-titulo">
-                <Icono de="hilo" /> Desde «{origen.titulo || 'este hilo'}»
+                <Icono de="hilo" /> {origen.titulo ? t.desde(origen.titulo) : t.desdeEste}
               </div>
               {origen.cita && <blockquote>{origen.cita}</blockquote>}
             </div>
             <Escribir
               key={`${origen.hilo}:${origen.cita ?? ''}`}
               compacto
-              placeholder="¿Qué debería ser distinto? Dilo como te salga."
-              accion="Publicar mejora"
+              placeholder={t.ejemplo}
+              accion={t.publicar}
               autoFocus
               ayuda
               agente={agente}
@@ -86,8 +90,8 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
       )}
       {anotada && (
         <div className="pm-aviso" role="status">
-          <Icono de="palomita" /> Publicada en Mejoras
-          <button onClick={() => (setAnotada(null), abrirPublicacion(anotada.id))}>Verla</button>
+          <Icono de="palomita" /> {t.publicada}
+          <button onClick={() => (setAnotada(null), abrirPublicacion(anotada.id))}>{t.verla}</button>
         </div>
       )}
     </>

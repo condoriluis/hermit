@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { arrastrarBorde, colocarPantalla, limitar } from './navegador-medidas.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
+import { arrastrarBorde, colocarPantalla, limitar, PANTALLAS } from './navegador-medidas.ts'
 
 test('una pantalla que cabe va centrada y sin escala', () => {
-  assert.deepEqual(colocarPantalla({ ancho: 390, alto: 844 }, { ancho: 790, alto: 1044 }), { x: 200, y: 100, ancho: 390, alto: 844, escala: 1 })
+  assert.deepEqual(colocarPantalla({ ancho: 390, alto: 844 }, { ancho: 790, alto: 1044 }), {
+    x: 200,
+    y: 100,
+    ancho: 390,
+    alto: 844,
+    escala: 1
+  })
 })
 
 test('una pantalla que no cabe se encoge sin deformarse', () => {
@@ -30,4 +37,12 @@ test('el tamaño escrito se queda entre lo que aguanta una página', () => {
   assert.equal(limitar(99999), 3840)
   assert.equal(limitar(Number.NaN), 240)
   assert.equal(limitar(390.4), 390)
+})
+
+test('los tamaños se llaman en el idioma de ahora, y siguen siendo los mismos', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const nombres = () => PANTALLAS.map((p) => p.nombre)
+  assert.deepEqual(nombres(), ['Ajustar', 'Escritorio', 'Tablet', 'Móvil'])
+  ponerIdioma('en')
+  assert.deepEqual(nombres(), ['Fit', 'Desktop', 'Tablet', 'Mobile'])
 })

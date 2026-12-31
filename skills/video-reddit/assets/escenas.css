@@ -1,0 +1,114 @@
+/* ==========================================================================
+   HISTORIA NARRADA — las escenas (components/escenas.py)
+   Los colores y las letras los pone el tono de la historia en `:root` (--hn-*).
+   Va aparte de tokens.css, que es la piel de los videos de antes: no se toca.
+   ========================================================================== */
+.reddit-frame { background: var(--hn-fondo2); }
+
+/* ---- El material a todo el cuadro ---------------------------------------- */
+.reddit-layer { overflow: hidden; }
+.hn-cam { position: absolute; inset: 0; will-change: transform; }
+.hn-cam > img, .hn-lugar { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.hn-cam > img { filter: var(--hn-grado); object-position: var(--hn-foco, 50% 50%); }
+/* Un clip va en su propia capa (`videos[]`): su encuadre y su color llegan como variables de su estilo. */
+.reddit-layer[style*="--hn-zoom"] img, .reddit-layer[style*="--hn-zoom"] video {
+  filter: var(--hn-filtro, var(--hn-grado));
+  object-position: var(--hn-foco, 50% 50%);
+  transform: scale(var(--hn-zoom, 1));
+  transform-origin: var(--hn-foco, 50% 50%);
+}
+/* La persona a contraluz: la luz viene de atrás y la cara queda en sombra. */
+.hn-contraluz { position: absolute; inset: 0; background:
+  radial-gradient(ellipse 70% 46% at 50% 34%, transparent 0%, rgba(0, 0, 0, .5) 100%),
+  linear-gradient(180deg, rgba(0, 0, 0, .3), transparent 40%, rgba(0, 0, 0, .45)); }
+.hn-velo { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 56%, var(--hn-velo) 100%); }
+.hn-fondo { position: absolute; inset: 0; background: linear-gradient(160deg, var(--hn-fondo2), var(--hn-fondo) 62%); }
+.hn-fondo.oscuro { background: linear-gradient(160deg, var(--hn-media), var(--hn-oscura) 70%); }
+.hn-fondo.t-hogar::after { content: ""; position: absolute; inset: 0; opacity: .5; background:
+  radial-gradient(circle at 18% 22%, var(--hn-luz) 0, transparent 46%), radial-gradient(circle at 88% 82%, var(--hn-media) 0, transparent 44%); }
+.hn-fondo.t-noche::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, rgba(255, 196, 92, .22), transparent 60%); }
+.hn-fondo.t-frio::after { content: ""; position: absolute; inset: 0; opacity: .5; background:
+  repeating-linear-gradient(90deg, transparent 0 118px, var(--hn-media) 118px 120px), repeating-linear-gradient(0deg, transparent 0 118px, var(--hn-media) 118px 120px); -webkit-mask-image: linear-gradient(200deg, #000, transparent 70%); }
+.hn-fondo.t-papel::after { content: ""; position: absolute; inset: 0; opacity: .3; background: repeating-linear-gradient(0deg, transparent 0 74px, var(--hn-media) 74px 76px); }
+.hn-fondo.t-calle::after { content: ""; position: absolute; inset: 0; opacity: .1; background: repeating-linear-gradient(-45deg, transparent 0 90px, var(--hn-acento) 90px 180px); }
+
+/* ---- El título de la portada (components/portada.py): un bloque por renglón, el último en el color de la historia */
+.hn-titular { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; font-family: var(--hn-letra); line-height: 1; white-space: nowrap; }
+.hn-titular span { display: block; padding: .13em var(--hn-lado) .17em; color: #fff; background: var(--hn-tinta); }
+.hn-titular span.fuerte { color: var(--hn-sobre); background: var(--hn-acento); }
+.hn-titular.t-noche span:not(.fuerte) { color: var(--hn-tinta); background: #080b18; }
+.hn-titular.t-hogar span { border-radius: .32em; box-shadow: 0 .06em .2em rgba(60, 26, 16, .3); }
+.hn-titular.t-hogar span:not(.fuerte), .hn-titular.t-papel span:not(.fuerte) { color: var(--hn-tinta); background: var(--hn-papel); }
+.hn-titular.t-papel span { transform: rotate(-1.6deg); box-shadow: 0 .06em .16em rgba(0, 0, 0, .34); }
+.hn-titular.t-calle span { padding-top: .24em; text-transform: uppercase; box-shadow: .08em .08em 0 rgba(0, 0, 0, .55); }
+.hn-titular.t-calle span:not(.fuerte) { background: #06201f; }
+
+/* ---- El rótulo de un lugar, una persona o un objeto: siempre sobre su base entera, para leerse sobre cualquier imagen */
+.hn-rotulo { position: absolute; display: flex; }
+.hn-rotulo > div { font-family: var(--hn-letra); line-height: 1.16; text-wrap: balance; }
+.hn-rotulo.t-noche > div { color: var(--hn-tinta); background: #080b18; border-left: 10px solid var(--hn-acento); padding: 14px 30px 18px 28px; }
+.hn-rotulo.t-hogar > div { color: var(--hn-tinta); background: var(--hn-papel); padding: 18px 36px 20px; border-radius: 60px; box-shadow: 0 10px 28px rgba(60, 26, 16, .32); }
+.hn-rotulo.t-frio > div { color: #fff; background: var(--hn-tinta); padding: 20px 30px 22px; border-bottom: 10px solid var(--hn-acento); }
+.hn-rotulo.t-papel > div { color: var(--hn-tinta); background: var(--hn-papel); padding: 20px 30px 18px; transform: rotate(-1.6deg); box-shadow: 0 8px 20px rgba(0, 0, 0, .34); }
+.hn-rotulo.t-calle > div { color: #06201f; background: var(--hn-acento); padding: 14px 28px 18px; text-transform: uppercase; box-shadow: 10px 10px 0 rgba(0, 0, 0, .55); }
+
+/* ---- El mensaje: un chat propio, sin la marca de ninguna aplicación -------- */
+.hn-chat { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: 52px; background: var(--hn-chat); box-shadow: 0 30px 80px rgba(0, 0, 0, .42); font-family: "Reddit HN Inter"; }
+.hn-chat-cab { display: flex; align-items: center; gap: 24px; padding: 26px 34px; background: var(--hn-chat-cab); color: var(--hn-chat-tinta); }
+.hn-chat-cab svg { width: 74px; height: 74px; flex: none; }
+.hn-chat-cab > div { font-weight: 700; line-height: 1.2; }
+.hn-chat-lista { display: flex; flex-direction: column; gap: 20px; padding: 32px 30px 38px; }
+.hn-b { max-width: 88%; padding: 20px 30px 23px; line-height: 1.26; font-weight: 600; border-radius: 34px; align-self: flex-start; border-bottom-left-radius: 8px; background: var(--hn-chat-otro); color: var(--hn-chat-tinta); transform-origin: 0 100%; }
+.hn-b.yo { align-self: flex-end; border-radius: 34px 34px 8px 34px; background: var(--hn-chat-yo); color: var(--hn-chat-yo-tinta); transform-origin: 100% 100%; }
+
+.hn-escribe { gap: 14px; padding: 30px 34px; }
+.hn-escribe i { width: 18px; height: 18px; border-radius: 50%; background: currentColor; opacity: .35; }
+
+/* ---- La tarjeta del hilo: el autor, más claro que en tokens.css, para que se lea en un teléfono */
+.reddit-card:not(.claro) .reddit-card-author { color: #b4b8bb; }
+
+/* ---- El objeto que importa ------------------------------------------------ */
+.hn-marco { position: absolute; overflow: hidden; }
+.hn-marco.t-noche { border-radius: 6px; box-shadow: 0 0 0 4px var(--hn-acento), 0 34px 90px rgba(0, 0, 0, .6); }
+.hn-marco.t-hogar, .hn-marco.t-papel { box-shadow: 0 0 0 26px var(--hn-papel), 0 40px 80px 14px rgba(0, 0, 0, .34); }
+.hn-marco.t-frio { border-radius: 44px; box-shadow: 0 34px 80px rgba(19, 32, 44, .34); }
+.hn-marco.t-calle { box-shadow: 0 0 0 10px var(--hn-acento), 30px 30px 0 10px rgba(0, 0, 0, .5); }
+.hn-objeto { position: absolute; }
+.hn-objeto::before { content: ""; position: absolute; inset: -16%; border-radius: 50%; background: radial-gradient(circle, var(--hn-luz) 0, transparent 66%); opacity: .5; }
+.hn-objeto svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 26px 30px rgba(0, 0, 0, .34)); }
+
+/* ---- La cifra ------------------------------------------------------------- */
+.hn-cifra { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; text-align: center; font-family: var(--hn-letra); color: var(--hn-tinta); }
+.hn-cifra .n { line-height: 1.08; white-space: nowrap; }
+.hn-cifra .pie { line-height: 1.22; text-wrap: balance; margin-top: 44px; }
+.hn-hoja { background: var(--hn-papel); color: #1c1a17; border-radius: 28px; overflow: hidden; box-shadow: 0 34px 80px rgba(0, 0, 0, .36); display: flex; flex-direction: column; align-items: center; }
+.hn-hoja .arriba { align-self: stretch; background: var(--hn-acento); color: var(--hn-sobre); padding: 24px 20px 26px; line-height: 1.15; white-space: nowrap; }
+.hn-hoja .n { flex: 1; display: flex; align-items: center; }
+.hn-recibo { background: var(--hn-papel); color: #1c1a17; padding: 56px 54px 76px; display: flex; flex-direction: column; gap: 30px; box-sizing: border-box; filter: drop-shadow(0 26px 40px rgba(0, 0, 0, .34));
+  --d: 22px; -webkit-mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% 100% / calc(2 * var(--d)) 51% repeat-x, linear-gradient(#000 0 0) top / 100% 51% no-repeat; }
+.hn-recibo .arriba { font-family: "Reddit HN Mono"; line-height: 1.2; white-space: nowrap; }
+.hn-recibo .raya { height: 0; border-top: 6px dashed currentColor; opacity: .4; }
+.hn-recibo .barras { height: 78px; opacity: .85; background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 13px, currentColor 13px 16px, transparent 16px 27px, currentColor 27px 37px, transparent 37px 44px); }
+.hn-reloj { background: #0c0d10; border-radius: 54px; padding: 40px 56px 46px; border: 12px solid var(--hn-oscura); box-shadow: 0 34px 80px rgba(0, 0, 0, .45), inset 0 0 60px rgba(0, 0, 0, .8); }
+.hn-reloj .n { font-family: "Reddit HN Mono"; color: var(--hn-voz); text-shadow: 0 0 34px var(--hn-voz); }
+.hn-reloj .arriba { font-family: "Reddit HN Mono"; color: var(--hn-voz); opacity: .65; line-height: 1.2; white-space: nowrap; }
+.hn-numero .arriba { line-height: 1.2; opacity: .85; }
+.hn-numero .n { color: var(--hn-fuerte); }
+.hn-numero .regla { width: 220px; height: 12px; background: var(--hn-tinta); margin-top: 26px; }
+
+/* ---- El giro: el color de la historia se da vuelta ------------------------- */
+.hn-giro-fondo { position: absolute; inset: 0; background: var(--hn-acento); }
+.hn-giro-fondo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.4); mix-blend-mode: multiply; opacity: .55; }
+.hn-giro-fondo.t-hogar::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 38%, transparent 30%, rgba(60, 10, 0, .5) 100%); }
+.hn-giro-fondo.t-noche::after { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% 40%, rgba(255, 255, 255, .16) 0 9deg, transparent 9deg 18deg); }
+.hn-giro-fondo.t-frio::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 58%, rgba(0, 0, 0, .28) 58%); }
+.hn-giro-fondo.t-papel::after { content: ""; position: absolute; inset: 44px; border: 8px solid rgba(255, 253, 247, .75); }
+.hn-giro-fondo.t-calle::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, transparent 0 90px, rgba(0, 0, 0, .09) 90px 180px); }
+.hn-giro { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; text-align: center; }
+.hn-giro > div { font-family: var(--hn-letra); color: var(--hn-sobre); line-height: 1.12; text-wrap: balance; }
+.hn-giro.t-calle > div, .hn-giro.t-frio > div { text-transform: uppercase; }
+
+/* ---- Los subtítulos: siempre abajo, fuera de lo que tapan las aplicaciones -- */
+.hn-voz { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--hn-letra-voz); color: #fff; -webkit-text-stroke: var(--hn-contorno) #0b0b0d; paint-order: stroke fill; text-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.hn-voz .w { display: inline-block; margin: 0 .07em; }
+.hn-voz .w.on { color: var(--hn-voz); }

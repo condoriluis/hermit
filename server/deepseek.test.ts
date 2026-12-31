@@ -4,8 +4,18 @@ import { dolaresDeepSeek, tarifaDeepSeek } from './deepseek.ts'
 
 test('DeepSeek: los dólares salen de sus precios de valle, con la escritura en caché como entrada sin caché', () => {
   const usd = dolaresDeepSeek({
-    'deepseek-v4-pro[1m]': { inputTokens: 1_000_000, cacheCreationInputTokens: 0, cacheReadInputTokens: 1_000_000, outputTokens: 1_000_000 },
-    'deepseek-flash': { inputTokens: 500_000, cacheCreationInputTokens: 500_000, cacheReadInputTokens: 0, outputTokens: 0 },
+    'deepseek-v4-pro[1m]': {
+      inputTokens: 1_000_000,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 1_000_000,
+      outputTokens: 1_000_000
+    },
+    'deepseek-flash': {
+      inputTokens: 500_000,
+      cacheCreationInputTokens: 500_000,
+      cacheReadInputTokens: 0,
+      outputTokens: 0
+    },
     'otro-modelo': { inputTokens: 1_000_000, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, outputTokens: 0 }
   })
   assert.equal(usd.toFixed(3), (0.66 + 0.022 + 1.98 + 0.15).toFixed(3))

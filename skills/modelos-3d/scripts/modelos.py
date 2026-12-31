@@ -36,6 +36,9 @@ from datetime import date
 from pathlib import Path
 
 BIBLIOTECA = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 MODELOS = BIBLIOTECA / "modelos"
 PLANTILLA = BIBLIOTECA / "plantilla"
 # Lo único que un modelo puede importar, además de comun y otros modelos: lo demás le llega por props.
@@ -43,6 +46,13 @@ PERMITIDOS = re.compile(r"^(react|react-dom|three|three/.+|@react-three/fiber|re
 ORDEN = ["nombre", "resumen", "categoria", "descripcion", "hace", "etiquetas", "exporta", "usa", "iconos", "cuadro", "caja", "frente", "actua", "origen", "creado", "actualizado"]
 # Los tipos de modelo, en el orden en que Hermit los enseña. Uno nuevo se suma ahí, con su «para».
 CATEGORIAS = [c["nombre"] for c in json.loads((BIBLIOTECA / "categorias.json").read_text("utf-8"))]
+
+
+def tipo(dicho: str) -> str:
+    """El tipo como está en `categorias.json`, dicho con mayúsculas o sin ellas: antes había uno que era «naturaleza»."""
+    return next((c for c in CATEGORIAS if c.lower() == dicho.lower()), dicho)
+
+
 # Lo que la ficha tiene que traer cuando el modelo es nuevo.
 PIDE = {
     "nombre": "su nombre («Caja fuerte»)",
@@ -161,7 +171,6 @@ def proyecto_prueba(destino: Path, sin_modulos: bool = False) -> None:
         (destino / d).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(BIBLIOTECA / "comun.tsx", destino / "src" / "modelos" / "comun.tsx")
     if not sin_modulos:
-        sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
         from espacio import enlazar_modulos  # noqa: PLC0415
 
         enlazar_modulos(destino, "video-explicativo", EXPLICATIVO)
@@ -352,7 +361,7 @@ def importar(ruta: str, nombre: str, categoria: str, licencia: str | None, proye
         m = MODELOS / id_ / "modelo.json"
         ficha_ = json.loads(m.read_text("utf-8"))
         ficha_["origen"] = "importado"
-        m.write_text(json.dumps(ficha_, ensure_ascii=False, indent=2) + "\n", "utf-8", newline="\n")
+        guardar_json(m, ficha_, indent=2)
         print(f"importado: {id_}", flush=True)
     except BaseException:
         # A medias no se queda en la biblioteca: sin vista, Hermit lo enseñaría roto. Antes no estaba (se miró arriba).
@@ -487,7 +496,6 @@ def visor() -> None:
         return
     # Solo con los módulos de los videos ya bajados: armar el visor no baja ~1 GB por su cuenta (lo pide Hermit al abrir la
     # sección, sin avisar). Los baja el primer video explicativo.
-    sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
     from espacio import casa_de  # noqa: PLC0415
 
     compartidos = casa_de("video-explicativo", EXPLICATIVO) / "node_modules"
@@ -580,7 +588,7 @@ def guardar(id_: str, dados: dict[str, str | None], cuadro: int | None, sin_vist
         shutil.rmtree(destino / "archivos")
     if publicos.exists() and any(publicos.iterdir()):
         shutil.copytree(publicos, destino / "archivos")
-    (destino / "modelo.json").write_text(json.dumps({k: m[k] for k in ORDEN if m.get(k) is not None}, ensure_ascii=False, indent=2) + "\n", "utf-8", newline="\n")
+    guardar_json(destino / "modelo.json", {k: m[k] for k in ORDEN if m.get(k) is not None}, indent=2)
     print(f"{'actualizado' if previo else 'nuevo'}: {destino}", flush=True)
     if not sin_vista:
         vista([id_])
@@ -598,7 +606,7 @@ def main() -> None:
     g = sub.add_parser("guardar")
     g.add_argument("id")
     for campo in PIDE:
-        g.add_argument(f"--{campo}")
+        g.add_argument(f"--{campo}", type=tipo if campo == "categoria" else str)
     g.add_argument("--cuadro", type=int, help="el cuadro de la Muestra que sale en la vista")
     g.add_argument("--sin-vista", action="store_true")
     g.add_argument("--actua", help="la prop que lo hace moverse solo todo el video mientras vale más de 0 (pica, late, respira)")
@@ -614,7 +622,7 @@ def main() -> None:
     im.add_argument("ruta")
     im.add_argument("--nombre", required=True)
     im.add_argument("--proyecto", required=True, help="una carpeta nueva para el proyecto de prueba, que se borra al terminar")
-    im.add_argument("--categoria", default="Objetos")
+    im.add_argument("--categoria", type=tipo, default="Objetos")
     im.add_argument("--licencia")
     im.add_argument("--sin-modulos", action="store_true", help="sin node_modules ni vista (para las pruebas)")
     a = p.parse_args()

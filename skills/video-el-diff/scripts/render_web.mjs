@@ -5,7 +5,8 @@
  *     node <skill>/scripts/render_web.mjs <encargo.json>
  *
  * encargo.json: { bitrate, tramos: [{ nombre, desde, hasta, salida, tipo }] }. Cada tramo sale en un .mov con el video
- * en H.264 (lo codifica la tarjeta con WebCodecs; en Mac, la CPU) y el audio en PCM, sin pérdida, para normalizarlo después. Con
+ * en H.264 (lo codifica la tarjeta con WebCodecs; en Mac y donde no hay tarjeta que lo haga, la CPU) y el audio en PCM,
+ * sin pérdida, para normalizarlo después. Con
  * `tipo: "portada"`, un solo cuadro con portada.png (y su cuadro de silencio): sale con el mismo H.264 que los demás y
  * se pega delante sin recodificar. Sacar el audio aparte para masterizarlo mientras se renderiza no conviene: el
  * episodio de des-to solo en audio tardó 109 s en un Edge.
@@ -21,22 +22,22 @@
  */
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { abrirEdge, pagina, procesos, servir } from "./web.mjs";
+import { abrirEdge, codificador, pagina, procesos, servir } from "./web.mjs";
 
 const RAIZ = resolve(".");
 const { bitrate = 20_000_000, tramos } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const PROCESOS = procesos(tramos.length);
-// En Mac, el H.264 lo hace la CPU: con el codificador del chip (VideoToolbox), una MacBook Pro M3 con Sonoma 14.7.2 se
-// apagó sola al terminar el render, con un kernel panic de «dart-ave» (el codificador escribió en memoria que ya no era
-// suya, al cerrarse los Edge). En Windows la tarjeta sigue: ahí no ha fallado y es mucho más rápida.
-const ACELERACION = process.platform === "darwin" ? "prefer-software" : "prefer-hardware";
-
 // El episodio, empaquetado en memoria con el esbuild del proyecto: renderizar() hace un tramo y lo sube al servidor.
 const ENTRADA = `
 import { renderMediaOnWeb } from "@remotion/web-renderer";
+import { canEncodeVideo } from "mediabunny";
 import { AbsoluteFill, Img } from "remotion";
 import { ALTO, ANCHO, DURACION, FPS, Video } from "./src/Video";
 const Portada = () => <AbsoluteFill><Img src="/portada.png" style={{ width: "100%", height: "100%", objectFit: "cover" }} /></AbsoluteFill>;
+// La misma pregunta que se hace el renderizador por dentro, con lo mismo que se le pide.
+const puede = (hardwareAcceleration, bitrate) =>
+  canEncodeVideo("avc", { width: ANCHO, height: ALTO, bitrate, hardwareAcceleration, latencyMode: "quality" });
+const codificador = ${codificador};
 window.renderizar = async ({ desde, hasta, bitrate, a, tipo }) => {
   const t0 = performance.now();
   const portada = tipo === "portada";
@@ -47,7 +48,7 @@ window.renderizar = async ({ desde, hasta, bitrate, a, tipo }) => {
     container: "mov",
     videoCodec: "h264",
     audioCodec: "pcm-s16",
-    hardwareAcceleration: ${JSON.stringify(ACELERACION)},
+    hardwareAcceleration: await codificador(${JSON.stringify(process.platform)}, (h) => puede(h, bitrate)),
     videoBitrate: bitrate,
     allowHtmlInCanvas: true,
     pageResponsiveness: "disabled",

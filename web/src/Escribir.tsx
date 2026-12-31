@@ -1,11 +1,22 @@
-import { type CSSProperties, type MutableRefObject, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type MutableRefObject,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import type { AdjuntoComunidad, AyudaMejora, OrigenMejora, PiezasDeTodos, VideoHecho } from '../../shared/types'
 import { deTipo } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { Icono as IconoBase, type NombreIcono } from './Iconos'
+import { useTextos } from './idioma'
 import { MarcaAgente } from './Logos'
+import { textos } from './textos/index.ts'
 import './Escribir.css'
 
 /**
@@ -34,10 +45,13 @@ let siguiente = 0
 
 /** Sube una imagen a la comunidad: de una publicación o de un comentario. */
 export async function subirImagen(f: File): Promise<AdjuntoComunidad> {
-  const r = await fetch(`/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`, { method: 'POST', body: f })
-  const j = (await r.json().catch(() => ({}))) as { llave?: string; url?: string; error?: string }
-  if (!r.ok || !j.llave || !j.url) throw new Error(j.error ?? `No se pudo subir ${f.name || 'la captura'}.`)
-  return { tipo: 'imagen', llave: j.llave, url: j.url }
+  const { ok, datos } = await subirArchivo<{ llave: string; url: string }>(
+    `/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`,
+    f
+  )
+  const t = textos('comunidad')
+  if (!ok || !datos?.llave || !datos.url) throw new Error(datos?.error ?? t.noSubio(f.name || t.laCaptura))
+  return { tipo: 'imagen', llave: datos.llave, url: datos.url }
 }
 
 export function Escribir(props: {
@@ -70,6 +84,8 @@ export function Escribir(props: {
   onListo(e: Escrito): Promise<unknown>
   onCancelar?(): void
 }) {
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [titulo, setTitulo] = useState(props.inicial?.titulo ?? '')
   const [texto, setTexto] = useState(props.inicial?.texto ?? '')
   const [adjuntos, setAdjuntos] = useState<AdjuntoComunidad[]>(props.inicial?.adjuntos ?? [])
@@ -109,7 +125,7 @@ export function Escribir(props: {
       // Un solo video: el nuevo reemplaza al de antes.
       setAdjuntos((l) => [...(a.tipo === 'video' ? l.filter((x) => x.tipo !== 'video') : l), a])
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setSubiendo((l) => l.filter((s) => s.id !== id))
     }
@@ -117,7 +133,7 @@ export function Escribir(props: {
 
   async function subirImagenes(archivos: File[]) {
     const fotos = archivos.filter((f) => f.type.startsWith('image/'))
-    if (!fotos.length) return setError(archivos.length ? 'Aquí solo se sueltan imágenes; un video, elígelo de «Mis videos».' : '')
+    if (!fotos.length) return setError(archivos.length ? t.sueltaImagenes : '')
     setError('')
     await Promise.all(fotos.map((f) => conSubida(undefined, subirImagen(f))))
   }
@@ -149,9 +165,15 @@ export function Escribir(props: {
     setError('')
     try {
       const base = texto.trim()
-      setPropuesta({ ...(await api<AyudaMejora>('/api/comunidad/redactar', { texto: [titulo.trim(), base].filter(Boolean).join('\n\n'), origen: props.origen })), base })
+      setPropuesta({
+        ...(await api<AyudaMejora>('/api/comunidad/redactar', {
+          texto: [titulo.trim(), base].filter(Boolean).join('\n\n'),
+          origen: props.origen
+        })),
+        base
+      })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setPensando(false)
     }
@@ -181,7 +203,7 @@ export function Escribir(props: {
         setPropuesta(null)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
     }
@@ -210,10 +232,10 @@ export function Escribir(props: {
           className="esc-titulo"
           value={titulo}
           maxLength={140}
-          placeholder="Título"
+          placeholder={t.tituloCampo}
           onChange={(e) => setTitulo(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) (e.preventDefault(), ref.current?.focus())
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault(), ref.current?.focus()
             if (e.key === 'Escape' && props.onCancelar) props.onCancelar()
           }}
         />
@@ -245,19 +267,29 @@ export function Escribir(props: {
         <div className="esc-fotos">
           {adjuntos.map((a) => (
             <div key={a.llave} className={`esc-miniatura${a.tipo === 'video' ? ' video' : ''}`}>
-              {a.tipo === 'imagen' ? <img src={a.url} alt="" /> : a.posterUrl ? <img src={a.posterUrl} alt="" /> : <video src={a.url} muted preload="metadata" />}
+              {a.tipo === 'imagen' ? (
+                <img src={a.url} alt="" />
+              ) : a.posterUrl ? (
+                <img src={a.posterUrl} alt="" />
+              ) : (
+                <video src={a.url} muted preload="metadata" />
+              )}
               {a.tipo === 'video' && (
                 <span className="esc-play">
                   <Icono de="play" />
                 </span>
               )}
-              <button title="Quitar" onClick={() => setAdjuntos((l) => l.filter((x) => x !== a))}>
+              <button title={base.quitar} onClick={() => setAdjuntos((l) => l.filter((x) => x !== a))}>
                 ×
               </button>
             </div>
           ))}
           {subiendo.map((s) => (
-            <div key={s.id} className={`esc-miniatura subiendo${s.poster ? ' video' : ''}`} title={s.poster ? 'Subiendo sus primeros 5 segundos…' : 'Subiendo…'}>
+            <div
+              key={s.id}
+              className={`esc-miniatura subiendo${s.poster ? ' video' : ''}`}
+              title={s.poster ? t.subiendoVideo : t.subiendo}
+            >
               {s.poster && <img src={s.poster} alt="" />}
             </div>
           ))}
@@ -266,8 +298,8 @@ export function Escribir(props: {
       {propuesta && (vigente || propuesta.preguntas.length > 0) && (
         <div className="esc-claude">
           <div className="esc-claude-cabeza">
-            <MarcaAgente de={agente} /> Lo que entendí
-            <button className="esc-claude-cerrar" title="Descartar" onClick={() => setPropuesta(null)}>
+            <MarcaAgente de={agente} /> {t.loQueEntendi}
+            <button className="esc-claude-cerrar" title={t.descartar} onClick={() => setPropuesta(null)}>
               <Icono de="cerrar" />
             </button>
           </div>
@@ -282,13 +314,13 @@ export function Escribir(props: {
                   ref.current?.focus()
                 }}
               >
-                Usar este texto
+                {t.usarTexto}
               </button>
             </div>
           )}
           {propuesta.preguntas.length > 0 && (
             <div className="esc-claude-preguntas">
-              <span>Para afinarlo, toca una pregunta, contéstala en tu texto y vuelve a pedir ayuda:</span>
+              <span>{t.paraAfinarlo}</span>
               {propuesta.preguntas.map((q) => (
                 <button key={q} onClick={() => contestar(q)}>
                   {q}
@@ -299,9 +331,9 @@ export function Escribir(props: {
         </div>
       )}
       <div className="esc-pie">
-        <button className="esc-adjuntar" title="Agregar capturas (también puedes pegarlas o soltarlas)" onClick={() => elegir.current?.click()}>
+        <button className="esc-adjuntar" title={t.agregarCapturas} onClick={() => elegir.current?.click()}>
           <Icono de="imagen" />
-          <span>{soltando ? 'Suéltala aquí' : 'Captura'}</span>
+          <span>{soltando ? t.sueltala : t.captura}</span>
         </button>
         <input
           ref={elegir}
@@ -316,9 +348,13 @@ export function Escribir(props: {
         />
         {props.conVideo && (
           <span className="esc-video">
-            <button className={`esc-adjuntar${eligiendo ? ' on' : ''}`} title="Los primeros 5 segundos de un video que hiciste con Hermit" onClick={() => setEligiendo(!eligiendo)}>
+            <button
+              className={`esc-adjuntar${eligiendo ? ' on' : ''}`}
+              title={t.primerosSegundos}
+              onClick={() => setEligiendo(!eligiendo)}
+            >
               <Icono de="video" />
-              <span>Video</span>
+              <span>{t.video}</span>
             </button>
             {eligiendo && <MisVideosParaElegir onElegir={elegirVideo} onCerrar={() => setEligiendo(false)} />}
           </span>
@@ -327,23 +363,34 @@ export function Escribir(props: {
           <button
             className={`esc-ayuda${pensando ? ' pensando' : ''}`}
             disabled={pensando || (!texto.trim() && !titulo.trim() && !props.origen)}
-            title={props.origen ? `${nombre} lee lo que pasaba en el hilo y lo que escribiste, y te propone cómo decirlo` : `Escribe aunque sea a medias: ${nombre} te propone cómo decirlo`}
+            title={props.origen ? t.ayudaDelHilo(nombre) : t.ayudaSinHilo(nombre)}
             onClick={() => void pedirAyuda()}
           >
             <MarcaAgente de={agente} />
-            {pensando ? `${nombre} está pensando…` : 'Ayúdame a decirlo'}
+            {pensando ? t.pensando(nombre) : t.ayudame}
           </button>
         )}
-        {error ? <span className="esc-error">{error}</span> : <span className="esc-pista">Enter para {props.accion.toLowerCase()} · Mayús+Enter, otra línea</span>}
+        {error ? (
+          <span className="esc-error">{error}</span>
+        ) : (
+          <span className="esc-pista">{t.pista(props.accion)}</span>
+        )}
         {props.extra}
-        {props.onCancelar && (
-          <button className="esc-cancelar" onClick={props.onCancelar}>
-            Cancelar
+        <span className="esc-fin">
+          {props.onCancelar && (
+            <button className="esc-cancelar" onClick={props.onCancelar}>
+              {base.cancelar}
+            </button>
+          )}
+          <button
+            className="esc-listo"
+            disabled={vacio || subiendo.length > 0 || ocupado}
+            title={subiendo.length ? t.esperaSubida : undefined}
+            onClick={() => void listo()}
+          >
+            {props.accion}
           </button>
-        )}
-        <button className="esc-listo" disabled={vacio || subiendo.length > 0 || ocupado} title={subiendo.length ? 'Espera a que termine de subir' : undefined} onClick={() => void listo()}>
-          {props.accion}
-        </button>
+        </span>
       </div>
     </div>
   )
@@ -351,6 +398,7 @@ export function Escribir(props: {
 
 /** Los videos terminados, del más nuevo al más viejo, para elegir uno. */
 function MisVideosParaElegir({ onElegir, onCerrar }: { onElegir(v: VideoHecho): void; onCerrar(): void }) {
+  const t = useTextos('comunidad')
   const [videos, setVideos] = useState<VideoHecho[] | null>(null)
   const [error, setError] = useState('')
   const caja = useRef<HTMLDivElement>(null)
@@ -393,16 +441,21 @@ function MisVideosParaElegir({ onElegir, onCerrar }: { onElegir(v: VideoHecho): 
   return (
     <span ref={marca} hidden>
       {createPortal(
-        <div ref={caja} className="esc-elegir" style={lugar} role="dialog" aria-label="Elige un video">
-          <div className="esc-elegir-titulo">Tus videos</div>
-          <p className="esc-elegir-nota">Se suben sus primeros 5 segundos. Para enseñarlo entero, pega su enlace en el texto.</p>
+        <div ref={caja} className="esc-elegir" style={lugar} role="dialog" aria-label={t.eligeVideo}>
+          <div className="esc-elegir-titulo">{t.tusVideos}</div>
+          <p className="esc-elegir-nota">{t.notaVideos}</p>
           {error && <p className="esc-elegir-nada">{error}</p>}
-          {videos === null && !error && <p className="esc-elegir-nada">Cargando…</p>}
-          {videos?.length === 0 && <p className="esc-elegir-nada">Aún no terminas ningún video con Hermit.</p>}
+          {videos === null && !error && <p className="esc-elegir-nada">{textos('base').cargando}</p>}
+          {videos?.length === 0 && <p className="esc-elegir-nada">{t.sinVideos}</p>}
           {!!videos?.length && (
             <div className="esc-elegir-lista">
               {videos.map((v) => (
-                <button key={v.ruta} className={v.vertical ? 'vertical' : ''} title={v.titulo} onClick={() => onElegir(v)}>
+                <button
+                  key={v.ruta}
+                  className={v.vertical ? 'vertical' : ''}
+                  title={v.titulo}
+                  onClick={() => onElegir(v)}
+                >
                   <img src={`${v.src}&cuadro`} alt="" loading="lazy" />
                   <span>{v.titulo}</span>
                 </button>

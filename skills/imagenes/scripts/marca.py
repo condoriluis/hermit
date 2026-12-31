@@ -13,7 +13,9 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
 FUENTES = [
     r"C:\Windows\Fonts\seguisb.ttf",

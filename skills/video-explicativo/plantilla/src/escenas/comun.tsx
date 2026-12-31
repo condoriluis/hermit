@@ -5,6 +5,7 @@
 // (comentar una palabra), se hace su pieza.
 import React from "react";
 import { interpolate, interpolateColors, useCurrentFrame } from "remotion";
+import { FIJAS } from "../idioma";
 import { K, proyectar, useCamara, V3 } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
 import { type ConSimbolo, Pildora, Simbolo, useNegado } from "../piezas/diagrama";
@@ -149,7 +150,7 @@ export const Canal: React.FC<{ nombre?: string; avatar?: string; pero: number; u
       <Aparece en={enlace} style={{ left: x - 480, width: 960, top: arriba + (HORIZONTAL ? 590 : 680), display: "flex", justifyContent: "center" }}>
         <Pildora color={color} fondo={fondo} style={{ fontSize: 46, padding: "16px 32px" }}>
           <Glifo nombre="Link" tam={46} peso="bold" />
-          {red === "web" ? nombre : "en mi perfil"}
+          {red === "web" ? nombre : FIJAS.perfil}
         </Pildora>
       </Aparece>
     </>

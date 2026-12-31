@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { encender, encendido, notificar, sonar, usePermiso } from './avisos'
 import { Interruptor } from './OpcionesBase'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 
 /**
  * Los avisos de cuando un hilo termina o te necesita mientras miras otra cosa (`avisos.ts`). En la ventana de Hermit ya
  * tienen permiso; en Edge, encenderlas se lo pide, y si lo niega se dice dónde dárselo.
  */
 export function Avisos() {
+  const t = useTextos('opciones').avisos
   const [permiso, setPermiso] = usePermiso()
   const [quiere, setQuiere] = useState(() => encendido('notificaciones'))
   const [sonido, setSonido] = useState(() => encendido('sonido'))
@@ -24,7 +26,7 @@ export function Avisos() {
     const p = permiso === 'default' ? await Notification.requestPermission() : permiso
     setPermiso(p)
     if (p !== 'granted') return setAyuda('permiso')
-    void notificar({ titulo: 'Así avisa Hermit', cuerpo: 'Cuando un hilo termine mientras miras otra cosa.', ids: [] })
+    void notificar({ titulo: t.prueba, cuerpo: t.pruebaCuerpo, ids: [] })
     setAyuda('windows')
   }
 
@@ -35,23 +37,27 @@ export function Avisos() {
           <Icono de="campana" />
         </span>
         <div className="fila-nombre">
-          <strong>Cuando un hilo termina o hay un anuncio</strong>
-          <span>Te avisa si estás en otra cosa; la notificación abre el hilo o el anuncio.</span>
+          <strong>{t.titulo}</strong>
+          <span>{t.detalle}</span>
         </div>
-        {permiso === 'denied' && <span className="estado falta">Bloqueadas en Edge</span>}
-        <Interruptor on={activas} disabled={permiso === 'sin-api'} onCambiar={cambiar} etiqueta="Notificación" />
-        <Interruptor on={sonido} onCambiar={(si) => (encender('sonido', si), setSonido(si), si && sonar())} etiqueta="Sonido" />
+        {permiso === 'denied' && <span className="estado falta">{t.bloqueadas}</span>}
+        <Interruptor on={activas} disabled={permiso === 'sin-api'} onCambiar={cambiar} etiqueta={t.notificacion} />
+        <Interruptor
+          on={sonido}
+          onCambiar={(si) => (encender('sonido', si), setSonido(si), si && sonar())}
+          etiqueta={t.sonido}
+        />
       </div>
       {ayuda === 'permiso' && (
         <p className="small fila-extra">
-          Edge no deja avisar a Hermit. Para permitirlo, escribe <span className="mono">edge://settings/content/notifications</span> en una ventana de Edge,
-          añade <span className="mono">{location.origin}</span> en «Permitir» (o quítalo de «No permitir») y vuelve aquí.
+          {rico(t.permiso, {
+            mono: (x) => <span className="mono">{x}</span>,
+            sitio: () => <span className="mono">{location.origin}</span>
+          })}
         </p>
       )}
       {ayuda === 'windows' && (
-        <p className="muted small fila-extra">
-          ¿No salió? Mira que Windows deje avisar a {window.hermit ? 'Hermit' : 'Microsoft Edge'} (Configuración → Sistema → Notificaciones) y que «No molestar» esté apagado.
-        </p>
+        <p className="muted small fila-extra">{t.noSalio(window.hermit ? 'Hermit' : 'Microsoft Edge')}</p>
       )}
     </div>
   )

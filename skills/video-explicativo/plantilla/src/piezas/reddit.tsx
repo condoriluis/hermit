@@ -4,6 +4,7 @@
 // le acompaña (EDITs, una etiqueta) son de cada video: van en `etiqueta` y `debajo`.
 import React from "react";
 import { Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { FIJAS } from "../idioma";
 import { LETRA } from "../tema";
 import { Glifo, NombreIcono } from "./iconos";
 import { sujeta, suave, useColores } from "./ui";
@@ -11,16 +12,13 @@ import { sujeta, suave, useColores } from "./ui";
 export const NARANJA_REDDIT = "#ff4500";
 const TAPADO = "u/●●●●●●";
 
-/** Un número de Reddit: 5285 → «5.3 mil». */
-const abrevia = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} mil` : String(Math.round(v)));
-
 /** Un dato de la barra de abajo del post: su ícono y su número. */
 const Dato: React.FC<{ icono: NombreIcono; valor: number; color?: string }> = ({ icono, valor, color }) => {
   const c = useColores();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 18px", borderRadius: 999, background: c.tarjeta2, fontSize: 30, fontWeight: 700, color: color ?? c.texto, fontVariantNumeric: "tabular-nums" }}>
       <Glifo nombre={icono} tam={32} />
-      {abrevia(valor)}
+      {FIJAS.abrevia(valor)}
     </div>
   );
 };

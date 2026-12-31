@@ -1,13 +1,25 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import { entornoSinLlaves } from './acceso.ts'
-import { conectar, soltar, startAcp, valoresDe, cerrarCompartida, type Conexion, type OpcionAcp, type SaborAcp } from './acp.ts'
+import {
+  conectar,
+  soltar,
+  startAcp,
+  valoresDe,
+  cerrarCompartida,
+  type Conexion,
+  type OpcionAcp,
+  type SaborAcp
+} from './acp.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
+import { ahora, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Devin, el agente de Cognition (`devin acp`), por ACP (`server/acp.ts`), como en Zed o JetBrains. Trabaja con la cuenta
@@ -33,7 +45,7 @@ const CUENTA = join(DATOS, 'cuenta.json')
 const SALIO = join(DATOS, 'salio')
 /** Marca persistente: si existe, la próxima conexión fuerza el navegador (el usuario cerró sesión). */
 const FORZAR = join(DATOS, 'forzar')
-const SIN_CUENTA = 'Conecta tu cuenta de Devin en Opciones.'
+const sinCuenta = () => fallaAgente('conectaCuenta', 'Devin')
 /** El enlace que imprime mientras espera el navegador, si lo da. */
 const ENLACE = /https?:\/\/\S+/i
 
@@ -52,7 +64,8 @@ let llaveMala = false
 /** Los `credentials.toml` que el Devin del usuario puede tener, del más probable al repesca. */
 function rutasCredenciales(): string[] {
   const home = homedir()
-  if (process.platform === 'win32') return [join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'devin', 'credentials.toml')]
+  if (process.platform === 'win32')
+    return [join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'devin', 'credentials.toml')]
   if (process.platform === 'darwin') return [join(home, 'Library', 'Application Support', 'devin', 'credentials.toml')]
   return [
     join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'devin', 'credentials.toml'),
@@ -110,9 +123,9 @@ const SABOR: SaborAcp = {
   nombre: 'Devin',
   prefijo: 'devin',
   lanzar() {
-    if (existsSync(SALIO)) throw new Error(SIN_CUENTA)
+    if (existsSync(SALIO)) throw sinCuenta()
     const exe = rutaAgente('devin')
-    if (!exe) throw new Error('Devin aún no está descargado.')
+    if (!exe) throw fallaAgente('sinDescargar', 'Devin')
     return { command: exe, args: ['acp'], env: entornoSinLlaves() }
   },
   alTexto(linea) {
@@ -129,7 +142,14 @@ const SABOR: SaborAcp = {
     const forzar = existsSync(FORZAR)
     const tieneCredenciales = credenciales()
     const resultado = forzar || !tieneCredenciales ? 'devin-browser' : undefined
-    console.log('[Devin] autenticar(): forzar=', forzar, 'tieneCredenciales=', tieneCredenciales, 'resultado=', resultado)
+    console.log(
+      '[Devin] autenticar(): forzar=',
+      forzar,
+      'tieneCredenciales=',
+      tieneCredenciales,
+      'resultado=',
+      resultado
+    )
     return resultado
   },
   authMeta: () => {
@@ -137,13 +157,13 @@ const SABOR: SaborAcp = {
     return key ? { api_key: key } : undefined
   },
   modo: 'bypass',
-  sinCuenta: SIN_CUENTA,
+  sinCuenta,
   alVerModelos: guardarModelos,
   compartido: true,
   esperaInicio: () => 60_000 // 60 segundos para el authenticate con navegador
 }
 
-export const startDevin = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startDevin = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** Una sesión vacía de ACP: autentica, la abre y guarda los modelos que la cuenta ofrece (y la marca de cuenta). */
 async function probar(vivo?: (c: Conexion) => void): Promise<void> {
@@ -179,21 +199,22 @@ export async function modelosDevin(): Promise<Model[]> {
 
 /** La cuenta es el flujo ACP: «conectada» es tenerla marcada o la llave del Devin del usuario. */
 export function cuentaDevin(): CuentaClaude {
-  const conectada = !!rutaAgente('devin') && !existsSync(SALIO) && !existsSync(FORZAR) && (existsSync(CUENTA) || !!apiKey()) && !login
+  const conectada =
+    !!rutaAgente('devin') && !existsSync(SALIO) && !existsSync(FORZAR) && (existsSync(CUENTA) || !!apiKey()) && !login
   return {
     conectada,
-    quien: conectada ? 'Cuenta de Devin' : undefined,
+    quien: conectada ? textos('agentes').cuentaDeDevin : undefined,
     conectando: login && { url: login.url },
-    error: fallo || undefined
+    ...ahora(fallo)
   }
 }
 
-export const conectandoDevin = () => (login ? 'Se está conectando la cuenta de Devin. Termina de autorizarla en el navegador.' : null)
+export const conectandoDevin = () => (login ? textos('agentes').devinConectando : null)
 
 /** Mientras se conecta: el enlace si el agente lo da y el proceso que espera. */
 type Login = { url?: string; c?: Conexion }
 let login: Login | undefined
-let fallo = ''
+let fallo: Motivo | undefined
 
 /**
  * Conecta la cuenta: abre `devin acp` y hace `authenticate`; el propio Devin abre el navegador (o termina solo si ya
@@ -202,13 +223,16 @@ let fallo = ''
 export async function conectarDevin(): Promise<CuentaClaude> {
   if (login) return cuentaDevin()
   const este: Login = (login = {})
-  fallo = ''
+  fallo = undefined
+  // Todo va dentro del `try`, también la descarga: lo que falle llega a `fallo` (Opciones lo enseña). Fuera, el rechazo
+  // pasaba por el `finally` de abajo a una promesa que nadie atiende, y Node cerraba el servidor entero.
+  let bajado = false
   void (async () => {
-    const exe = rutaAgente('devin') ?? (await asegurarAgente('devin'))
-    if (!exe) throw new Error('Devin aún no está descargado.')
-    rmSync(SALIO, { force: true })
-    // Con llave guardada se prueba primero (sin navegador); si ya no sirve, una vez por el flujo del navegador.
     try {
+      await asegurarAgente('devin')
+      bajado = true
+      rmSync(SALIO, { force: true })
+      // Con llave guardada se prueba primero (sin navegador); si ya no sirve, una vez por el flujo del navegador.
       for (let intento = 0; ; intento++) {
         try {
           // Proceso nuevo siempre: el compartido vivo se autenticó con las credenciales de antes.
@@ -227,17 +251,17 @@ export async function conectarDevin(): Promise<CuentaClaude> {
       }
     } catch (e) {
       if (login === este) {
-        const mensaje = e instanceof Error ? e.message : String(e)
-        // Mensaje más claro si el usuario cerró la pestaña antes de tiempo
-        fallo = /timeout|cancel/i.test(mensaje)
-          ? 'No se terminó de autorizar la cuenta. Probablemente cerraste la pestaña del navegador antes de tiempo. Vuelve a conectar y espera a que aparezca «Cuenta conectada» antes de cerrar la pestaña.'
-          : mensaje
+        // Mensaje más claro si el usuario cerró la pestaña antes de tiempo; si no se pudo bajar, como lo dice `agentes.ts`.
+        fallo = !bajado
+          ? motivo('sinBajar', 'Devin', mensaje(e))
+          : /timeout|cancel/i.test(mensaje(e))
+            ? motivo('devinSinTerminar')
+            : errorDe(e)
       }
     }
-  })()
-    .finally(() => {
-      if (login === este) login = undefined
-    })
+  })().finally(() => {
+    if (login === este) login = undefined
+  })
   return cuentaDevin()
 }
 

@@ -1,50 +1,58 @@
 import React from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { V3 } from "./base";
-import { Aspecto, CAB, CUE, EspecieAnimal, GestoCara, MEDIDAS_ANIMAL, capasCabeza, materialCabeza, materialCuerpo, materialTinta, texCara, texCuerpo, texCuerpoAnimal } from "./dibujoPersonaje";
+import { ANCHO_CADERA, Aspecto, CAB, CADERA_FLACO, CADERA_GORDO, CUE, GestoCara, R_PANTALON, capasCabeza, enLuz, enSombra, materialCabeza, materialCuerpo, materialLinea, materialTono, pantalonDe, pielDe, texCara, texCuerpo, zapatosDe } from "./dibujoPersonaje";
 
 /**
- * Estudio Stickman · el personaje (v3, 2 dic 2026, YT 36).
+ * Estudio Stickman · el personaje (v4, 29 dic 2026).
  * Un DIBUJO metido en un mundo 3D: la cabeza, la cara y la ropa están dibujadas a mano (dibujoPersonaje.ts) y se
- * pegan como un recorte de cartulina que siempre mira a la cámara. Los brazos y las piernas son palos de tinta.
+ * pegan como un recorte de cartulina que siempre mira a la cámara. Los brazos, las piernas, las manos y los zapatos
+ * son delgados pero con bulto: la manga, el pantalón y la piel en dos tonos, con la misma línea de tinta alrededor.
  * Por dentro lleva un cuerpo 3D invisible: da la sombra en el suelo y es lo que mira el revisor para los choques.
- * Al girar, la cara se desliza hacia el lado al que mira y, de espaldas, se ve la nuca.
+ * Al girar, la cara se desliza hacia el lado al que mira; de perfil y de espaldas la cabeza tiene su propio dibujo.
  *
  * Coordenadas del personaje: pies en y = 0, mira hacia +z. Las manos se pueden dirigir a un punto (IK de dos huesos)
- * para que agarren de verdad la fregona, el trapo o lo que sea.
+ * para que agarren de verdad la fregona, el trapo o lo que sea: entonces se cierran.
  */
 
 export type Cara = GestoCara;
 
-/** Cómo es cada personaje. Para uno nuevo, añade una línea (colores en "#rrggbb"):
- *  prenda: camisa | bata | vestido | jersey | chaqueta · pelo.forma: corto | mono | melena | flequillo
- *  gorro.forma: gorra | militar | boina · gafas, barba, corbata, cuello y delantal: el color.
- *  complexion: gordo (torso ancho con panza) | flaco · animal: { especie: perro | gato | conejo, pelaje?, claro? }
- *  → ese `tipo` se usa con <Animal> (cuerpo de cuatro patas), no con <Stickman>. */
+/** Cómo es cada personaje. Para uno nuevo, añade una línea (colores en "#rrggbb"); todo lo que se puede elegir está en
+ *  `Aspecto` (dibujoPersonaje.ts): prenda, manga, pantalon, zapatos, piel, cabeza, pelo, gorro, gafas, barba, bigote,
+ *  labios, edad, corbata, cuello, delantal y complexion.
+ *  `animal: { especie: perro | gato, pelaje?, collar? }` → ese `tipo` se usa con <Animal> (animal.tsx), no con <Stickman>. */
 export const ASPECTO = {
-  soldado: { ropa: "#6b7a45", prenda: "chaqueta", gorro: { color: "#55623a", forma: "militar" } },
-  ingeniero: { ropa: "#f1f3f5", prenda: "bata", pelo: { color: "#5a4a3f", forma: "corto" }, gafas: "#151515", corbata: "#2b4b7a" },
-  mujer: { ropa: "#c4473b", prenda: "vestido", pelo: { color: "#3a2a22", forma: "mono" }, delantal: "#fbf6ea" },
-  vdlt: { ropa: "#1d1d1f", prenda: "camisa", gorro: { color: "#161616", forma: "gorra" }, gafas: "#ff8a1f", barba: "#2b211c" },
-  maestra: { ropa: "#284b6e", prenda: "vestido", cuello: "#ffffff", pelo: { color: "#3a2a22", forma: "melena" }, gafas: "#151515" },
-  alumno: { ropa: "#d16c3b", prenda: "jersey", pelo: { color: "#5a3a22", forma: "flequillo" } },
-  artesano: { ropa: "#705138", prenda: "bata", gorro: { color: "#2c3035", forma: "gorra" }, barba: "#4a3a2e" },
-  gordo: { ropa: "#c94f43", prenda: "jersey", complexion: "gordo" },
-  flaco: { ropa: "#4a7fb5", prenda: "camisa", complexion: "flaco" },
-  abuela: { ropa: "#8a5a8e", prenda: "vestido", piel: "#f3e0c8", pelo: { color: "#cfc8bd", forma: "melena" }, gafas: "#5a4a3a", complexion: "flaco" },
-  abuelo: { ropa: "#5a6e46", prenda: "bata", piel: "#e8c9a0", pelo: { color: "#d8d4cc", forma: "corto" }, barba: "#d8d4cc", gafas: "#3a3a3a" },
-  nino: { ropa: "#e0a33c", prenda: "jersey", complexion: "flaco" },
-  lustil: { ropa: "#2e3a55", prenda: "chaqueta", corbata: "#8a2f2f", pelo: { color: "#2b211c", forma: "corto" }, complexion: "flaco" },
-  chatarrero: { ropa: "#6e5638", prenda: "camisa", corbata: "#3a3428", barba: "#4a3a2e", complexion: "gordo" },
-  perro: { ropa: "#b04a3a", prenda: "camisa", animal: { especie: "perro", pelaje: "#c98d5a" } },
-  gato: { ropa: "#4a6a8a", prenda: "camisa", animal: { especie: "gato", pelaje: "#8a8f98" } },
-  conejo: { ropa: "#7a8a5a", prenda: "camisa", animal: { especie: "conejo", pelaje: "#e8dcc8" } },
-  vigilante: { ropa: "#26324d", prenda: "chaqueta", gorro: { color: "#1b2336", forma: "militar" }, barba: "#3a2a20", corbata: "#1b2336" },
-  policia: { ropa: "#5a7bb0", prenda: "camisa", gorro: { color: "#1d2a48", forma: "gorra" }, corbata: "#1d2a48", pelo: { color: "#2b211c", forma: "corto" } },
-  vendedor: { ropa: "#e2cfa2", prenda: "camisa", gafas: "#121212", pelo: { color: "#2b211c", forma: "corto" }, barba: "#2b211c", complexion: "gordo" },
+  soldado: { ropa: "#6b7a45", prenda: "chaqueta", pantalon: "#55623a", zapatos: "#2a211b", piel: "dorada", cabeza: "cuadrada", gorro: { color: "#55623a", forma: "militar" }, pelo: { color: "#3a2a20", forma: "corto" } },
+  ingeniero: { ropa: "#eef1f4", prenda: "bata", pantalon: "#46536b", piel: "clara", cabeza: "ovalada", pelo: { color: "#6b4a32", forma: "corto" }, gafas: "#23262e", corbata: "#2f5f9e" },
+  mujer: { ropa: "#cf4a3c", prenda: "vestido", zapatos: "#7a2a26", piel: "clara", cabeza: "redonda", pelo: { color: "#4a2c1e", forma: "mono" }, labios: "#c4534f", delantal: "#fbf3df" },
+  vdlt: { ropa: "#2b2b30", prenda: "camiseta", manga: "corta", pantalon: "#3a4660", piel: "clara", gorro: { color: "#26262b", forma: "gorra" }, gafas: "#ff8a1f", pelo: { color: "#3a2a20", forma: "corto" }, barba: "#3a2a20" },
+  maestra: { ropa: "#2f6296", prenda: "vestido", cuello: "#fbf6ea", zapatos: "#23405f", piel: "trigo", cabeza: "ovalada", pelo: { color: "#4a2a1c", forma: "melena" }, labios: "#b34f48", gafas: "#2a2326" },
+  alumno: { ropa: "#dd7236", prenda: "jersey", pantalon: "#3f5a86", zapatos: "#e9e4d8", piel: "dorada", cabeza: "redonda", pelo: { color: "#4a2f1e", forma: "flequillo" } },
+  artesano: { ropa: "#b5673a", prenda: "camisa", delantal: "#5d6b52", pantalon: "#4a4238", piel: "trigo", gorro: { color: "#39424d", forma: "boina" }, pelo: { color: "#4a3a2e", forma: "corto" }, barba: "#4a3a2e" },
+  gordo: { ropa: "#cf4f3f", prenda: "jersey", pantalon: "#3d4a63", piel: "rosada", cabeza: "cuadrada", pelo: { color: "#8a5a34", forma: "corto" }, complexion: "gordo" },
+  flaco: { ropa: "#4a86c2", prenda: "camisa", pantalon: "#5a4a3a", piel: "clara", cabeza: "ovalada", pelo: { color: "#2e2320", forma: "punta" }, complexion: "flaco" },
+  abuela: { ropa: "#8a5a94", prenda: "vestido", cuello: "#f1e6d2", piel: "rosada", cabeza: "redonda", edad: "mayor", pelo: { color: "#d6d0c6", forma: "mono" }, labios: "#b5605e", gafas: "#6a5348", complexion: "flaco" },
+  abuelo: { ropa: "#5f7a52", prenda: "jersey", pantalon: "#6b5a48", piel: "clara", cabeza: "ovalada", edad: "mayor", pelo: { color: "#dcd8d0", forma: "calvo" }, bigote: "#dcd8d0", gafas: "#4a4038" },
+  nino: { ropa: "#eaa92f", prenda: "camiseta", manga: "corta", pantalon: "#3f6fa3", zapatos: "#c9423a", piel: "trigo", cabeza: "redonda", pelo: { color: "#33241c", forma: "punta" }, complexion: "flaco" },
+  nina: { ropa: "#e0607a", prenda: "vestido", cuello: "#fff3e0", zapatos: "#7a3550", piel: "dorada", cabeza: "redonda", pelo: { color: "#5a3322", forma: "coleta" }, complexion: "flaco" },
+  lustil: { ropa: "#34466e", prenda: "chaqueta", pantalon: "#2b3856", zapatos: "#2a1f1a", corbata: "#a23a34", piel: "rosada", cabeza: "ovalada", pelo: { color: "#3a2820", forma: "corto" }, bigote: "#3a2820", complexion: "flaco" },
+  chatarrero: { ropa: "#8a6a3e", prenda: "camisa", pantalon: "#4a4a44", piel: "trigo", cabeza: "cuadrada", pelo: { color: "#4a3a2e", forma: "calvo" }, barba: "#4a3a2e", complexion: "gordo" },
+  perro: { ropa: "#b8432f", prenda: "camisa", animal: { especie: "perro", pelaje: "canela", collar: "#b8432f" } },
+  gato: { ropa: "#4a6a8a", prenda: "camisa", animal: { especie: "gato", pelaje: "gris" } },
+  vigilante: { ropa: "#2f4066", prenda: "chaqueta", pantalon: "#263350", zapatos: "#221c1a", piel: "canela", cabeza: "cuadrada", gorro: { color: "#26365a", forma: "militar" }, pelo: { color: "#2a1d17", forma: "corto" }, bigote: "#2a1d17" },
+  policia: { ropa: "#5f86bd", prenda: "camisa", pantalon: "#26365a", zapatos: "#221c1a", piel: "dorada", gorro: { color: "#26365a", forma: "militar" }, corbata: "#26365a", pelo: { color: "#3a2820", forma: "corto" } },
+  vendedor: { ropa: "#e3c98e", prenda: "camisa", delantal: "#3f7a5a", pantalon: "#5a4634", piel: "trigo", cabeza: "redonda", gafas: "#2a2326", pelo: { color: "#33241c", forma: "corto" }, barba: "#33241c", complexion: "gordo" },
+  doctora: { ropa: "#eef1f4", prenda: "bata", pantalon: "#3f7d86", zapatos: "#e6e2da", piel: "canela", cabeza: "ovalada", pelo: { color: "#241814", forma: "coleta" }, labios: "#a8443f" },
+  empresaria: { ropa: "#8a3350", prenda: "chaqueta", pantalon: "#5e2338", zapatos: "#2a1c22", corbata: "#d9b04a", piel: "clara", cabeza: "ovalada", pelo: { color: "#c98a3c", forma: "melena" }, labios: "#c23f45" },
+  joven: { ropa: "#3f8f7f", prenda: "sudadera", pantalon: "#3a4356", zapatos: "#ece7db", piel: "morena", cabeza: "ovalada", pelo: { color: "#211612", forma: "rizado" } },
+  obrero: { ropa: "#d98a2b", prenda: "chaqueta", pantalon: "#46536b", zapatos: "#5a3f28", piel: "canela", cabeza: "cuadrada", gorro: { color: "#f0b92d", forma: "casco" }, pelo: { color: "#2a1d17", forma: "corto" }, barba: "#2a1d17" },
+  campesino: { ropa: "#c25a3c", prenda: "camisa", pantalon: "#46628c", zapatos: "#5a3f28", piel: "canela", gorro: { color: "#dcb668", forma: "sombrero" }, pelo: { color: "#3a2a20", forma: "corto" }, bigote: "#3a2a20" },
+  rey: { ropa: "#a8323f", prenda: "bata", corbata: "#e0b64a", pantalon: "#5a2a4a", zapatos: "#4a2a1e", piel: "rosada", cabeza: "redonda", gorro: { color: "#edbd3e", forma: "corona" }, pelo: { color: "#9a5a2c", forma: "flequillo" }, barba: "#9a5a2c", complexion: "gordo" },
 } satisfies Record<string, Aspecto>;
 export type Tipo = keyof typeof ASPECTO;
 export type Brazo = { a: number; r?: number; c?: number }; // a = adelante, r = abierto, c = codo
+export type Dedos = "sueltos" | "cerrados" | "senala" | "abiertos";
 export type Pierna = { a: number; k?: number }; // a = cadera hacia delante, k = rodilla
 export type Pose = {
   pos: V3;
@@ -56,6 +64,9 @@ export type Pose = {
   cabeza?: { giro?: number; cabeceo?: number; ladeo?: number };
   manoI?: V3 | null; // objetivo de la mano izquierda, en coordenadas del personaje
   manoD?: V3 | null;
+  /** cómo están los dedos; sin declarar, cerrados si la mano va a un punto y sueltos si no */
+  dedosI?: Dedos;
+  dedosD?: Dedos;
   brazoI?: Brazo;
   brazoD?: Brazo;
   piernaI?: Pierna;
@@ -68,20 +79,22 @@ export type Pose = {
 const L_PIERNA = 0.44;
 const L_BRAZO = 0.34;
 const R_CABEZA = 0.36;
-const R_PALO = 0.032;
+const R_PALO = 0.032; // el hueso: lo que mira el revisor. Por fuera, la tela lo engorda (R_MANGA, R_PANTALON)
+const R_MANGA = 0.046;
+const R_BRAZO = 0.034;
+const R_PIERNA = 0.036;
 const HOMBRO_Y = 0.46;
 const CUELLO_Y = 0.6;
 const CABEZA_Y = CUELLO_Y + R_CABEZA * 0.92;
 const ANCHO_HOMBRO = 0.2;
-const ANCHO_CADERA = 0.085;
 
 /** medidas que cambian con la complexión: separación de hombros y caderas, y la huella del cuerpo invisible
  *  (el revisor la usa para los choques: debe cubrir lo que el dibujo muestra) */
 const complexDe = (a: Aspecto) =>
   a.complexion === "gordo"
-    ? { hombro: 1.35, cadera: 1.6, fantasma: [2.0, 1, 1.45] as [number, number, number] }
+    ? { hombro: 1.35, cadera: CADERA_GORDO, fantasma: [2.0, 1, 1.45] as [number, number, number] }
     : a.complexion === "flaco"
-      ? { hombro: 0.85, cadera: 0.9, fantasma: [0.75, 1, 0.8] as [number, number, number] }
+      ? { hombro: 0.85, cadera: CADERA_FLACO, fantasma: [0.75, 1, 0.8] as [number, number, number] }
       : { hombro: 1, cadera: 1, fantasma: [1, 1, 1] as [number, number, number] };
 
 /** altura de la cadera: apoya el pie (o la rodilla) más bajo en el suelo */
@@ -127,22 +140,61 @@ const crearMats = () => {
   // el cuerpo 3D invisible: no se ve ni tapa nada, pero da sombra y el revisor lo usa para los choques
   const fantasma = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   fantasma.allowOverride = false;
-  return { tinta: materialTinta(), fantasma };
+  return { linea: materialLinea(), tinta: materialTono("#1e1410"), fantasma, tonos: new Map<string, THREE.ShaderMaterial>() };
 };
-const M = () => (mats ??= crearMats());
+export const M = () => (mats ??= crearMats());
+/** el material de un color: uno para todos los que lo llevan */
+const tono = (color: string) => {
+  const { tonos } = M();
+  if (!tonos.has(color)) tonos.set(color, materialTono(color));
+  return tonos.get(color)!;
+};
+
+/** junta piezas ya colocadas en una sola malla */
+const junta = (...g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.toNonIndexed()));
+const capsula = (r: number, largo: number, [x, y, z]: V3, [rx, ry, rz]: V3 = [0, 0, 0], [sx, sy, sz]: V3 = [1, 1, 1]) =>
+  new THREE.CapsuleGeometry(r, largo, 5, 12).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
+/** la mano derecha, colgando: los dedos hacia +y (siguen al antebrazo), el pulgar hacia +x y la palma hacia −z */
+const PALMA = () => capsula(0.03, 0.022, [0, 0.026, 0], [0, 0, 0], [1.22, 1, 0.82]);
+const MANOS: Record<Dedos, () => THREE.BufferGeometry> = {
+  sueltos: () => junta(PALMA(), capsula(0.0135, 0.04, [-0.025, 0.078, -0.004], [-0.25, 0, 0.1]), capsula(0.0145, 0.05, [0.001, 0.086, -0.004], [-0.2, 0, 0]), capsula(0.0135, 0.042, [0.026, 0.079, -0.003], [-0.12, 0, -0.12]), capsula(0.0135, 0.028, [0.048, 0.036, -0.012], [-0.2, 0, -0.55])),
+  cerrados: () => junta(capsula(0.035, 0.02, [0, 0.034, 0], [0, 0, 0], [1.25, 1, 1.05]), capsula(0.0165, 0.05, [0, 0.062, -0.02], [0, 0, 1.5708]), capsula(0.0145, 0.03, [0.036, 0.036, -0.026], [0, 0, 0.75])),
+  senala: () => junta(capsula(0.034, 0.018, [0, 0.032, 0], [0, 0, 0], [1.2, 1, 1]), capsula(0.0145, 0.075, [0.022, 0.092, 0]), capsula(0.0155, 0.022, [-0.014, 0.06, -0.014], [0, 0, 1.5708]), capsula(0.0135, 0.026, [0.046, 0.034, -0.014], [0, 0, -0.35])),
+  abiertos: () => junta(PALMA(), capsula(0.0135, 0.042, [-0.034, 0.078, 0], [0, 0, 0.38]), capsula(0.0145, 0.052, [-0.006, 0.09, 0], [0, 0, 0.06]), capsula(0.0135, 0.046, [0.024, 0.084, 0], [0, 0, -0.26]), capsula(0.0135, 0.034, [0.056, 0.038, 0], [0, 0, -0.95])),
+};
+const geoMano = new Map<string, THREE.BufferGeometry>();
+const manoDe = (d: Dedos, lado: number) => {
+  const k = `${d}${lado}`;
+  if (!geoMano.has(k)) {
+    const g = MANOS[d]();
+    // la izquierda es la misma en el espejo: se dan la vuelta sus triángulos para que sigan mirando hacia fuera
+    if (lado > 0) {
+      g.scale(-1, 1, 1);
+      for (const a of Object.values(g.attributes)) { const v = (a as THREE.BufferAttribute).array, n = a.itemSize; for (let i = 0; i < v.length; i += 3 * n) for (let j = 0; j < n; j++) { const t = v[i + n + j]; v[i + n + j] = v[i + 2 * n + j]; v[i + 2 * n + j] = t; } }
+    }
+    geoMano.set(k, g);
+  }
+  return geoMano.get(k)!;
+};
 
 const GEO = {
   palo: new THREE.CylinderGeometry(R_PALO, R_PALO, 1, 10),
-  junta: new THREE.SphereGeometry(R_PALO, 10, 8),
+  /** un tramo de brazo o de pierna de radio 1 y alto 1, sin tapas: las cierran las puntas redondas */
+  tramo: new THREE.CylinderGeometry(1, 1, 1, 16, 1, true),
+  /** el borde de una manga o de un bajo: un aro de tinta */
+  aro: new THREE.TorusGeometry(1, 0.16, 8, 20).rotateX(Math.PI / 2),
+  bola: new THREE.SphereGeometry(1, 16, 12),
   mano: new THREE.SphereGeometry(0.042, 14, 10),
   pie: new THREE.CapsuleGeometry(0.05, 0.09, 4, 10),
+  // el zapato mira hacia +y y pisa hacia +z: el cuero (la punta redonda y el talón) y la suela
+  zapato: junta(capsula(0.045, 0.075, [0, 0.045, 0.004], [0, 0, 0], [1.08, 1, 0.86]), capsula(0.043, 0.03, [0, -0.02, -0.016], [1.5708, 0, 0], [1, 1, 1])),
+  suela: capsula(0.05, 0.115, [0, 0.026, 0.028], [0, 0, 0], [1.02, 1, 0.26]),
   cabeza: new THREE.SphereGeometry(R_CABEZA, 24, 16),
   cuerpo: new THREE.CapsuleGeometry(0.16, 0.26, 6, 14),
   falda: new THREE.CylinderGeometry(0.15, 0.31, 0.6, 16),
   // los recortes de cartulina (en metros; el dibujo mide lo mismo que el cuerpo invisible)
   cartonCabeza: new THREE.PlaneGeometry((CAB.lado / CAB.R) * R_CABEZA, (CAB.lado / CAB.R) * R_CABEZA).translate(0, ((CAB.cy - CAB.lado / 2) / CAB.R) * R_CABEZA, 0),
   cartonCuerpo: new THREE.PlaneGeometry(CUE.w / CUE.P, CUE.h / CUE.P).translate(0, CUE.yArriba - CUE.h / CUE.P / 2, 0),
-  pata: new THREE.SphereGeometry(0.05, 12, 10),
 };
 
 /* ───────────── el recorte de cartulina mira a la cámara ───────────── */
@@ -156,12 +208,14 @@ const ADELANTE_CABEZA = 0.36;
  *  si el personaje mira hacia la cámara. Se acerca a la cámara por la línea de mirada (escala centrada en la
  *  cámara), así que en la imagen no se mueve: solo cambia qué tapa a qué. Va entre la ropa y la cabeza. */
 const ADELANTE_BRAZO = 0.34;
+/** la mano de un brazo, y de qué lado es (−1, +1) */
+type Mano = THREE.Vector3 & { lado?: number };
 const _bp = new THREE.Vector3(), _bf = new THREE.Vector3(), _bm = new THREE.Matrix4(), _bs = new THREE.Matrix4();
 const suave = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 function adelantaBrazo(this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera) {
   const brazo = this.parent!; // el grupo del brazo: mismo espacio que el torso
   this.matrixWorld.multiplyMatrices(brazo.matrixWorld, this.matrix); // siempre desde cero (se llama varias veces por fotograma)
-  const mano = this.userData.mano as THREE.Vector3 | undefined;
+  const mano = this.userData.mano as Mano | undefined;
   if (!mano) return;
   const s = _bf.setFromMatrixColumn(brazo.matrixWorld, 0).length();
   // cuánto mira el torso a la cámara (1 de frente, 0 de perfil, <0 de espaldas)
@@ -171,7 +225,9 @@ function adelantaBrazo(this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.
   const dist = haciaCam.length();
   const mira = _bf.setFromMatrixColumn(brazo.matrixWorld, 2).normalize().dot(haciaCam.normalize());
   // mano por delante del pecho (en metros del personaje) y torso de cara a la cámara
-  const w = suave(0.08, 0.18, mano.z) * suave(0.05, 0.35, mira);
+  // …o de lado: el brazo de acá va entero por delante
+  const costado = _bf.setFromMatrixColumn(brazo.matrixWorld, 0).normalize().dot(haciaCam) * Math.sign(this.userData.lado ?? 0);
+  const w = Math.max(suave(0.08, 0.18, mano.z) * suave(0.05, 0.35, mira), suave(0.35, 0.6, costado));
   if (w <= 0) return;
   const f = Math.max(0.5, (dist - w * ADELANTE_BRAZO * s) / dist);
   _bm.makeTranslation(-_cam.x, -_cam.y, -_cam.z);
@@ -185,6 +241,8 @@ const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3
 const _w = new THREE.Vector3(), _d2 = new THREE.Vector3();
 const _m4 = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _e = new THREE.Euler();
 
+/** el coseno desde el que alguien se ve de perfil: más de 62° de giro respecto a la cámara */
+const PERFIL = 0.47;
 /** cabeza: mira de frente a la cámara y se ladea con la cabeza; la cara se va hacia donde mira */
 const orientaCabeza = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, THREE.IUniform>, capas: ReturnType<typeof capasCabeza>) => {
   const m = o.parent!.matrixWorld;
@@ -249,13 +307,20 @@ const orientaCabeza = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, T
   }
   const fx = delante.dot(_x), fy = delante.dot(_y), fz = delante.dot(_z);
   // tumbado: cara solo si el pecho del cuerpo mira hacia la cámara (espaldas → cara, vientre o la
-  // espalda del cuerpo → nuca), igual que de pie
-  const frente = tumbado ? caraOV : fz > -0.3;
-  u.off.value.set(tumbado ? 0 : fx * 0.55, tumbado ? 0 : fy * 0.42);
-  u.sx.value = tumbado ? 0.9 : 0.5 + 0.5 * Math.max(0, fz);
+  // espalda del cuerpo → nuca). De pie, cambia de dibujo en el mismo ángulo que el cuerpo (orientaCuerpo)
+  const largo = Math.hypot(fx, fz) || 1, frente = tumbado ? caraOV : fz / largo > -PERFIL;
+  // de perfil (más de 62°), su propio dibujo: la cara va al borde y solo se ve su mitad de acá
+  const lado = tumbado || !frente || Math.abs(fz) / largo >= PERFIL ? 0 : Math.sign(fx);
+  u.off.value.set(tumbado ? 0 : lado ? lado * 0.86 : fx * 0.52, tumbado ? 0 : fy * 0.42);
+  u.sx.value = tumbado ? 0.95 : lado ? 0.8 : 0.72 + 0.28 * Math.max(0, fz);
   u.frente.value = frente ? 1 : 0;
-  u.tPiel.value = frente ? capas.pielF : capas.pielB;
-  u.tEncima.value = frente ? capas.encimaF : capas.encimaB;
+  u.perfil.value = lado;
+  if (tumbado) u.gira.value.set(0, frente ? 1 : -1);
+  else u.gira.value.set(fx / largo, fz / largo);
+  const v = capas[lado ? "perfil" : frente ? "frente" : "espalda"];
+  u.tFondo.value = v.fondo;
+  u.tPiel.value = v.piel;
+  u.tEncima.value = v.encima;
   // ORDEN DEL DIBUJO: palos detrás, ropa encima y cabeza encima de todo. Por eso la cabeza se adelanta
   // (más que la ropa) y se encoge lo mismo para que no parezca más grande.
   const dist = _cam.distanceTo(pos), adelante = ADELANTE_CABEZA * s, k = s * Math.max(0.5, (dist - adelante) / dist);
@@ -265,7 +330,7 @@ const orientaCabeza = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, T
   o.matrixWorld.makeBasis(_x, _y, _z).scale(_b.set(k, k, k)).setPosition(pos.addScaledVector(_d2, adelante));
 };
 /** cuerpo: gira solo alrededor de su eje (como un cartón de pie) y se estrecha de perfil */
-const orientaCuerpo = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, THREE.IUniform>, frente: THREE.Texture, espalda: THREE.Texture) => {
+const orientaCuerpo = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, THREE.IUniform>, vistas: Record<"frente" | "perfil" | "espalda", THREE.Texture>) => {
   const m = o.parent!.matrixWorld;
   const pos = _a.setFromMatrixPosition(m);
   const s = _b.setFromMatrixColumn(m, 0).length();
@@ -277,8 +342,10 @@ const orientaCuerpo = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, T
   _z.normalize();
   _x.crossVectors(arriba, _z).normalize();
   const c = delante.dot(_z);
-  u.mapa.value = c < -0.15 ? espalda : frente;
-  const ancho = 0.62 + 0.38 * Math.abs(c);
+  // de perfil (más de 62°), su propio dibujo, volteado hacia donde mira
+  const perfil = Math.abs(c) < PERFIL;
+  u.mapa.value = vistas[perfil ? "perfil" : c < 0 ? "espalda" : "frente"];
+  const ancho = perfil ? Math.sign(delante.dot(_x)) || 1 : 0.7 + 0.3 * Math.abs(c);
   // la ropa va por delante de los palos del cuerpo (cuello, hombros, el brazo del lado de la cámara):
   // así brazos y piernas salen de las mangas y de la falda. Solo una mano que se adelanta mucho pasa por delante.
   const adelante = ADELANTE_ROPA * s;
@@ -288,54 +355,49 @@ const orientaCuerpo = (o: THREE.Object3D, cam: THREE.Camera, u: Record<string, T
   o.matrixWorld.makeBasis(_x.multiplyScalar(ancho), arriba, _z).scale(_b.set(k, k, k)).setPosition(pos.addScaledVector(_cam.normalize(), adelante));
 };
 
-/** cuerpo del animal (perfil simétrico): ancho entero de lado, se angosta cuando el animal mira a cámara */
-const orientaCuerpoAnimal = (o: THREE.Object3D, cam: THREE.Camera) => {
-  const m = o.parent!.matrixWorld;
-  const pos = _a.setFromMatrixPosition(m);
-  const s = _b.setFromMatrixColumn(m, 0).length();
-  const arriba = _y.setFromMatrixColumn(m, 1).normalize();
-  const delante = _d.setFromMatrixColumn(m, 2).normalize();
-  _z.setFromMatrixPosition(cam.matrixWorld).sub(pos);
-  _z.addScaledVector(arriba, -_z.dot(arriba));
-  if (_z.lengthSq() < 1e-6) _z.copy(delante);
-  _z.normalize();
-  _x.crossVectors(arriba, _z).normalize();
-  const c = delante.dot(_z);
-  const ancho = 0.5 + 0.5 * (1 - Math.abs(c));
-  const adelante = ADELANTE_ROPA * s;
-  _cam.setFromMatrixPosition(cam.matrixWorld).sub(pos);
-  const dist = _cam.length(), k = s * Math.max(0.5, (dist - adelante) / dist);
-  o.matrixWorld.makeBasis(_x.multiplyScalar(ancho), arriba, _z).scale(_b.set(k, k, k)).setPosition(pos.addScaledVector(_cam.normalize(), adelante));
-};
-
-/** el plano del cuerpo del animal (una geometría por especie, se reutiliza) */
-const geosCuerpoAnimal = new Map<string, THREE.PlaneGeometry>();
-const geoCuerpoAnimal = (w: number, h: number) => {
-  const k = `${w}|${h}`;
-  let g = geosCuerpoAnimal.get(k);
-  if (!g) geosCuerpoAnimal.set(k, (g = new THREE.PlaneGeometry(w, h)));
-  return g;
-};
-/** escala del cuerpo invisible del animal (la cápsula se pone horizontal) */
-const escalaFantasmaAnimal = (d: (typeof MEDIDAS_ANIMAL)[EspecieAnimal]) => {
-  const len = d.largo * 0.82;
-  return [0.9, Math.max(0.4, (len - 0.34) / 0.26), 1.5] as [number, number, number];
-};
-
 /* ───────────── piezas ───────────── */
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
-/** palo negro entre dos puntos */
-export const Palo: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; r?: number; mat?: THREE.Material; sombra?: boolean; parte?: string; mano?: THREE.Vector3 }> = ({ a, b, r = 1, mat, sombra = true, parte, mano }) => {
-  const d = b.clone().sub(a);
-  const largo = d.length();
-  const q = new THREE.Quaternion().setFromUnitVectors(ARRIBA, d.clone().normalize());
-  const mid = a.clone().add(b).multiplyScalar(0.5);
+/** un palo liso entre dos puntos (el mango de una fregona, la pata de un flexo) */
+export const Palo: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; r?: number; mat: THREE.Material }> = ({ a, b, r = 1, mat }) => (
+  <mesh geometry={GEO.palo} material={mat} position={a.clone().add(b).multiplyScalar(0.5)} quaternion={haciaDe(a, b)} scale={[r, a.distanceTo(b), r]} castShadow />
+);
+/** una malla con su color y su línea de tinta (la misma, hinchada y por dentro). `mano`: la del brazo que se adelanta */
+const Bulto: React.FC<{ geo: THREE.BufferGeometry; color: string; pos: THREE.Vector3; q?: THREE.Quaternion; escala?: V3; mano?: Mano }> = ({ geo, color, pos, q, escala, mano }) => {
+  const comun = { geometry: geo, position: pos, quaternion: q ?? RECTO, scale: escala ?? UNO, userData: { mano, lado: mano?.lado }, onBeforeRender: mano ? adelantaBrazo : NADA };
   return (
-    <mesh geometry={GEO.palo} material={mat ?? M().tinta} position={mid} quaternion={q} scale={[r, largo, r]} castShadow={sombra} userData={parte ? { parte, mano } : undefined} onBeforeRender={mano ? adelantaBrazo : undefined} />
+    <>
+      <mesh {...comun} material={M().linea} />
+      <mesh {...comun} material={tono(color)} castShadow />
+    </>
   );
 };
-const Junta: React.FC<{ p: THREE.Vector3; r?: number; parte?: string; mano?: THREE.Vector3 }> = ({ p, r = 1, parte, mano }) => <mesh geometry={GEO.junta} material={M().tinta} position={p} scale={r} castShadow userData={parte ? { parte, mano } : undefined} onBeforeRender={mano ? adelantaBrazo : undefined} />;
+const RECTO = new THREE.Quaternion();
+const UNO: V3 = [1, 1, 1];
+const NADA = () => {};
+const haciaDe = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors(ARRIBA, b.clone().sub(a).normalize());
+/** un tramo de brazo o de pierna, con su punta de abajo redonda */
+const Tramo: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; r: number; color: string; mano?: THREE.Vector3; punta?: boolean }> = ({ a, b, r, color, mano, punta = true }) => (
+  <>
+    <Bulto geo={GEO.tramo} color={color} pos={a.clone().add(b).multiplyScalar(0.5)} q={haciaDe(a, b)} escala={[r, a.distanceTo(b), r]} mano={mano} />
+    {punta ? <Bulto geo={GEO.bola} color={color} pos={b} escala={[r, r, r]} mano={mano} /> : null}
+  </>
+);
+/** donde acaba la tela: su línea (un aro alrededor de `p`, de través al tramo a → b) y, con `tapa`, el fondo de la manga, para
+ *  que al apuntar a la cámara no se vea el tubo por dentro */
+const Borde: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; p: THREE.Vector3; r: number; tapa?: string; mano?: Mano }> = ({ a, b, p, r, tapa, mano }) => {
+  const q = haciaDe(a, b), datos = { mano, lado: mano?.lado }, antes = mano ? adelantaBrazo : NADA;
+  return (
+    <>
+      <mesh geometry={GEO.aro} material={M().tinta} position={p} quaternion={q} scale={[r, r * 0.7, r]} userData={datos} onBeforeRender={antes} />
+      {tapa ? <mesh geometry={GEO.bola} material={tono(enSombra(tapa, 1.6))} position={p} quaternion={q} scale={[r, r * 0.3, r]} userData={datos} onBeforeRender={antes} /> : null}
+    </>
+  );
+};
+/** el hueso, que no se ve: por él mira el revisor si un brazo o una pierna atraviesa algo */
+const Hueso: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; parte: string }> = ({ a, b, parte }) => (
+  <mesh geometry={GEO.palo} material={M().fantasma} position={a.clone().add(b).multiplyScalar(0.5)} quaternion={haciaDe(a, b)} scale={[1, a.distanceTo(b), 1]} userData={{ parte }} />
+);
 
 /** IK de dos huesos iguales: devuelve el codo/rodilla. `polo` indica hacia dónde se dobla. */
 const ik = (s: THREE.Vector3, t: THREE.Vector3, L: number, polo: THREE.Vector3) => {
@@ -355,23 +417,24 @@ const ik = (s: THREE.Vector3, t: THREE.Vector3, L: number, polo: THREE.Vector3) 
 
 const dirBrazo = (lado: number, a: number, r: number) => new THREE.Vector3(lado * Math.sin(r), -Math.cos(a) * Math.cos(r), Math.sin(a) * Math.cos(r));
 
-/** la cabeza dibujada (la comparten el stickman y el animal): siempre mira a la cámara.
+/** la cabeza dibujada: siempre mira a la cámara.
  *  `pos` es el centro de la cabeza en coordenadas del padre; `escala` la hace más grande o chica. */
 export const CabezaDibujo: React.FC<{ tipo: string; asp: Aspecto; cara: Cara; pos: V3; cabeza?: Pose["cabeza"]; escala?: number }> = ({ tipo, asp, cara, pos, cabeza, escala }) => {
   const m = M();
   const carton = React.useMemo(() => {
     const capas = capasCabeza(tipo, asp);
     const mc = materialCabeza();
-    mc.uniforms.tFondo.value = capas.fondo;
     mc.uniforms.tVisera.value = capas.visera;
     mc.uniforms.tBarba.value = capas.barba;
+    mc.uniforms.tOreja.value = capas.oreja;
+    mc.uniforms.tNariz.value = capas.nariz;
+    mc.uniforms.conOreja.value = capas.conOreja ? 1 : 0;
     return {
       mc,
       cabeza: function (this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera) { orientaCabeza(this, cam, mc.uniforms, capas); },
     };
   }, [tipo, asp]);
   carton.mc.uniforms.tCara.value = texCara(tipo, asp, cara);
-  carton.mc.uniforms.animal.value = asp.animal ? 1 : 0;
   const cab = cabeza ?? {};
   return (
     <group position={pos} rotation={[cab.cabeceo ?? 0, cab.giro ?? 0, cab.ladeo ?? 0, "YXZ"]} scale={escala ?? 1}>
@@ -382,11 +445,16 @@ export const CabezaDibujo: React.FC<{ tipo: string; asp: Aspecto; cara: Cara; po
           hoja vista de canto. El domo abre hacia +z (la cara) y su panza hacia la nuca/cama */}
       <mesh position={[0, 0, -0.03]} rotation={[-Math.PI / 2, 0, 0]} visible={false} userData={{ craneo: true }}>
         <sphereGeometry args={[0.38, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color={asp.animal ? (asp.animal.pelaje ?? asp.piel ?? "#d9b48a") : (asp.pelo?.color ?? asp.piel ?? "#f6f0e4")} roughness={0.9} side={THREE.DoubleSide} />
+        <meshStandardMaterial color={asp.pelo?.color ?? pielDe(asp)} roughness={0.9} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 };
+
+const CALCETIN = "#e9e2d2";
+const SUELA = "#ddd2bf";
+/** el puño de la manga: el de la camisa que va debajo, o el de la propia prenda */
+const PUNO = (a: Aspecto) => (a.prenda === "bata" || (a.prenda === "chaqueta" && a.corbata) ? "#f4f1e8" : (a.cuello ?? enLuz(a.ropa, 0.7)));
 
 /** Personaje completo. Los hijos (`children`) se dibujan en coordenadas del personaje: así un objeto que lleva en la mano va con él. */
 export const Stickman: React.FC<{ tipo: Tipo; pose: Pose; id?: string; children?: React.ReactNode }> = ({ tipo, pose, id, children }) => {
@@ -409,21 +477,34 @@ export const Stickman: React.FC<{ tipo: Tipo; pose: Pose; id?: string; children?
     const pieDir = new THREE.Vector3(0, -Math.cos(fp), Math.sin(fp));
     const pieQ = new THREE.Quaternion().setFromUnitVectors(ARRIBA, pieDir);
     const pieP = tobillo.clone().add(pieDir.clone().multiplyScalar(0.06));
+    const alAire = asp.prenda === "vestido" && !asp.pantalon;
+    const tela = pantalonDe(asp), rp = alAire ? R_PIERNA : R_PANTALON;
+    // el bajo del pantalón queda un poco antes del tobillo, y se ve el calcetín
+    const bajo = rodilla.clone().lerp(tobillo, 0.86);
     return (
       <group key={lado}>
-        <Palo a={cadera} b={rodilla} parte="pierna" />
-        <Junta p={rodilla} parte="pierna" />
-        <Palo a={rodilla} b={tobillo} parte="pierna" />
-        <mesh geometry={GEO.pie} material={m.tinta} position={pieP} quaternion={pieQ} castShadow userData={{ parte: "pie" }} />
+        <Hueso a={cadera} b={rodilla} parte="pierna" />
+        <Hueso a={rodilla} b={tobillo} parte="pierna" />
+        <mesh geometry={GEO.pie} material={m.fantasma} position={pieP} quaternion={pieQ} userData={{ parte: "pie" }} />
+        <Tramo a={cadera} b={rodilla} r={rp} color={tela} />
+        <Tramo a={rodilla} b={alAire ? tobillo : bajo} r={rp * (alAire ? 1 : 0.94)} color={tela} punta={alAire} />
+        {alAire ? null : (
+          <>
+            <Borde a={rodilla} b={tobillo} p={bajo} r={rp * 0.97} tapa={tela} />
+            <Tramo a={bajo} b={tobillo} r={R_PIERNA * 0.95} color={CALCETIN} />
+          </>
+        )}
+        <Bulto geo={GEO.zapato} color={zapatosDe(asp)} pos={pieP} q={pieQ} />
+        <Bulto geo={GEO.suela} color={SUELA} pos={pieP} q={pieQ} />
       </group>
     );
   };
 
   // del espacio del personaje al del torso (que está en la cadera e inclinado)
   const aTorso = (p: V3) => new THREE.Vector3(p[0], p[1] - caderaY, p[2]).applyAxisAngle(new THREE.Vector3(1, 0, 0), -inclina);
-  const brazo = (lado: number, obj: V3 | null | undefined, fk: Brazo | undefined) => {
+  const brazo = (lado: number, obj: V3 | null | undefined, fk: Brazo | undefined, dedos: Dedos | undefined) => {
     const hombro = new THREE.Vector3(lado * ANCHO_HOMBRO * cx.hombro, HOMBRO_Y, 0);
-    let codo: THREE.Vector3, mano: THREE.Vector3;
+    let codo: THREE.Vector3, mano: Mano;
     let falta = 0;
     if (obj) {
       const r = ik(hombro, aTorso(obj), L_BRAZO, new THREE.Vector3(lado * 0.7, -0.5, -0.5));
@@ -435,22 +516,49 @@ export const Stickman: React.FC<{ tipo: Tipo; pose: Pose; id?: string; children?
       codo = hombro.clone().add(dirBrazo(lado, f.a, f.r ?? 0.12).multiplyScalar(L_BRAZO));
       mano = codo.clone().add(dirBrazo(lado, f.a + (f.c ?? 0.15), f.r ?? 0.12).multiplyScalar(L_BRAZO));
     }
+    mano.lado = lado;
+    const piel = pielDe(asp), corta = asp.manga === "corta", manga = asp.ropa;
+    const muneca = codo.clone().lerp(mano, 0.88), puno = codo.clone().lerp(mano, 0.79), media = hombro.clone().lerp(codo, 0.72);
+    // la mano sigue al antebrazo; la palma mira al cuerpo, y el pulgar, hacia delante
+    const eje = mano.clone().sub(codo).normalize();
+    const delante = new THREE.Vector3(0, 0, 1).addScaledVector(eje, -eje.z);
+    if (delante.lengthSq() < 0.02) delante.set(0, 1, 0).addScaledVector(eje, -eje.y);
+    delante.normalize();
+    const pulgar = delante.clone().multiplyScalar(-lado), qMano = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(pulgar, eje, pulgar.clone().cross(eje)));
     return (
       <group key={lado}>
-        <Palo a={hombro} b={codo} parte="brazo" mano={mano} />
-        <Junta p={codo} parte="brazo" mano={mano} />
-        <Palo a={codo} b={mano} parte="brazo" mano={mano} />
-        <mesh geometry={GEO.mano} material={m.tinta} position={mano} castShadow userData={{ parte: "mano", mano, falta }} onBeforeRender={adelantaBrazo} />
+        <Hueso a={hombro} b={codo} parte="brazo" />
+        <Hueso a={codo} b={mano} parte="brazo" />
+        <mesh geometry={GEO.mano} material={m.fantasma} position={mano} userData={{ parte: "mano", falta }} />
+        <Bulto geo={GEO.bola} color={manga} pos={hombro} escala={[R_MANGA * 1.12, R_MANGA * 1.12, R_MANGA * 1.12]} mano={mano} />
+        {corta ? (
+          <>
+            <Tramo a={hombro} b={codo} r={R_BRAZO} color={piel} mano={mano} />
+            <Tramo a={hombro} b={media} r={R_MANGA * 1.12} color={manga} mano={mano} punta={false} />
+            <Borde a={hombro} b={codo} p={media} r={R_MANGA * 1.12} tapa={manga} mano={mano} />
+            <Tramo a={codo} b={mano} r={R_BRAZO * 0.94} color={piel} mano={mano} />
+          </>
+        ) : (
+          <>
+            <Tramo a={hombro} b={codo} r={R_MANGA} color={manga} mano={mano} />
+            <Tramo a={codo} b={muneca} r={R_MANGA * 0.94} color={manga} mano={mano} punta={false} />
+            <Tramo a={puno} b={muneca} r={R_MANGA * 1.1} color={PUNO(asp)} mano={mano} punta={false} />
+            <Borde a={codo} b={mano} p={puno} r={R_MANGA} mano={mano} />
+            <Borde a={codo} b={mano} p={muneca} r={R_MANGA * 1.1} tapa={PUNO(asp)} mano={mano} />
+            <Tramo a={muneca} b={mano} r={R_BRAZO * 0.8} color={piel} mano={mano} />
+          </>
+        )}
+        <Bulto geo={manoDe(dedos ?? (obj ? "cerrados" : "sueltos"), lado)} color={piel} pos={mano} q={qMano} mano={mano} />
       </group>
     );
   };
 
   const carton = React.useMemo(() => {
     const mb = materialCuerpo();
-    const fr = texCuerpo(tipo, asp), es = texCuerpo(tipo, asp, true);
+    const vistas = { frente: texCuerpo(tipo, asp), perfil: texCuerpo(tipo, asp, "perfil"), espalda: texCuerpo(tipo, asp, "espalda") };
     return {
       mb,
-      cuerpo: function (this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera) { orientaCuerpo(this, cam, mb.uniforms, fr, es); },
+      cuerpo: function (this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera) { orientaCuerpo(this, cam, mb.uniforms, vistas); },
     };
   }, [tipo, asp]);
   const falda = asp.prenda === "vestido";
@@ -476,118 +584,14 @@ export const Stickman: React.FC<{ tipo: Tipo; pose: Pose; id?: string; children?
             )}
             {/* la ropa dibujada */}
             <mesh geometry={GEO.cartonCuerpo} material={carton.mb} frustumCulled={false} onBeforeRender={carton.cuerpo} />
-            {brazo(-1, pose.manoI, pose.brazoI)}
-            {brazo(1, pose.manoD, pose.brazoD)}
-            <Palo a={new THREE.Vector3(0, HOMBRO_Y - 0.04, 0)} b={new THREE.Vector3(0, CUELLO_Y + 0.05, 0)} r={1.2} />
+            {brazo(-1, pose.manoI, pose.brazoI, pose.dedosI)}
+            {brazo(1, pose.manoD, pose.brazoD, pose.dedosD)}
+            <Tramo a={new THREE.Vector3(0, HOMBRO_Y - 0.04, 0)} b={new THREE.Vector3(0, CUELLO_Y + 0.05, 0)} r={0.055} color={pielDe(asp)} punta={false} />
             {/* cabeza: invisible por dentro, dibujada por fuera */}
             <CabezaDibujo tipo={tipo} asp={asp} cara={pose.cara ?? "normal"} pos={[0, CABEZA_Y, 0]} cabeza={pose.cabeza} />
           </group>
           {children}
         </group>
-      </group>
-    </group>
-  );
-};
-
-/* ───────────── animal de cuatro patas ───────────── */
-
-export type Pata = { a: number; k?: number }; // a = balanceo adelante/atrás, k = dobladura de la articulación
-export type PoseAnimal = {
-  pos: V3;
-  giro: number;
-  inclina?: number;
-  /** subida/bajada vertical del animal entero (negativo lo acerca al suelo: sirve para sentado/acostado) */
-  altura?: number;
-  /** giro del cuerpo sobre su eje largo (z): π lo pone panza arriba (echa), ±π/2 de lado */
-  rodar?: number;
-  cabeza?: { giro?: number; cabeceo?: number; ladeo?: number };
-  cara?: Cara;
-  /** balanceo lateral de la cola (radianes; + la mece hacia un lado) */
-  cola?: number;
-  pataDelI?: Pata; // delanteras
-  pataDelD?: Pata;
-  pataTrasI?: Pata; // traseras
-  pataTrasD?: Pata;
-  escala?: number;
-};
-
-/** centro de la cabeza del animal en coordenadas de sala (para que la cámara encuadre sola) */
-export const cabezaAnimalDe = (tipo: Tipo, pose: PoseAnimal): V3 => {
-  const asp: Aspecto | undefined = ASPECTO[tipo];
-  const d = MEDIDAS_ANIMAL[asp?.animal?.especie ?? "perro"];
-  const e = pose.escala ?? 1;
-  const inc = pose.inclina ?? 0;
-  const hy = d.cadera + d.alto * 0.55, hz = d.largo * 0.36;
-  const local = new THREE.Vector3(0, hy * Math.cos(inc) - hz * Math.sin(inc), hy * Math.sin(inc) + hz * Math.cos(inc));
-  local.y += pose.altura ?? 0;
-  local.multiplyScalar(e).applyAxisAngle(new THREE.Vector3(0, 1, 0), pose.giro);
-  return [pose.pos[0] + local.x, pose.pos[1] + local.y, pose.pos[2] + local.z];
-};
-
-/** Animal de cuatro patas (perro, gato, conejo): cuerpo de perfil con 4 patas de palo,
- *  cola y la misma cabeza dibujada del stickman. Solo para `tipo` con `animal` en ASPECTO. */
-export const Animal: React.FC<{ tipo: Tipo; pose: PoseAnimal; id?: string }> = ({ tipo, pose, id }) => {
-  const m = M();
-  const entrada: Aspecto = ASPECTO[tipo] ?? ASPECTO.perro;
-  const asp: Aspecto = entrada.animal ? entrada : ASPECTO.perro;
-  const an = asp.animal!;
-  const d = MEDIDAS_ANIMAL[an.especie];
-  const inclina = pose.inclina ?? 0;
-  const planW = d.largo + 0.26;
-  const planH = d.alto + 0.3;
-  const carton = React.useMemo(() => {
-    const mb = materialCuerpo();
-    mb.uniforms.mapa.value = texCuerpoAnimal(tipo, asp);
-    return {
-      mb,
-      cuerpo: function (this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera) { orientaCuerpoAnimal(this, cam); },
-    };
-  }, [tipo, asp]);
-  const matClaro = React.useMemo(() => materialTinta(new THREE.Color(an.claro ?? "#f2e8d8").getHex()), [an.claro]);
-
-  const pata = (x: number, z: number, p: Pata | undefined, key: string) => {
-    const q = p ?? { a: 0, k: 0.12 };
-    const cadera = new THREE.Vector3(x, d.cadera, z);
-    const rodilla = cadera.clone().add(new THREE.Vector3(0, -Math.cos(q.a), Math.sin(q.a)).multiplyScalar(d.seg));
-    const s = q.a - (q.k ?? 0.12);
-    const pie = rodilla.clone().add(new THREE.Vector3(0, -Math.cos(s), Math.sin(s)).multiplyScalar(d.seg));
-    return (
-      <group key={key}>
-        <Palo a={cadera} b={rodilla} parte="pata" />
-        <Junta p={rodilla} parte="pata" />
-        <Palo a={rodilla} b={pie} parte="pata" />
-        <mesh geometry={GEO.pata} material={m.tinta} position={pie.clone().add(new THREE.Vector3(0, -0.015, 0.05))} scale={[1, 0.7, 1.6]} castShadow userData={{ parte: "pata" }} />
-      </group>
-    );
-  };
-
-  // cola: dos segmentos que ondean con pose.cola (balanceo lateral)
-  const wag = pose.cola ?? 0;
-  const base = new THREE.Vector3(0, d.cadera + d.alto * 0.22, -d.largo * 0.44);
-  const dir1 = new THREE.Vector3(Math.sin(wag) * 0.5, Math.sin(d.colaSube) * 0.75 - 0.12, -Math.cos(d.colaSube) * 0.85).normalize();
-  const mid = base.clone().add(dir1.clone().multiplyScalar(d.cola * 0.58));
-  const dir2 = dir1.clone().add(new THREE.Vector3(Math.sin(wag) * 0.45, 0.3, 0)).normalize();
-  const tip = mid.clone().add(dir2.multiplyScalar(d.cola * 0.42));
-
-  return (
-    <group position={[pose.pos[0], pose.pos[1] + (pose.altura ?? 0), pose.pos[2]]} rotation={[0, pose.giro, 0]} scale={pose.escala ?? 1} userData={{ actor: id ?? tipo }}>
-      <group rotation={[0, 0, pose.rodar ?? 0]}>
-      <group rotation={[inclina, 0, 0]}>
-        {/* cuerpo invisible horizontal (sombra y choques del revisor) */}
-        <mesh geometry={GEO.cuerpo} material={m.fantasma} position={[0, d.cadera * 0.85, 0]} rotation={[Math.PI / 2, 0, 0]} scale={escalaFantasmaAnimal(d)} castShadow userData={{ parte: "cuerpo" }} />
-        {/* el cuerpo dibujado (perfil) */}
-        <group position={[0, planH / 2, 0]}>
-          <mesh geometry={geoCuerpoAnimal(planW, planH)} material={carton.mb} frustumCulled={false} onBeforeRender={carton.cuerpo} />
-        </group>
-        {pata(-0.1, d.largo * 0.34, pose.pataDelI, "pDelI")}
-        {pata(0.1, d.largo * 0.34, pose.pataDelD, "pDelD")}
-        {pata(-0.1, -d.largo * 0.34, pose.pataTrasI, "pTrasI")}
-        {pata(0.1, -d.largo * 0.34, pose.pataTrasD, "pTrasD")}
-        <Palo a={base} b={mid} parte="cola" r={d.colaGrosor} />
-        <Palo a={mid} b={tip} parte="cola" r={d.colaGrosor * 0.75} />
-        {an.especie === "conejo" && <mesh geometry={GEO.pata} material={matClaro} position={tip} scale={[1.5, 1.5, 1.5]} castShadow />}
-        <CabezaDibujo tipo={tipo} asp={asp} cara={pose.cara ?? "normal"} pos={[0, d.cadera + d.alto * 0.55, d.largo * 0.36]} cabeza={pose.cabeza} escala={d.cabeza} />
-      </group>
       </group>
     </group>
   );
@@ -677,70 +681,4 @@ export const alPersonaje = (pose: Pose, p: V3): V3 => {
   }
   if (pose.rodar) v.applyAxisAngle(ARRIBA, -pose.rodar);
   return [v.x, v.y, v.z];
-};
-
-/** respiración del animal: balanceo suave, cabeza y cola según la semilla (como vivo() pero para PoseAnimal) */
-export const vivoAnimal = (pose: PoseAnimal, t: number, semilla = 0): PoseAnimal => {
-  const s = semilla * 1.7;
-  const cab = pose.cabeza ?? {};
-  const parpa = (t * 0.37 + semilla * 0.21) % 1 < 0.035;
-  return {
-    ...pose,
-    inclina: (pose.inclina ?? 0) + 0.015 * Math.sin(t * 1.7 + s),
-    cabeza: { ...cab, ladeo: (cab.ladeo ?? 0) + 0.04 * Math.sin(t * 0.8 + s), giro: (cab.giro ?? 0) + 0.05 * Math.sin(t * 0.6 + s * 2), cabeceo: (cab.cabeceo ?? 0) + 0.02 * Math.sin(t * 2.1 + s) },
-    cola: (pose.cola ?? 0) + 0.14 * Math.sin(t * 2.6 + s),
-    cara: parpa && (pose.cara ?? "normal") === "normal" ? "parpadeo" : pose.cara,
-  };
-};
-
-/** animal sentado (perro/gato en nalgas, frente erguido): el cuerpo se echa atrás con pose.inclina
- *  (pivota en el suelo), las delanteras quedan verticales y las traseras dobladas bajo el cuerpo */
-export const sentadoAnimal = (): Partial<PoseAnimal> => ({
-  inclina: -0.5,
-  altura: -0.1,
-  // las delanteras compensan el pitch (a = inclina) para quedar verticales y llegar al suelo
-  pataDelI: { a: -0.5, k: 0.1 },
-  pataDelD: { a: -0.5, k: 0.1 },
-  pataTrasI: { a: 1.25, k: 2.2 },
-  pataTrasD: { a: 1.2, k: 2.15 },
-  cabeza: { cabeceo: 0.25 },
-});
-/** animal acostado de lado (durmiendo): el cuerpo baja al suelo con pose.altura, las patas se
- *  estiran a lo largo del piso (delanteras adelante, traseras atrás) y la cabeza descansa */
-export const acostadoAnimal = (): Partial<PoseAnimal> => ({
-  altura: -0.36,
-  inclina: 0.08,
-  pataDelI: { a: 1.35, k: 0.1 },
-  pataDelD: { a: 1.35, k: 0.1 },
-  pataTrasI: { a: -1.3, k: 0.15 },
-  pataTrasD: { a: -1.3, k: 0.15 },
-  cabeza: { cabeceo: 0.35, ladeo: 0.15 },
-  cola: 0.3,
-});
-/** animal echado panza arriba (jugando, tumbado de espaldas): pose.rodar lo gira sobre su eje largo
- *  hasta poner la panza al cielo; altura lo sube para que el lomo quede en el suelo y la cabeza
- *  y las patas queden en el aire */
-export const echaAnimal = (): Partial<PoseAnimal> => ({
-  rodar: Math.PI,
-  altura: 0.78,
-  inclina: 0.06,
-  pataDelI: { a: 0.5, k: 0.4 },
-  pataDelD: { a: 0.35, k: 0.3 },
-  pataTrasI: { a: -0.45, k: 0.45 },
-  pataTrasD: { a: -0.3, k: 0.35 },
-  cabeza: { cabeceo: -0.3 },
-  cola: 0.5,
-});
-/** ciclo de trote del animal: las diagonales se mueven juntas (delantera izq + trasera der, y viceversa) */
-export const andarAnimal = (fase: number, fuerza = 1): Partial<PoseAnimal> => {
-  const s = Math.sin(fase * Math.PI * 2) * fuerza;
-  const c = Math.cos(fase * Math.PI * 2);
-  const rodilla = (cc: number) => Math.max(0, -cc) * 0.55 * fuerza + 0.1;
-  return {
-    pataDelI: { a: 0.45 * s, k: rodilla(c) },
-    pataTrasD: { a: 0.45 * s, k: rodilla(-c) },
-    pataDelD: { a: -0.45 * s, k: rodilla(-c) },
-    pataTrasI: { a: -0.45 * s, k: rodilla(c) },
-    inclina: 0.025 * fuerza,
-  };
 };

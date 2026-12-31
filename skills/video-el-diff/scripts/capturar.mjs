@@ -13,10 +13,11 @@
 // Al terminar imprime una línea por PNG (bien, con aviso o con error), deja `<lista>.resultado.json` y, con `--hoja`,
 // una hoja de contacto a 360 px de ancho por captura, el tamaño de un celular. El 19 de octubre, tres agentes de
 // captura tardaron 12 minutos en 54 capturas; 12 páginas a la vez tardan unos 40 s.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 import { abrir, capturarEn } from './pagina.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
@@ -123,7 +124,7 @@ for (const r of resultados) {
   }
   for (const a of r.avisos) lineas.push(`AVISO  ${r.url}: ${a}`)
 }
-writeFileSync(archivo.replace(/\.json$/i, '') + '.resultado.json', JSON.stringify(resultados, null, 1))
+guardar(archivo.replace(/\.json$/i, '') + '.resultado.json', JSON.stringify(resultados, null, 1))
 console.log(lineas.join('\n'))
 console.log(`\n${pngs.length} capturas de ${lista.length} páginas en ${Math.round((Date.now() - t0) / 1000)} s, con ${EDGES} Edge a la vez.`)
 

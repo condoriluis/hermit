@@ -8,15 +8,23 @@ import { build } from 'esbuild'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** Deja en `salida` main.cjs y preload.cjs. `macFirmada`: la de Mac va firmada por Apple y se actualiza sola. */
-export async function armarVentana(salida, { macFirmada = false } = {}) {
+/**
+ * Deja en `salida` main.cjs y preload.cjs. `macFirmada`: la de Mac va firmada por Apple y se actualiza sola. `venta`: la que
+ * se vende, donde `VENTA` (`shared/venta.ts`) vale lo mismo que en su servidor y su interfaz. `compilacion`: lo que
+ * distingue esta compilación de otra con el mismo número de versión.
+ */
+export async function armarVentana(salida, { macFirmada = false, venta = false, compilacion = '' } = {}) {
   const comun = {
     bundle: true,
     platform: 'node',
     format: 'cjs',
     target: 'node24',
     external: ['electron', 'koffi', 'bufferutil', 'utf-8-validate'],
-    define: { __MAC_FIRMADA__: String(macFirmada) },
+    define: {
+      __MAC_FIRMADA__: String(macFirmada),
+      __VENTA__: String(venta),
+      __COMPILACION__: JSON.stringify(compilacion)
+    },
     logLevel: 'warning'
   }
   await build({ ...comun, entryPoints: [join(REPO, 'electron', 'main.ts')], outfile: join(salida, 'main.cjs') })
@@ -38,6 +46,10 @@ export async function abrirVentana(url) {
   await armarVentana(salida)
   // Si quien lanza Hermit corre dentro de otra app de Electron (un editor), esto haría de electron.exe un Node.
   const { ELECTRON_RUN_AS_NODE, ...env } = process.env
-  spawn(electron, [join(salida, 'main.cjs')], { detached: true, stdio: 'ignore', env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO, HERMIT_VENTANA: url, HERMIT_APP: REPO } }).unref()
+  spawn(electron, [join(salida, 'main.cjs')], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO }
+  }).unref()
   return true
 }

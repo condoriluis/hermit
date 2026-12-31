@@ -2,9 +2,9 @@
 // Lee `<carpeta>/publicacion.json`, sube la imagen si el tipo es «foto» y deja la publicación en la cola con su hora.
 // Uso: node programar.mjs --en <carpeta>
 // Responde con JSON por stdout: { ok, ref, cuando, pagina } o { error }.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 
 const args = process.argv.slice(2)
 const en = args[args.indexOf('--en') + 1]
@@ -56,15 +56,16 @@ try {
     })
     foto = sube.ref
   }
-  const ref = randomUUID()
-  await pedir(`/api/redes/facebook/posts/${ref}`, {
+  // Hermit crea la publicación en la nube y devuelve su `ref`: es el que sigue la galería.
+  const { ref } = await pedir('/api/redes/facebook/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ tipo, texto, link, foto, cuando: new Date(cuando).toISOString(), pagina })
   })
+  if (!ref) throw new Error('Hermit no devolvió el «ref» de la publicación: no se guardó nada.')
   // La marca de la etapa Entrega y el `ref` en el json: la galería sigue su estado real en la nube.
-  writeFileSync(join(en, 'programada.json'), JSON.stringify({ ref, tipo, pagina, cuando: new Date(cuando).toISOString(), ...(meta.paginaNombre ? { paginaNombre: meta.paginaNombre } : {}) }, null, 2))
-  writeFileSync(archivo, JSON.stringify({ ...meta, ref, cuando: new Date(cuando).toISOString() }, null, 2))
+  guardar(join(en, 'programada.json'), JSON.stringify({ ref, tipo, pagina, cuando: new Date(cuando).toISOString(), ...(meta.paginaNombre ? { paginaNombre: meta.paginaNombre } : {}) }, null, 2))
+  guardar(archivo, JSON.stringify({ ...meta, ref, cuando: new Date(cuando).toISOString() }, null, 2))
   salir({ ok: true, ref, tipo, pagina, cuando: new Date(cuando).toISOString(), imagen: imagen ? basename(imagen) : undefined })
 } catch (e) {
   salir({ error: e instanceof Error ? e.message : String(e) }, 1)

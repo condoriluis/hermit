@@ -22,10 +22,14 @@
  * `DICTADO_MINUTOS` (30 si no se pone) es el tope de cada quien al día (UTC); el creador no tiene. Sin llaves, nadie dicta.
  */
 import type { PanelDictado } from '../../shared/types.ts'
-import { type Env, Rechazo, apoya, delCreador, json, vigencia, CLAVE, EQUIPO, type Fila } from './index.ts'
+import { type Env, Rechazo, delCreador, errorDe, json, rechazo, type Fila } from './comun.ts'
+import { apoya, vigencia, CLAVE, EQUIPO } from './licencias.ts'
+import type { Idioma } from './textos.ts'
 
 const PROYECTOS = 'https://api.deepgram.com/v1/projects'
-const VIVO = 'https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=es&smart_format=true&interim_results=true&endpointing=300'
+/** Entiende varios idiomas a la vez; `language_hint` es el que se espera: el de la app, y español si no lo dice. */
+const vivo = (idioma?: Idioma) =>
+  `https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=${idioma === 'en' ? 'en' : 'es'}&smart_format=true&interim_results=true&endpointing=300`
 export const MAX_SEGUNDOS = 80
 export const MAX_BYTES = 12 * 1024 * 1024
 /** Un dictado marcado abierto hace más que esto se da por perdido (se cayó el Worker que lo llevaba). */
@@ -37,7 +41,6 @@ const DIAS_PANEL = 30
 export const NOMBRE_LLAVE = /^DEEPGRAM_API_KEY(?:_(\d+))?$/
 /** Lo que contesta Deepgram cuando la llave ya no sirve: sin saldo, o revocada o sin permiso. */
 const AGOTADA = new Set([401, 402, 403])
-export const SOLO_APOYO = 'El dictado es para quien apoya a Hermit. Apóyalo en Opciones → Apoyo.'
 
 export const dia = (ahora: number) => new Date(ahora).toISOString().slice(0, 10)
 /** El tope de cada quien al día, en segundos. */
@@ -74,7 +77,10 @@ export function enOrden(llaves: Llave[], agotadas: Map<string, number>): Llave[]
 }
 
 async function agotadasDe(env: Env): Promise<Map<string, number>> {
-  const { results } = await env.DB.prepare('SELECT id, agotada FROM dictado_llaves').all<{ id: string; agotada: number }>()
+  const { results } = await env.DB.prepare('SELECT id, agotada FROM dictado_llaves').all<{
+    id: string
+    agotada: number
+  }>()
   return new Map(results.map((r) => [r.id, r.agotada]))
 }
 
@@ -85,9 +91,9 @@ export interface Uso {
 }
 
 /** Por qué no puede dictar ahora, o nada si puede. */
-export function impedimento(uso: Uso, tope: number, creador: boolean, ahora: number): string | undefined {
-  if (uso.abierto && ahora - uso.abierto < ABIERTO_MS) return 'Ya tienes un dictado en curso.'
-  if (!creador && uso.segundos >= tope) return `Ya dictaste los ${Math.round(tope / 60)} minutos de hoy. Mañana tienes otros ${Math.round(tope / 60)}.`
+export function impedimento(uso: Uso, tope: number, creador: boolean, ahora: number): Rechazo | undefined {
+  if (uso.abierto && ahora - uso.abierto < ABIERTO_MS) return rechazo(429, 'licencias.dictadoEnCurso')
+  if (!creador && uso.segundos >= tope) return rechazo(429, 'licencias.dictadoTope', Math.round(tope / 60))
 }
 
 /** El proyecto de Deepgram de cada llave (por su id): no cambia, así que se pregunta una vez por Worker. */
@@ -99,7 +105,8 @@ const proyectos = new Map<string, string>()
  * que contesta no se reenvía.
  */
 export async function saldoDe(l: Llave, pedir: typeof fetch = fetch): Promise<number | undefined> {
-  const balances = (await delProyecto<{ balances?: { amount?: unknown }[] }>(l, 'balances', 'el saldo', pedir))?.balances
+  const balances = (await delProyecto<{ balances?: { amount?: unknown }[] }>(l, 'balances', 'el saldo', pedir))
+    ?.balances
   return Array.isArray(balances) ? balances.reduce((n, b) => n + (Number(b.amount) || 0), 0) : undefined
 }
 
@@ -108,11 +115,26 @@ export async function saldoDe(l: Llave, pedir: typeof fetch = fetch): Promise<nu
  * las peticiones (`/v1/projects/{id}/usage/breakdown`, solo `listen`), o nada si no se pudo saber. Es lo que cobra, y
  * cuenta también lo que se haga con la llave fuera de Hermit.
  */
-export async function usoDe(l: Llave, desde: string, hasta: string, pedir: typeof fetch = fetch): Promise<{ segundos: number; peticiones: number } | undefined> {
+export async function usoDe(
+  l: Llave,
+  desde: string,
+  hasta: string,
+  pedir: typeof fetch = fetch
+): Promise<{ segundos: number; peticiones: number } | undefined> {
   const q = new URLSearchParams({ start: desde, end: hasta, endpoint: 'listen' })
-  const results = (await delProyecto<{ results?: { hours?: unknown; requests?: unknown }[] }>(l, `usage/breakdown?${q}`, 'el uso', pedir))?.results
+  const results = (
+    await delProyecto<{ results?: { hours?: unknown; requests?: unknown }[] }>(
+      l,
+      `usage/breakdown?${q}`,
+      'el uso',
+      pedir
+    )
+  )?.results
   if (!Array.isArray(results)) return undefined
-  return { segundos: Math.round(results.reduce((n, x) => n + (Number(x.hours) || 0), 0) * 3600), peticiones: results.reduce((n, x) => n + (Number(x.requests) || 0), 0) }
+  return {
+    segundos: Math.round(results.reduce((n, x) => n + (Number(x.hours) || 0), 0) * 3600),
+    peticiones: results.reduce((n, x) => n + (Number(x.requests) || 0), 0)
+  }
 }
 
 /** Lo que contesta Deepgram en `/v1/projects/{id}/<ruta>` del proyecto de la llave, o nada si no se pudo leer (`que`, para el registro). */
@@ -122,7 +144,7 @@ async function delProyecto<T>(l: Llave, ruta: string, que: string, pedir: typeof
     let proyecto = proyectos.get(l.id)
     if (!proyecto) {
       const r = await pedir(PROYECTOS, init)
-      if (!r.ok) return console.error(`Dictado: no se leyó el proyecto de ${l.nombre} (${r.status})`), undefined
+      if (!r.ok) return (console.error(`Dictado: no se leyó el proyecto de ${l.nombre} (${r.status})`), undefined)
       proyecto = ((await r.json()) as { projects?: { project_id?: string }[] }).projects?.[0]?.project_id
       if (!proyecto) return undefined
       proyectos.set(l.id, proyecto)
@@ -130,7 +152,7 @@ async function delProyecto<T>(l: Llave, ruta: string, que: string, pedir: typeof
     const r = await pedir(`${PROYECTOS}/${encodeURIComponent(proyecto)}/${ruta}`, init)
     if (!r.ok) {
       if (r.status === 404) proyectos.delete(l.id)
-      return console.error(`Dictado: no se leyó ${que} de ${l.nombre} (${r.status})`), undefined
+      return (console.error(`Dictado: no se leyó ${que} de ${l.nombre} (${r.status})`), undefined)
     }
     return (await r.json()) as T
   } catch {
@@ -151,14 +173,24 @@ export async function abrirDeepgram(
   env: Env,
   llaves: Llave[],
   agotadas: Map<string, number>,
-  o: { abrir?: (valor: string) => Promise<Response>; saldo?: (l: Llave) => Promise<number | undefined> } = {}
+  o: {
+    abrir?: (valor: string) => Promise<Response>
+    saldo?: (l: Llave) => Promise<number | undefined>
+    idioma?: Idioma
+  } = {}
 ) {
-  const abrir = o.abrir ?? ((valor: string) => fetch(VIVO, { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
+  const abrir =
+    o.abrir ??
+    ((valor: string) => fetch(vivo(o.idioma), { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
   const saldo = o.saldo ?? ((l: Llave) => saldoDe(l))
   const minimo = saldoMinimoDe(env)
   const marcar = async (l: Llave) => {
     if (agotadas.has(l.id)) return
-    await env.DB.prepare('INSERT INTO dictado_llaves (id, agotada) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET agotada = excluded.agotada').bind(l.id, Date.now()).run()
+    await env.DB.prepare(
+      'INSERT INTO dictado_llaves (id, agotada) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET agotada = excluded.agotada'
+    )
+      .bind(l.id, Date.now())
+      .run()
     agotadas.set(l.id, Date.now())
   }
   let lleno = false
@@ -188,7 +220,7 @@ export async function abrirDeepgram(
     const ws = await intentar(l)
     if (ws) return ws
   }
-  throw new Rechazo(503, lleno ? 'El dictado está lleno ahora mismo. Intenta en un momento.' : 'El dictado no está disponible ahora. Intenta más tarde.')
+  throw rechazo(503, lleno ? 'licencias.dictadoLleno' : 'licencias.dictadoNoDisponible')
 }
 
 /** Una fila de `dictado_uso` con el correo de quien dictó (ninguno para el creador). */
@@ -201,7 +233,11 @@ export interface FilaUso {
 }
 
 /** Lo dictado, por día y por persona (`PanelDictado`), de las filas de `dictado_uso`; un dictado abierto aún no suma. */
-export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pick<PanelDictado, 'dias' | 'personas' | 'enCurso'> {
+export function resumenDictado(
+  filas: FilaUso[],
+  hoy: string,
+  ahora: number
+): Pick<PanelDictado, 'dias' | 'personas' | 'enCurso'> {
   const dias = new Map<string, PanelDictado['dias'][number]>()
   const personas = new Map<string, PanelDictado['personas'][number]>()
   let enCurso = 0
@@ -212,7 +248,14 @@ export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pi
     d.segundos += f.segundos
     d.personas++
     dias.set(f.dia, d)
-    const p = personas.get(f.externo) ?? { externo: f.externo, email: f.email ?? null, segundos: 0, hoy: 0, dias: 0, ultimo: f.dia }
+    const p = personas.get(f.externo) ?? {
+      externo: f.externo,
+      email: f.email ?? null,
+      segundos: 0,
+      hoy: 0,
+      dias: 0,
+      ultimo: f.dia
+    }
     p.segundos += f.segundos
     p.dias++
     if (f.dia === hoy) p.hoy = f.segundos
@@ -227,14 +270,25 @@ export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pi
 }
 
 /** Opciones → Dictado: lo dictado en los últimos `DIAS_PANEL` días y cómo va cada llave. */
-export async function panelDictado(env: Env, llaves: Llave[], ahora = Date.now(), pedir: typeof fetch = fetch): Promise<PanelDictado> {
+export async function panelDictado(
+  env: Env,
+  llaves: Llave[],
+  ahora = Date.now(),
+  pedir: typeof fetch = fetch
+): Promise<PanelDictado> {
   const hoy = dia(ahora)
   const desde = dia(ahora - (DIAS_PANEL - 1) * 24 * 3600_000)
   const [{ results }, agotadas, deLlaves] = await Promise.all([
-    env.DB.prepare('SELECT u.externo, l.email, u.dia, u.segundos, u.abierto FROM dictado_uso u LEFT JOIN licencias l ON l.id = u.externo WHERE u.dia >= ?').bind(desde).all<FilaUso>(),
+    env.DB.prepare(
+      'SELECT u.externo, l.email, u.dia, u.segundos, u.abierto FROM dictado_uso u LEFT JOIN licencias l ON l.id = u.externo WHERE u.dia >= ?'
+    )
+      .bind(desde)
+      .all<FilaUso>(),
     agotadasDe(env),
     // El saldo antes que el uso: el primero deja sabido el proyecto de la llave.
-    Promise.all(llaves.map(async (l) => ({ l, saldo: await saldoDe(l, pedir), uso: await usoDe(l, desde, hoy, pedir) })))
+    Promise.all(
+      llaves.map(async (l) => ({ l, saldo: await saldoDe(l, pedir), uso: await usoDe(l, desde, hoy, pedir) }))
+    )
   ])
   return {
     tope: topeDe(env) / 60,
@@ -252,8 +306,16 @@ export async function panelDictado(env: Env, llaves: Llave[], ahora = Date.now()
   }
 }
 
-export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
-  if (url.pathname !== '/dictado' && url.pathname !== '/dictado/vivo' && url.pathname !== '/dictado/admin') return json({ error: 'No existe' }, 404)
+/** `idioma`, si quien pide lo dijo: el que se espera oír y en el que van los errores que salen por el WebSocket ya abierto. */
+export async function dictado(
+  req: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+  idioma?: Idioma
+): Promise<Response> {
+  if (url.pathname !== '/dictado' && url.pathname !== '/dictado/vivo' && url.pathname !== '/dictado/admin')
+    throw rechazo(404, 'licencias.noExiste')
   // Sin cuenta es lo mismo que sin apoyo: no dicta.
   const q = await quien(req, env).catch((e) => {
     if (e instanceof Rechazo && e.status === 401) return undefined
@@ -261,21 +323,23 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
   })
   const llaves = await llavesDe(env)
   if (url.pathname === '/dictado/admin') {
-    if (req.method !== 'GET') return json({ error: 'No existe' }, 404)
-    if (!q?.creador) throw new Rechazo(403, 'Esto solo lo ve el creador de Hermit.')
+    if (req.method !== 'GET') throw rechazo(404, 'licencias.noExiste')
+    if (!q?.creador) throw rechazo(403, 'licencias.dictadoSoloCreador')
     return json(await panelDictado(env, llaves))
   }
   const deQuienApoya = !!q && (q.creador || (await apoya(req, env)))
   if (url.pathname === '/dictado') {
-    if (req.method !== 'GET') return json({ error: 'No existe' }, 404)
+    if (req.method !== 'GET') throw rechazo(404, 'licencias.noExiste')
     if (!q || !llaves.length || !deQuienApoya) return json({ disponible: false, ...(q?.creador ? { llaves: [] } : {}) })
   } else {
-    if (!q || !deQuienApoya) throw new Rechazo(403, SOLO_APOYO)
-    if (!llaves.length) throw new Rechazo(503, 'El dictado aún no está listo.')
+    if (!q || !deQuienApoya) throw rechazo(403, 'licencias.dictadoSoloApoyo')
+    if (!llaves.length) throw rechazo(503, 'licencias.dictadoSinLlaves')
   }
   const ahora = Date.now()
   const hoy = dia(ahora)
-  const uso = (await env.DB.prepare('SELECT segundos, abierto FROM dictado_uso WHERE externo = ? AND dia = ?').bind(q.externo, hoy).first<Uso>()) ?? { segundos: 0, abierto: 0 }
+  const uso = (await env.DB.prepare('SELECT segundos, abierto FROM dictado_uso WHERE externo = ? AND dia = ?')
+    .bind(q.externo, hoy)
+    .first<Uso>()) ?? { segundos: 0, abierto: 0 }
   const tope = topeDe(env)
   const agotadas = await agotadasDe(env)
   if (url.pathname === '/dictado')
@@ -285,29 +349,36 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
       ...(q.creador
         ? {
             llaves: await Promise.all(
-              llaves.map(async (l) => ({ nombre: l.nombre, fin: l.fin, saldo: (await saldoDe(l)) ?? null, agotada: agotadas.has(l.id) ? new Date(agotadas.get(l.id)!).toISOString() : null }))
+              llaves.map(async (l) => ({
+                nombre: l.nombre,
+                fin: l.fin,
+                saldo: (await saldoDe(l)) ?? null,
+                agotada: agotadas.has(l.id) ? new Date(agotadas.get(l.id)!).toISOString() : null
+              }))
             )
           }
         : {})
     })
-  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') throw new Rechazo(426, 'El dictado va por WebSocket.')
+  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') throw rechazo(426, 'licencias.dictadoWebSocket')
   const no = impedimento(uso, tope, q.creador, ahora)
-  if (no) throw new Rechazo(429, no)
-  const remoto = await abrirDeepgram(env, llaves, agotadas)
-  await env.DB.prepare('INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto')
+  if (no) throw no
+  const remoto = await abrirDeepgram(env, llaves, agotadas, { idioma })
+  await env.DB.prepare(
+    'INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto'
+  )
     .bind(q.externo, hoy, ahora)
     .run()
   const [cliente, servidor] = Object.values(new WebSocketPair())
   remoto.accept()
   servidor.accept()
-  puente(servidor, remoto, (segundos) =>
+  const anotar = (segundos: number) =>
     ctx.waitUntil(
       env.DB.prepare('UPDATE dictado_uso SET segundos = segundos + ?, abierto = 0 WHERE externo = ? AND dia = ?')
         .bind(segundos, q.externo, hoy)
         .run()
         .catch((e) => console.error('Dictado: no se anotó el uso', e instanceof Error ? e.message : e))
     )
-  )
+  puente(servidor, remoto, anotar, Date.now, idioma)
   return new Response(null, { status: 101, webSocket: cliente })
 }
 
@@ -323,16 +394,22 @@ export interface Tubo {
 
 /**
  * Pasa el audio de la app a Deepgram y lo que contesta Deepgram a la app. Al cerrarse cualquiera de los dos, cierra el
- * otro y dice cuántos segundos duró (`alTerminar`, una vez).
+ * otro y dice cuántos segundos duró (`alTerminar`, una vez). `idioma`, el que dijo la app para sus errores.
  */
-export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number) => void, ahora = Date.now) {
+export function puente(
+  app: Tubo,
+  deepgram: Tubo,
+  alTerminar: (segundos: number) => void,
+  ahora = Date.now,
+  idioma?: Idioma
+) {
   // Sin esto, el audio llega como Blob: no se puede contar ni reenviar (Deepgram recibía «[object Blob]»).
   app.binaryType = 'arraybuffer'
   deepgram.binaryType = 'arraybuffer'
   const inicio = ahora()
   let bytes = 0
   let terminado = false
-  const reloj = setTimeout(() => fallar('Se agotó el tiempo del dictado.'), MAX_SEGUNDOS * 1000)
+  const reloj = setTimeout(() => fallar(rechazo(408, 'licencias.dictadoTiempo')), MAX_SEGUNDOS * 1000)
   function terminar() {
     if (terminado) return
     terminado = true
@@ -345,9 +422,9 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
       }
     alTerminar(Math.max(1, Math.ceil((ahora() - inicio) / 1000)))
   }
-  function fallar(error: string) {
+  function fallar(error: Rechazo) {
     try {
-      app.send(JSON.stringify({ error }))
+      app.send(JSON.stringify(errorDe(error, idioma)))
     } catch {
       // La app ya se fue.
     }
@@ -359,9 +436,9 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
       if (e.data === 'fin') deepgram.send(JSON.stringify({ type: 'CloseStream' }))
       return
     }
-    if (!(e.data instanceof ArrayBuffer)) return fallar('No se pudo dictar. Intenta de nuevo.')
+    if (!(e.data instanceof ArrayBuffer)) return fallar(rechazo(400, 'licencias.dictadoFallo'))
     bytes += e.data.byteLength
-    if (bytes > MAX_BYTES) return fallar('El dictado es demasiado largo. Intenta uno más corto.')
+    if (bytes > MAX_BYTES) return fallar(rechazo(413, 'licencias.dictadoLargo'))
     deepgram.send(e.data)
   })
   deepgram.addEventListener('message', (e) => {
@@ -370,12 +447,14 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
   app.addEventListener('close', terminar)
   app.addEventListener('error', terminar)
   deepgram.addEventListener('close', terminar)
-  deepgram.addEventListener('error', () => fallar('Se cortó la conexión con Deepgram.'))
+  deepgram.addEventListener('error', () => fallar(rechazo(502, 'licencias.dictadoCortado')))
 }
 
 /** Lo del cron: el uso de más de `GUARDAR_DIAS` días ya no sirve para nada. */
 export async function olvidarDictado(env: Env, ahora = Date.now()): Promise<void> {
-  await env.DB.prepare('DELETE FROM dictado_uso WHERE dia < ?').bind(dia(ahora - GUARDAR_DIAS * 24 * 3600_000)).run()
+  await env.DB.prepare('DELETE FROM dictado_uso WHERE dia < ?')
+    .bind(dia(ahora - GUARDAR_DIAS * 24 * 3600_000))
+    .run()
 }
 
 // ── Quién pide ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -411,11 +490,11 @@ export async function quien(req: Request, env: Env): Promise<Quien> {
   const fila =
     CLAVE.test(clave) && EQUIPO.test(equipo)
       ? await env.DB.prepare(
-          "SELECT l.estado, l.pagado_hasta, l.email, (SELECT v.id FROM licencias v WHERE v.email = l.email ORDER BY v.creada, v.id LIMIT 1) AS externo FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?"
+          'SELECT l.estado, l.pagado_hasta, l.email, (SELECT v.id FROM licencias v WHERE v.email = l.email ORDER BY v.creada, v.id LIMIT 1) AS externo FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?'
         )
           .bind(clave, equipo)
           .first<Pick<Fila, 'estado' | 'pagado_hasta' | 'email'> & { externo: string }>()
       : null
-  if (!fila || !vigencia(fila, Date.now()).activa) throw new Rechazo(401, 'Para dictar, abre Hermit con tu cuenta o tu apoyo.')
+  if (!fila || !vigencia(fila, Date.now()).activa) throw rechazo(401, 'licencias.dictadoSinCuenta')
   return { externo: fila.externo, creador: false, email: fila.email }
 }

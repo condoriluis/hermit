@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Taller de las pruebas</title>
+<script type="module">
+// Lo abre `dibujar.mjs`: recibe la lista de pedidos, dibuja cada cuadro y se lo devuelve en crudo (RGBA).
+const pedidos = await (await fetch("/pedidos")).json();
+const decir = (x) => fetch("/dice", { method: "POST", body: String(x) });
+try {
+  for (const [k, p] of pedidos.entries()) {
+    const c = document.createElement("canvas");
+    c.width = p.w; c.height = p.h;
+    const gl = c.getContext("webgl2", { alpha: true, antialias: p.que === "persona", premultipliedAlpha: true, preserveDrawingBuffer: true });
+    const crudo = new Uint8Array(p.w * p.h * 4);
+    const manda = async () => { gl.finish(); gl.readPixels(0, 0, p.w, p.h, gl.RGBA, gl.UNSIGNED_BYTE, crudo); await fetch(`/cuadro?${k}`, { method: "POST", body: crudo }); };
+    if (p.que === "persona") {
+      const { Retrato, GENTE, estado } = await import("./retrato.js");
+      const r = new Retrato(gl, { ...GENTE[p.quien], fino: p.fino });
+      let fondo = null;
+      if (p.fondo) {
+        const im = await createImageBitmap(await (await fetch(p.fondo)).blob());
+        fondo = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, fondo);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      for (const f of p.cuadros) { r.cuadro(estado(f / 30, p.voz, p.gestos, p.quien === "a" ? 0 : 2), p.w, p.h, fondo); await manda(); }
+    } else {
+      const { Escena } = await import("./escenas.js");
+      const e = new Escena(gl, p.nombre, p.muestras || 2);
+      for (const t of p.tiempos) { await e.cuadro(t, p.w, p.h, p.punto || [0, 0], p.acerca || 1); await manda(); }
+    }
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    await fetch(`/hecho?${k}`, { method: "POST" });
+  }
+  await fetch("/fin", { method: "POST" });
+} catch (e) { await decir(e.stack || e); await fetch("/fin?mal", { method: "POST" }); }
+</script>

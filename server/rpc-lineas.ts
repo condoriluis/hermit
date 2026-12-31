@@ -1,4 +1,6 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
 
 /**
  * Un agente que habla JSON-RPC 2.0, un mensaje por línea, por su entrada y su salida: los de ACP (Grok, Antigravity) y
@@ -10,7 +12,10 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:chil
 export class RpcLineas {
   readonly proc: ChildProcessWithoutNullStreams
   private siguiente = 0
-  private pendientes = new Map<number, { ok(value: unknown): void; mal(error: Error): void; reloj?: ReturnType<typeof setTimeout> }>()
+  private pendientes = new Map<
+    number,
+    { ok(value: unknown): void; mal(error: Error): void; reloj?: ReturnType<typeof setTimeout> }
+  >()
   private resto = ''
   /** El final de lo que escribió en stderr, para decir por qué se cerró. */
   private errores = ''
@@ -39,14 +44,15 @@ export class RpcLineas {
       for (const linea of d.split('\n')) if (linea.trim()) this.eventos.alTexto?.(linea.trim())
     })
     this.proc.on('error', (e) => this.finalizar(e))
-    this.proc.on('exit', (code) => this.finalizar(new Error(`${this.nombre} se cerró (código ${code})${this.ultimoError()}.`), false))
+    this.proc.on('exit', (code) =>
+      this.finalizar(fallaAgente('seCerroConCodigo', this.nombre, String(code), this.ultimoError()), false)
+    )
     this.proc.stdin.on('error', (e) => this.finalizar(e))
   }
 
   /** La última línea de stderr, para el mensaje de error. */
   private ultimoError() {
-    const linea = this.errores.trim().split('\n').pop()?.trim()
-    return linea ? `: ${linea.slice(0, 300)}` : ''
+    return this.errores.trim().split('\n').pop()?.trim().slice(0, 300) ?? ''
   }
 
   private leer(trozo: string) {
@@ -56,7 +62,13 @@ export class RpcLineas {
       const linea = this.resto.slice(0, i).replace(/\r$/, '')
       this.resto = this.resto.slice(i + 1)
       if (!linea.trim()) continue
-      let m: { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: { code?: number; message: string; data?: unknown } }
+      let m: {
+        id?: number | string
+        method?: string
+        params?: unknown
+        result?: unknown
+        error?: { code?: number; message: string; data?: unknown }
+      }
       try {
         m = JSON.parse(linea)
       } catch {
@@ -70,7 +82,12 @@ export class RpcLineas {
         if (!p) continue
         clearTimeout(p.reloj)
         this.pendientes.delete(m.id)
-        if (m.error) p.mal(Object.assign(new Error(m.error.message + (typeof m.error.data === 'string' ? ` (${m.error.data})` : '')), { code: m.error.code }))
+        if (m.error)
+          p.mal(
+            Object.assign(new Error(m.error.message + (typeof m.error.data === 'string' ? ` (${m.error.data})` : '')), {
+              code: m.error.code
+            })
+          )
         else p.ok(m.result)
       }
     }
@@ -80,7 +97,11 @@ export class RpcLineas {
     try {
       this.escribir({ jsonrpc: '2.0', id, result: (await this.eventos.alPedir(method, params)) ?? null })
     } catch (e) {
-      this.escribir({ jsonrpc: '2.0', id, error: { code: -32601, message: e instanceof Error ? e.message : String(e) } })
+      this.escribir({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: mensaje(e) }
+      })
     }
   }
 
@@ -90,13 +111,13 @@ export class RpcLineas {
 
   /** Sin `espera` (o con 0), espera lo que tarde: un turno puede durar horas. */
   request<T = any>(method: string, params: unknown = {}, espera = 60_000): Promise<T> {
-    if (this.terminado) return Promise.reject(new Error(`${this.nombre} ya está cerrado.`))
+    if (this.terminado) return Promise.reject(fallaAgente('yaCerrado', this.nombre))
     const id = ++this.siguiente
     return new Promise<T>((ok, mal) => {
       const reloj = espera
         ? setTimeout(() => {
             this.pendientes.delete(id)
-            mal(new Error(`${this.nombre} no contestó a tiempo (${method}).`))
+            mal(fallaAgente('noContestoA', this.nombre, method))
           }, espera)
         : undefined
       this.pendientes.set(id, { ok: (value) => ok(value as T), mal, reloj })
@@ -121,7 +142,7 @@ export class RpcLineas {
     this.terminado = true
     for (const p of this.pendientes.values()) {
       clearTimeout(p.reloj)
-      p.mal(error ?? new Error(`Se cerró ${this.nombre}.`))
+      p.mal(error ?? fallaAgente('seCerro', this.nombre))
     }
     this.pendientes.clear()
     if (matar) matarArbol(this.proc, esperar)
@@ -130,10 +151,20 @@ export class RpcLineas {
 }
 
 /** En Windows, kill() deja vivos los MCP y los comandos hijos: se termina el árbol entero. */
-export function matarArbol(proc: { pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null; kill(): boolean }, esperar = false) {
+export function matarArbol(
+  proc: { pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null; kill(): boolean },
+  esperar = false
+) {
   if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return
   if (process.platform !== 'win32') return void proc.kill()
   const args = ['/PID', String(proc.pid), '/T', '/F']
   if (esperar) spawnSync('taskkill', args, { windowsHide: true, stdio: 'ignore', timeout: 5000 })
-  else spawn('taskkill', args, { windowsHide: true, stdio: 'ignore' }).on('error', () => proc.kill())
+  else {
+    // Si `taskkill` no arranca, al menos se termina al padre. Sin memoria, `spawn` no avisa con `error`: falla ahí mismo.
+    try {
+      spawn('taskkill', args, { windowsHide: true, stdio: 'ignore' }).on('error', () => proc.kill())
+    } catch {
+      proc.kill()
+    }
+  }
 }

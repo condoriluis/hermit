@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { V3, hash, lienzo, v3 } from "./base";
 import { Palo } from "./personaje";
 import { ARCHIVO_BLACK } from "./fonts/vdlt";
+import { FIJAS } from "./idioma";
 
 /**
  * Estudio Stickman · objetos del mundo (un objeto por sustantivo).
@@ -391,7 +392,7 @@ export const Flexo: React.FC<{ pos: V3; encendido: number }> = ({ pos, encendido
 /* ───────────── papel (patente) ───────────── */
 export const Patente: React.FC<{ pos: V3; rot?: V3; escala?: number; sello?: number }> = ({ pos, rot = [0, 0, 0], escala = 1, sello = 0 }) => (
   <group position={pos} rotation={rot} scale={escala}>
-    <Cartel pos={[0, 0, 0]} ancho={0.42} alto={0.56} lineas={["PATENTE", "jeringuilla desechable"]} color="#2b2b2b" fondo="#f7f2e4" tam={70} />
+    <Cartel pos={[0, 0, 0]} ancho={0.42} alto={0.56} lineas={FIJAS.patente} color="#2b2b2b" fondo="#f7f2e4" tam={70} />
     {sello > 0 ? (
       <mesh position={[0.08, -0.14, 0.003]} rotation={[0, 0, -0.3]} scale={0.6 + 0.4 * sello}>
         <ringGeometry args={[0.05, 0.07, 32]} />
