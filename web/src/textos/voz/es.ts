@@ -128,7 +128,7 @@ export const es = {
   // Voz.tsx: Fish Audio y ElevenLabs en Opciones
   proveedores: {
     fish: {
-      para: 'Voces naturales en español y la tuya clonada. Gratis hasta el 30 de noviembre de 2026; después, unos 10 centavos de dólar por 6 minutos de voz.',
+      para: 'Voces naturales en español y la tuya clonada. Se paga por uso en tu cuenta: unos 10 centavos de dólar por 6 minutos de voz.',
       ayuda:
         'Crea una cuenta gratis en fish.audio (sin tarjeta) y una llave en «API Keys». Mientras sea gratis, Fish puede usar lo que generes para mejorar su modelo. <llaves>Sacar la llave ↗</llaves> Se guarda en tu usuario de esta computadora, no en la app.'
     },
