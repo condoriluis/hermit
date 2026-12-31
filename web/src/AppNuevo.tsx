@@ -701,8 +701,9 @@ export function NewSession(props: {
             </>
           )}
           {/* La cuenta no se pliega: sin ella no se puede mandar, y es quien lo sabe (`setSinCuenta`). Hasta saber qué
-              cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. */}
-          {sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
+              cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. Un video manual se arma
+              sin agente: ahí no hace falta ninguna. */}
+          {!manual && sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
           {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
           {detalle && esDeVideo(card) && <Requisitos skill={card.skill} />}
         </div>

@@ -379,6 +379,8 @@ function DialogoPortada(props: {
   const vertical = info.vertical
   const suyos = t[vertical ? 'vertical' : 'horizontal']
   const { w, h } = tamanoDe(!vertical)
+  // Sin nada que mostrar, la zona segura solo taparía el aviso.
+  const hayPortada = modo === 'cuadro' ? !!(cuadro.html && cuadro.ajustes) : !!(info.existe && info.url)
   // En «Cuadro del video», la zona del título (en horizontal, la mitad izquierda); si no, la que se ve en la miniatura.
   const zt = zonaDe(!vertical)
   const z =
@@ -490,7 +492,7 @@ function DialogoPortada(props: {
                 <span>{suyos.falta}</span>
               </div>
             )}
-            {zona && (
+            {zona && hayPortada && (
               <div className="portada-zona" aria-hidden="true">
                 <div
                   className="portada-zona-caja"
@@ -531,6 +533,7 @@ function DialogoPortada(props: {
             type="button"
             className={`portada-interruptor${zona ? ' activo' : ''}`}
             aria-pressed={zona}
+            disabled={!hayPortada}
             onClick={() => setZona(!zona)}
           >
             <Icono de={zona ? 'ojo' : 'ojoOff'} />
