@@ -24,7 +24,9 @@ type Letra = Record<'fuente' | 'borde' | 'activa' | 'resto' | 'inactiva' | 'somb
 
 let navegador: Browser
 before(async () => {
-  if (CHROME) navegador = await chromium.launch({ executablePath: CHROME })
+  // Sin tarjeta gráfica: solo se miden colores, y en la Mac Intel del CI, que no tiene una de verdad, Chrome a veces no
+  // podía hacer la foto (#821).
+  if (CHROME) navegador = await chromium.launch({ executablePath: CHROME, args: ['--disable-gpu'] })
 })
 after(() => navegador?.close())
 
