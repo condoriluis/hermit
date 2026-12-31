@@ -10,7 +10,7 @@ Las licencias, los commits y lo que se cambió están en `LICENCIA.txt`. Los dos
 - **`disputas.json.gz`**: 26 zonas en disputa hoy, de [Natural Earth](https://www.naturalearthdata.com) (dominio público), con su
   nombre en los dos idiomas.
 
-**Pide atribución.** El estilo escribe el crédito en pantalla («Fronteras aproximadas: Cliopatria (CC BY 4.0)») y en
+**Pide atribución.** El estilo escribe el crédito en pantalla («Fronteras: Cliopatria (CC BY 4.0)») y en
 `FUENTES.md`, con el enlace y los cambios. En el texto de la publicación lo pone quien publica.
 
 **Son aproximadas.** Un Estado antiguo no tenía una línea en el suelo, y los historiadores no coinciden en muchas. Antes de

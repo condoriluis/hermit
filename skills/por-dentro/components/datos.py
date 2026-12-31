@@ -135,8 +135,8 @@ def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
             e.append(f"{q}: está dos veces")
         hechos[h["id"]] = {**h, "fuente": [x for x in suyas if x in fuentes]}
     simple = d.get("simplificado")
-    if not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() and str(s.get("se_dice") or "").strip() for s in simple):
-        e.append("`simplificado` dice qué se simplificó y con qué palabras se le avisa a quien mira: [{\"que\": \"…\", \"se_dice\": \"…\"}]")
+    if not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() for s in simple):
+        e.append("`simplificado` dice qué se simplificó, para FUENTES.md: [{\"que\": \"…\"}]")
         simple = []
     if not hechos:
         e.append("sin `hechos`")

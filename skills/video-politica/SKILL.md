@@ -40,7 +40,8 @@ se pone en la mesa.
   documento, de prueba ni de persona; en pantalla no se dice.
 - **Cada foto es la del hecho.** Si no la hay, dibújalo: gráfica, mapa, documento o línea de tiempo. Una genérica
   (`"ilustra": true`) solo acompaña algo genérico, como un paisaje o un objeto: nunca hace del hecho, de la persona ni de la
-  prueba, y el titular no la presenta como tal (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
+  prueba, y el titular no la presenta como tal (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)). Sale sin número de
+  prueba ni fuente: si la escena prueba algo, no lleva una genérica.
 - El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `politica-<tema>`.
 
 ## Formato y duración

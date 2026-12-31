@@ -35,7 +35,7 @@ import expediente  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import texturas  # noqa: E402
-from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_aparte, anotar_compuestos, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -132,6 +132,15 @@ def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: 
     if propias:
         antes = archivo.read_text(encoding="utf-8") + "\n" if archivo.exists() else "# Fuentes\n\n"
         archivo.write_text(antes + "| Imagen del proyecto | De quién es |\n|---|---|\n" + "\n".join(propias) + "\n", encoding="utf-8", newline="\n")
+
+
+def anotar_dibujado(proyecto: Path, momentos: list[dict]) -> None:
+    """En FUENTES.md, los papeles compuestos con su texto y los croquis de este video."""
+    papeles = [m.get("recorte") or m["documento"] for m in momentos if "recorte" in m or "documento" in m]
+    anotar_compuestos(proyecto, [f"{d.get('medio') or d['organo']}: {d.get('titular') or d.get('titulo') or d['marca']}" for d in papeles])
+    calles = [m["mapa"] for m in momentos if "mapa" in m and "x" in m["mapa"]["paradas"][0]]
+    anotar_aparte(proyecto, "Croquis", "Dibujados para el video a partir de lo publicado, sin escala.",
+                  [*(m["plano"]["lugar"] for m in momentos if "plano" in m), *(d.get("titulo") or ", ".join(p["nombre"] for p in d["paradas"]) for d in calles)])
 
 
 def fotos_de_portada(momentos: list[dict], archivos: list[list]) -> list[Path]:
@@ -242,6 +251,7 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
     anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
+    anotar_dibujado(proyecto, momentos_t)
     if not registro:
         casa.rmdir()
     fotos = fotos_de_portada(momentos_t, archivos)

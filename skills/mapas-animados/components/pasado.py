@@ -3,7 +3,7 @@
     python -I -B -X utf8 <skill>/components/pasado.py <parte del nombre>       qué estados hay con ese nombre y en qué años
 
 Las de otro tiempo son de Cliopatria (Seshat Global History Databank, CC BY 4.0; `../assets/fronteras/LEEME.md`), con los
-nombres en inglés y los años de antes de Cristo en negativo. Son aproximadas, y en pantalla se dice. Una forma es una lista
+nombres en inglés y los años de antes de Cristo en negativo. Son aproximadas, y FUENTES.md lo dice. Una forma es una lista
 de polígonos; cada polígono, el anillo de afuera y sus huecos, de (lon, lat).
 """
 import gzip

@@ -336,10 +336,6 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         for x in r.errores:
             (malos["guion.md"] if x.startswith("guion.md: ") else e).append(x.removeprefix("guion.md: "))
         avisos += r.avisos + variedad.avisos(raiz, "momentos.json", huella, {"aspecto": letras.ASPECTOS, "escenario": ESCENARIOS})
-        dicho = " ".join(guion) + " | " + " | ".join(" ".join(palabras_de(t)) for _, t in vistos)
-        for s in hechos["simplificado"]:
-            if " ".join(palabras_de(s["se_dice"])) not in dicho:
-                malos["hechos.json"].append(f"se simplificó «{s['que']}» y el video no lo dice: «{s['se_dice']}» no está en el guion ni en una `nota`")
         if hechos["tema"] == "salud":
             for sitio, t in vistos:
                 if c := D.consejos(t):

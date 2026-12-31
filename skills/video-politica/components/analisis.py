@@ -3,7 +3,8 @@
 El agente dice qué se ve en cada palabra; aquí se decide lo demás: dónde va cada cosa en cada formato, cómo entra, cómo se
 pasa a la escena siguiente y qué suena. Todo pasa en la misma mesa, con su lugar detrás (`maqueta.py`): los papeles, desde arriba, y
 lo que se cuenta o se paga, en maquetas vistas de frente. Cada escena con un hecho enseña su número y su fuente (`Toma.franja` o
-`Toma.sello`), y el mismo hecho lleva el mismo número en todo el video.
+`Toma.sello`), y el mismo hecho lleva el mismo número en todo el video. La de una imagen genérica
+(`ilustra`) va sin ellos.
 
     armar(escenas_t, archivos, proyecto, leido, total, subs, sonido)   →  src/edicion.json
     cues_de(escenas_t, leido)                                          →  los efectos, con su segundo
@@ -54,12 +55,12 @@ CELDAS = 60
 
 # Lo que Hermit escribe por su cuenta, en el idioma del video. Lo demás lo escribe el agente. Todo se cambia en el Editor.
 ROTULOS = {
-    "es": {"prueba": "PRUEBA", "pruebas": "PRUEBAS", "acusacion": "ACUSACIÓN", "claro": "En claro", "compuesto": "Texto original, compuesto aquí",
+    "es": {"prueba": "PRUEBA", "pruebas": "PRUEBAS", "acusacion": "ACUSACIÓN", "claro": "En claro",
            "decide": "DECIDE", "paga": "PAGA", "recibe": "RECIBE", "prometido": "PROMETIDO", "hecho": "HECHO", "contexto": "EL CONTEXTO",
            "version": "LA OTRA VERSIÓN", "sin_respuesta": "NO CONTESTÓ", "datos": "LO QUE DICEN LOS DATOS",
            "capitulo": "CAPÍTULO", "y": "y", "su_cifra": "SU CIFRA", "inventado": "Mapa inventado",
            "corrientes": "Sin descontar la inflación", "constantes": "Descontada la inflación, a precios de {}", "porcentaje": "Porcentaje {}"},
-    "en": {"prueba": "EVIDENCE", "pruebas": "EVIDENCE", "acusacion": "ALLEGATION", "claro": "In plain words", "compuesto": "Original wording, typeset here",
+    "en": {"prueba": "EVIDENCE", "pruebas": "EVIDENCE", "acusacion": "ALLEGATION", "claro": "In plain words",
            "decide": "WHO DECIDES", "paga": "WHO PAYS", "recibe": "WHO RECEIVES", "prometido": "PROMISED", "hecho": "DONE", "contexto": "THE CONTEXT",
            "version": "THE OTHER SIDE", "sin_respuesta": "NO REPLY", "datos": "WHAT THE DATA SAYS",
            "capitulo": "CHAPTER", "y": "and", "su_cifra": "THEIR FIGURE", "inventado": "Invented map",
@@ -67,10 +68,15 @@ ROTULOS = {
 }
 
 
+def es_generica(e: dict) -> bool:
+    """La escena cuya imagen no es la del hecho (`ilustra`): no lleva número ni fuente encima, que la harían pasar por la prueba."""
+    return bool((e.get("foto") or {}).get("ilustra"))
+
+
 def numeracion(escenas: list[dict]) -> dict[str, int]:
-    """El número de cada prueba: el orden en que su hecho sale por primera vez."""
+    """El número de cada prueba: el orden en que su hecho sale con él en pantalla por primera vez."""
     fuera: dict[str, int] = {}
-    for e in escenas:
+    for e in (e for e in escenas if not es_generica(e)):
         for h in hechos_de(e):
             fuera.setdefault(h, len(fuera) + 1)
     return fuera
@@ -409,10 +415,10 @@ class Toma:
 
     def franja(self) -> tuple[float, float, float, float]:
         """La prueba de esta escena: su número, de dónde sale, y cuántas van. Devuelve el sitio que queda para lo demás. Una escena sin
-        hecho, o el cierre, que numera los suyos, se quedan con todo."""
+        hecho, la de una imagen genérica o el cierre, que numera los suyos, se quedan con todo."""
         x, y, w, h = self.sitio
         suyos = [i for i in hechos_de(self.e) if i in self.hechos]
-        if not suyos or "cierre" in self.e:
+        if not suyos or "cierre" in self.e or es_generica(self.e):
             return self.sitio
         hs = [self.hechos[i] for i in dict.fromkeys(suyos)]
         nums = [str(self.van["numeros"][i]) for i in dict.fromkeys(suyos)]
@@ -477,8 +483,8 @@ def documento(o: Toma, srcs: list[str]) -> None:
               + (f"{junto(z, 0)}<span>{esc(z.strip())}</span>" if z.strip() else ""))
     # Quién lo firma va al lado del sello; lo demás, a todo el ancho de la hoja.
     cabeza, _, ha = o.pila([("po-emisor", d["emisor"], 56 if o.v else 62, 3, {"titulo": True}), ("po-titulo-doc", d.get("titulo"), 44, 2, {"aire": 6})], w - 170 - 350, 330)
-    cuerpo, _, hb = o.pila([("po-ficha-doc", f"{d['pagina']} · {d['fecha']}", 42, 1, {"aire": 8, "borde": (0, 30)}), ("po-pie-doc", o.r["compuesto"], 40, 2, {"aire": 14}), ("po-texto-doc", d["texto"], 54, 9, {"aire": 18, "alto": 1.4, "dentro": dentro})], w - 170, (940 if o.v else 745) - ha)
-    frase = y + 80 + ha + 160 + (hb - 160) * (len(a) + len(d["marca"]) / 2) / max(1, len(d["texto"]))
+    cuerpo, _, hb = o.pila([("po-ficha-doc", f"{d['pagina']} · {d['fecha']}", 42, 1, {"aire": 8, "borde": (0, 30)}), ("po-texto-doc", d["texto"], 54, 9, {"aire": 18, "alto": 1.4, "dentro": dentro})], w - 170, (940 if o.v else 745) - ha)
+    frase = y + 80 + ha + 100 + (hb - 100) * (len(a) + len(d["marca"]) / 2) / max(1, len(d["texto"]))
     o.a_(f"#{raya}", 'backgroundSize:"0% 0.14em"', 'backgroundSize:"100% 0.14em"', max(0.5, t - 0.2), 0.6, "power1.inOut")
     # La página acaba antes del subtítulo: ninguna de sus letras se cruza con él.
     h = 80 + ha + hb + 74
@@ -1229,7 +1235,7 @@ def _su_cifra(o: Toma, p: dict, t: float) -> None:
 
 def _miniatura(o, taller: Taller, hecho: str, w: float, h: float) -> str:
     """La prueba de un hecho, en pequeño, como se vio la primera vez."""
-    e = next((q for q in o.van["escenas"] if hecho in hechos_de(q) and "cierre" not in q), None)
+    e = next((q for q in o.van["escenas"] if hecho in hechos_de(q) and "cierre" not in q and not es_generica(q)), None)
     t = (e and tratamiento_de(e)) or "documento"
     d = (e or {}).get(t, {})
     papel = lambda s="": f'<g transform="translate({w * 0.16:.0f} {h * 0.05:.0f}) rotate(-3)">{objetos.hoja(taller, w * 0.66, h * 0.88, 6)}{s}</g>'
