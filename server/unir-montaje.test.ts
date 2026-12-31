@@ -999,7 +999,8 @@ test('una mezcla que no puede llegar a −14 LUFS sale en lo más cercano, con s
     const extra = modo === 'post' ? enPost(proyecto) : []
     const { salida } = unirEditor(proyecto, nombre, ...extra)
     const mp4 = sonoridad(join(proyecto, 'out', `prueba-${nombre}.mp4`))
-    // El pico, en el WAV del mismo master: el AAC del MP4 lo mueve unas décimas.
+    // El AAC de esta mezcla subía el pico: el del MP4 se masteriza más bajo (#352), y el WAV, como siempre.
+    assert.ok(mp4.pico <= -1, `el MP4 tiene el pico en ${mp4.pico} dBTP`)
     unirEditor(proyecto, nombre, ...extra, '--solo-audio', 'wav')
     const s = sonoridad(join(proyecto, 'out', `prueba-${nombre}.wav`))
     t.diagnostic(`${modo}: MP4 ${mp4.lufs} LUFS, ${mp4.pico} dBTP; WAV ${s.lufs} LUFS, ${s.pico} dBTP`)
