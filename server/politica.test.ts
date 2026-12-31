@@ -779,7 +779,7 @@ test('política: cada diseño se compone a su manera, y cada formato para sí', 
   }
 })
 
-test('política: una foto que solo ilustra o hecha con IA lleva su titular y ningún letrero; sin titular, ninguna letra', () => {
+test('política: una foto que solo ilustra o hecha con IA lleva su titular, sin letrero ni número de prueba; sin titular, ninguna letra', () => {
   for (const formato of FORMATOS)
     for (const [ilustra, titular] of [
       [true, 'El canal, hoy'],
@@ -791,10 +791,22 @@ test('política: una foto que solo ilustra o hecha con IA lleva su titular y nin
         const { doc, tratamientos } = armada(h.dir, formato, ASPECTOS[0])
         assert.equal(tratamientos[9], 'foto')
         assert.doesNotMatch(JSON.stringify(doc), /ilustrativ|illustrative|hecha con IA|AI-generated/i)
-        const letras = suyasDe(doc, 9).filter((c) => c.html.includes('po-columna'))
+        const suyas = suyasDe(doc, 9)
+        assert.ok(!suyas.some((c) => /po-franja|po-cuenta/.test(c.html)))
+        const letras = suyas.filter((c) => c.html.includes('po-columna'))
         assert.deepEqual(
           letras.map((c) => piezasDeTexto(c.html)),
           titular ? [[titular]] : []
+        )
+        // Su hecho se numera donde sale con su prueba, y a los números no les falta ninguno.
+        const nums = doc.clips.flatMap((c) =>
+          piezasDeTexto(c.html).flatMap((x) =>
+            /^(PRUEBA|ACUSACI)/i.test(x) ? (x.match(/\d+/g) ?? []).map(Number) : []
+          )
+        )
+        assert.deepEqual(
+          [...new Set(nums)].sort((a, b) => a - b),
+          Array.from({ length: Math.max(...nums) }, (_, k) => k + 1)
         )
       } finally {
         h.borrar()
@@ -1045,7 +1057,7 @@ from capitulos import escribir
 leido, _ = revisar.revisar(dir)
 et = analizar.con_tiempos(leido["escenas"], seg, total)
 escribir(dir, revisar.entradas_de(et), leido["datos"]["titulo"], total)
-analizar.anotar_fuentes(dir, {}, ["fuentes/imagenes/ferri.jpg"], leido["imagenes"], [leido["hechos"][x] for x in analisis.numeracion(et)])
+analizar.anotar_fuentes(dir, {}, ["fuentes/imagenes/ferri.jpg"], leido["imagenes"], [leido["hechos"][x] for x in analisis.numeracion(et)], [leido["hechos"]["H6"]])
 analizar.anotar_genericas(dir, ["commons:File:Nubes.jpg", "commons:File:Nubes.jpg"], ["fuentes/imagenes/aula.jpg"])
 print("[]")`,
       h.dir
@@ -1057,6 +1069,7 @@ print("[]")`,
       fuentes,
       /\n## Imágenes genéricas\n\n.+\n\n- `commons:File:Nubes\.jpg`\n- `fuentes\/imagenes\/aula\.jpg` — hecha con IA\n$/
     )
+    assert.match(fuentes, /\n- Autoridad Portuaria, horarios, mar 2025 — https:/)
     assert.match(fuentes, /- Prueba 7: Tribunal de Cuentas, informe 8, p\. 61, nov 2024 — https:/)
   } finally {
     h.borrar()

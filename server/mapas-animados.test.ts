@@ -826,8 +826,8 @@ test('mapas: el frente llega a cada línea en su fecha, y una zona en disputa de
   const final = ed.clips.filter((c) => c.f1 > f0 && c.f0 >= f0)
   assert.ok(final.some((c) => /Crimea/.test(c.html) && /en disputa/.test(c.html)))
   assert.ok(final.some((c) => /Rayado: zona en disputa/.test(c.html)))
-  // Y las de Roma se dicen aproximadas, con su crédito.
-  assert.ok(ed.clips.some((c) => c.f0 === 0 && /Fronteras aproximadas: Cliopatria \(CC BY 4\.0\)/.test(c.html)))
+  // Y las de Roma llevan el crédito que pide su licencia.
+  assert.ok(ed.clips.some((c) => c.f0 === 0 && /Fronteras: Cliopatria \(CC BY 4\.0\)/.test(c.html)))
 })
 
 test('mapas: FUENTES.md lleva cada fuente y el crédito que pide la licencia; capitulos.txt empieza en 0:00', () => {
@@ -839,6 +839,9 @@ import capitulos, guion, hacer, montaje
 raiz = Path(sys.argv[1])
 leido, _ = montaje.revisar(raiz)
 hacer.anotar_fuentes(raiz, leido, {})
+next(e for m in leido["momentos"] for c in m["g"].get("cuales", []) for e in c["etapas"]).update(clio=False, aproximada=True)
+(raiz / "otra").mkdir()
+hacer.anotar_fuentes(raiz / "otra", leido, {})
 dichas = guion.palabras(leido["partes"])
 escenas, _, _ = guion.parejo(guion.donde_entra(leido["momentos"], dichas), dichas)
 print(json.dumps(capitulos.lista([(e["t0"], m["capitulo"]) for m, e in zip(leido["momentos"], escenas) if m["tipo"] == "capitulo"], "Roma")))`,
@@ -848,6 +851,8 @@ print(json.dumps(capitulos.lista([(e["t0"], m["capitulo"]) for m, e in zip(leido
     for (const f of Object.values(JSON.parse(leer(v.dir, 'mapa.json')).fuentes as Record<string, { nombre: string }>))
       assert.ok(fuentes.includes(f.nombre), f.nombre)
     assert.match(fuentes, /Cliopatria.*creativecommons\.org\/licenses\/by\/4\.0.*simplificadas.*aproximadas/)
+    assert.doesNotMatch(fuentes, /dibujadas para el video/)
+    assert.match(leer(v.dir, 'otra/FUENTES.md'), /Las fronteras dibujadas para el video.*aproximadas/)
     const lineas = cap.trim().split('\n')
     assert.match(lineas[0], /^0:00 /)
     assert.ok(lineas.length >= 5, cap)

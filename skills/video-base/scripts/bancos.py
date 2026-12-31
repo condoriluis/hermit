@@ -330,15 +330,24 @@ def fuentes_md(proyecto: Path, registro: dict) -> None:
     (proyecto / "FUENTES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
-def anotar_genericas(proyecto: Path, refs: list[str], con_ia: list[str] = ()) -> None:
-    """Al final de FUENTES.md, las imágenes que no son de lo que se cuenta (`ilustra`) y cuáles están hechas con IA: en pantalla no se dice."""
-    filas = [f"- `{r}`" for r in dict.fromkeys(refs)] + [f"- `{r}` — hecha con IA" for r in dict.fromkeys(con_ia)]
+def anotar_aparte(proyecto: Path, titulo: str, dice: str, filas: list[str]) -> None:
+    """Al final de FUENTES.md, un apartado con lo que en pantalla no se dice. Sin `filas`, nada."""
     if not filas:
         return
     archivo = proyecto / "FUENTES.md"
     antes = archivo.read_text(encoding="utf-8").rstrip() if archivo.exists() else "# Fuentes"
-    lista = "\n".join(filas)
-    archivo.write_text(f"{antes}\n\n## Imágenes genéricas\n\nNo son de lo que se cuenta: solo acompañan.\n\n{lista}\n", encoding="utf-8", newline="\n")
+    lista = "\n".join(f"- {f}" for f in dict.fromkeys(filas))
+    archivo.write_text(f"{antes}\n\n## {titulo}\n\n{dice}\n\n{lista}\n", encoding="utf-8", newline="\n")
+
+
+def anotar_compuestos(proyecto: Path, hojas: list[str]) -> None:
+    """Los documentos que el video dibuja con su texto, sin su foto."""
+    anotar_aparte(proyecto, "Documentos compuestos", "El texto es el original; la hoja se compuso para el video.", hojas)
+
+
+def anotar_genericas(proyecto: Path, refs: list[str], con_ia: list[str] = ()) -> None:
+    """Las imágenes que no son de lo que se cuenta (`ilustra`) y cuáles están hechas con IA."""
+    anotar_aparte(proyecto, "Imágenes genéricas", "No son de lo que se cuenta: solo acompañan.", [f"`{r}`" for r in refs] + [f"`{r}` — hecha con IA" for r in con_ia])
 
 
 def revisar_item(proyecto: Path, que: str, item: dict, errores: list[str], extra: set | None = None) -> None:

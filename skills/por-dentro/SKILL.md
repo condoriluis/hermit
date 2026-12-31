@@ -29,7 +29,7 @@ La voz dice el porqué; la imagen, el qué. Nunca «como podemos ver».
   estén ahí.
 - **El mecanismo es verdad.** Una pieza se mueve por la relación que tiene (los dientes, la leva, el perfil de la llave), no
   porque quede bien. Las medidas que importan salen de una fuente.
-- **Lo simplificado se dice**, en la voz o en una `nota`: `simplificado` lleva qué se quitó y con qué palabras se avisa.
+- **Lo simplificado se anota**: `simplificado` lleva qué se quitó, y sale en `FUENTES.md`. El video no lo avisa; una `nota` es para lo que ayuda a entender.
 - **El modelo es tuyo**: se construye con datos ([`OBJETO.md`](OBJETO.md)). Sin modelos bajados, sin marcas, logos ni diseños de nadie.
 - **Un video de salud informa.** Con `"tema": "salud"`, explica cómo funciona el cuerpo sano: ni diagnósticos ni consejos.
 - El proyecto va en la ruta completa de la línea `Carpeta:`. Sin ella, `dentro-<tema>`.
@@ -67,7 +67,7 @@ usuario o es una serie, `"aspecto_fijo": true`.
 {"tema": "salud",
  "fuentes": {"anatomia": {"nombre": "OpenStax, 19.1", "url": "https://…"}},
  "hechos": [{"id": "cuerdas", "dato": "Las cuerdas sujetan las hojas para que no cedan hacia la aurícula", "fuente": "anatomia"}],
- "simplificado": [{"que": "Las paredes de dentro son lisas", "se_dice": "este modelo está simplificado"}]}
+ "simplificado": [{"que": "Las paredes de dentro son lisas"}]}
 ```
 
 `fuente` puede ser una lista. `tema` solo va si es de salud. Lo que dice la voz con un número (en cifra o en letra) está en un `dato`.

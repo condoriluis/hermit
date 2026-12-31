@@ -58,7 +58,6 @@
 .po-margen > .po-emisor { color: var(--po-tinta); }
 .po-carta-toda .po-margen { inset: 60px 75px; }
 .po-ficha-doc { border-bottom: 4px solid var(--po-tinta); padding-bottom: 30px; width: 100%; }
-.po-pie-doc { opacity: 0.75; }
 .po-marca { background: linear-gradient(var(--po-marca), var(--po-marca)) no-repeat 0 96% / 100% 0.14em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 /* El borde de la mesa, sin luz: detrás del subtítulo no queda ninguna letra. */
 .po-pie-oscuro { position: absolute; inset: 0; background: linear-gradient(transparent 74%, rgba(14, 9, 5, 0.97) 87%); }

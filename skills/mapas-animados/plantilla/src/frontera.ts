@@ -1,7 +1,7 @@
 // Las fronteras de antes que los datos dan a rectas, como cortadas con tijera: de lejos nadie sabe por dónde iban, y un corte
 // recto dice una precisión que no hay. Aquí se redondean y se acercan a la divisoria que tengan al lado, la línea entre la
 // ladera con luz y la que está en sombra. Solo los tramos largos y rectos, tierra adentro: lo que los datos dibujan con
-// detalle (un río, una costa) no se toca. Siguen siendo aproximadas, y la pantalla lo dice.
+// detalle (un río, una costa) no se toca. Siguen siendo aproximadas, y FUENTES.md lo dice.
 import type { Relieve } from "./suelo";
 
 type Linea = number[];

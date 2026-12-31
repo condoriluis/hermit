@@ -36,7 +36,7 @@ import candado  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
-from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_compuestos, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -181,6 +181,7 @@ def main() -> None:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
     anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
+    anotar_compuestos(proyecto, [f"{d['medio']}, {d['fecha']}: {d.get('titular') or d['marca']}" for m in momentos_t if (d := m.get("documento")) and not d.get("foto")])
     if not registro:
         casa.rmdir()
     del_hecho = [[] if m.get("ilustra") else grupo for m, grupo in zip(momentos_t, archivos)]  # lo que puede ir en la portada

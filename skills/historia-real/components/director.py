@@ -447,9 +447,8 @@ def documento(o: Toma, srcs: list[str], extra: dict) -> None:
 
     medio, _ = o.el("his-medio", d["medio"], 62 if not informe else 44, dentro, 1, fuente=fuente)
     fecha, _ = o.el("his-fecha-doc", d["fecha"], 40, dentro, 1, fuente=fuente)
-    pie, _ = o.el("his-pie-doc", "Texto original, compuesto aquí", 40, dentro, 1, fuente=fuente)
     hoja = (f'<div class="his-cabeza">{medio}{fecha}</div>' + (parrafo("his-titular", titular, base_t) if titular else "")
-            + (parrafo("his-parrafo", texto, base_x) if texto else "") + pie)
+            + (parrafo("his-parrafo", texto, base_x) if texto else ""))
     giro = -1.1 if o.k % 2 else 0.9
     sitio = (90, 190, 900, 1120) if o.v else (((300 if o.k % 2 else 340)), 30, 1280, 880)
     ih = o.c.uid("hoja")

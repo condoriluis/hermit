@@ -292,6 +292,18 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     /7 tratamientos|siete|tratamientos distintos/
   ],
   [
+    'una imagen genérica que hace de una persona',
+    'larga',
+    (d) =>
+      conDatos(d, (x) => {
+        const m = x.momentos.filter((q) => 'foto' in q)[0]
+        delete m.fecha
+        delete m.lugar
+        Object.assign(m, { ilustra: true, muestra: 'persona', persona: Object.keys(x.personas)[0] })
+      }),
+    /momento 2 .*una imagen genérica \(`ilustra`\) no hace de nadie/
+  ],
+  [
     'una larga sin capítulos',
     'larga',
     (d) => conDatos(d, (x) => x.momentos.splice(0, 99, ...x.momentos.filter((m) => !m.capitulo))),
@@ -855,6 +867,27 @@ test('crimen: una imagen que solo ilustra no lleva letrero, en ninguna forma', (
         h.borrar()
       }
     }
+})
+
+test('crimen: los papeles compuestos y los croquis se dicen en FUENTES.md, no en el video', () => {
+  const h = caso('larga')
+  try {
+    python(
+      `import caso, revisar
+dir = Path(sys.argv[1])
+caso.anotar_dibujado(dir, revisar.revisar(dir)[0]["momentos"])
+print("[]")`,
+      h.dir
+    )
+    const fuentes = leer(h.dir, 'FUENTES.md')
+    assert.match(
+      fuentes,
+      /\n## Documentos compuestos\n\n.+\n\n- La Llanura: Un sello entero.+\n- Compañía del Sur: Inventario de carga\n/
+    )
+    assert.match(fuentes, /\n## Croquis\n\n.+sin escala\.\n\n- El vagón 4\n$/)
+  } finally {
+    h.borrar()
+  }
 })
 
 test('crimen: hay cuatro aspectos o más, cada uno con sus letras, y en todos se lee', () => {

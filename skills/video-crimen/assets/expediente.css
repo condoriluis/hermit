@@ -133,7 +133,6 @@
 .exp-prensa > :nth-child(2) { align-self: stretch; max-width: none !important; text-align: center; border-bottom: 9px double currentColor; padding-bottom: 14px; margin-bottom: 26px; }
 .exp-pie { opacity: 0.74; }
 .exp-titular { margin-bottom: 22px; }
-.exp-prensa .exp-pie { margin-top: auto; }
 .exp-pluma { background: linear-gradient(var(--exp-pluma), var(--exp-pluma)) no-repeat 0 96% / 0% 0.12em; }
 .exp-resalta { background: linear-gradient(color-mix(in srgb, var(--exp-acento) 48%, transparent), color-mix(in srgb, var(--exp-acento) 48%, transparent)) no-repeat 0 50% / 0% 100%; }
 .exp-libro { perspective: 2600px; }
