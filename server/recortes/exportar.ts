@@ -82,6 +82,9 @@ const sinEscribir = new Map<string, { estado?: Estado; registro?: string }>()
  */
 const APARTE = process.platform !== 'win32'
 
+/** Lo que se espera (ms) a que los programas de un export cancelado acaben limpios antes de cortarlos. */
+const ESPERA_PARADA = 3000
+
 /** Los proyectos que se están exportando, para lo que no puede ir a la vez: la portada, la voz y borrar copias. */
 export const exportando = { has: (proyecto: string) => corriendo.has(proyecto) }
 
@@ -117,16 +120,24 @@ function pararExport(e: Exportacion) {
     )
     return
   }
-  const grupo = (senal: NodeJS.Signals) => {
-    if (e.proc !== proc) return
+  /** Manda una señal al grupo; con la 0 solo pregunta si existe. `false` si ya no queda nadie. */
+  const grupo = (senal: NodeJS.Signals | 0) => {
     try {
-      process.kill(-pid, senal)
+      return process.kill(-pid, senal)
     } catch {
-      // El grupo ya no existe: todo acabó.
+      return false
     }
   }
-  grupo('SIGTERM')
-  setTimeout(() => grupo('SIGKILL'), 3000).unref()
+  if (!grupo('SIGTERM')) return
+  // `unir.py` puede acabar antes que sus FFmpeg, y ahí el export ya se cierra: al grupo se le sigue la pista aparte (#822).
+  // Mientras quede alguien en él, el sistema no da su número a otro programa; en cuanto se vacía, se deja de mirar.
+  const tope = Date.now() + ESPERA_PARADA
+  const mirar = () => {
+    if (!grupo(0)) return
+    if (Date.now() >= tope) grupo('SIGKILL')
+    else setTimeout(mirar, 100).unref()
+  }
+  setTimeout(mirar, 100).unref()
 }
 
 /** Cancela el export en curso de un proyecto. `false` si no hay ninguno, o si su archivo ya está hecho o ya acabó. */
