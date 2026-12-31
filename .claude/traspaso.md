@@ -1,7 +1,7 @@
 # Traspaso
 
 Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en una página como máximo. Se lee con
-`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-30.
+`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-31.
 
 ## Hecho
 
@@ -45,9 +45,13 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - La voz de AI Studio se descarga otra vez (#804, PR #805), probado con voces reales en la computadora del dueño. La gente
   de Stickman se dibuja de nuevo, con el aspecto `comic` como medida de calidad (#806, PR #807).
 - «Historia real», «Datos animados», «Mapas animados» y «Por dentro» son para todos: el dueño aprobó un video terminado de
-  cada uno, con voz real (30 de diciembre). Lo que esos videos enseñaron se corrige en #808.
-- La Hermit de la computadora del dueño pasó de la 0.7.8 a la 0.8.0 (`alpha.23`) con el instalador, sin perder sus datos.
-- La última etiqueta es `v0.8.0-alpha.23`, sobre `4f42f19`.
+  cada uno, con voz real (30 de diciembre). Lo que esos videos enseñaron ya está corregido (#808, PR #810).
+- El instalador en la computadora del dueño: de la 0.7.8 a la 0.8.0, y de una 0.8.0 a otra, sin perder sus datos. Entre dos
+  con el mismo número no llegaban las skills; ahora cada compilación pone las suyas (#811, PR #812).
+- La 0.8.0 como cliente nuevo, en español y en inglés (31 de diciembre): empaquetada en Linux y con la casa vacía. Abre en
+  el idioma del sistema, sin textos mezclados ni cards del creador. En Windows no se probó como cliente nuevo: su copia
+  leería las variables del usuario (`HKCU\Environment`), con las llaves del dueño. Hace falta otra cuenta de Windows.
+- La última etiqueta confirmada es `v0.8.0-alpha.23`, sobre `4f42f19`. La siguiente sale de `desarrollo`.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
@@ -74,9 +78,9 @@ voz en inglés ya se mide (#796).
   está; sin firma, Windows avisa al instalar. Lo que hace falta para retomarla está en la issue.
 - La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
 - El Diff: la escena del diagrama queda casi quieta. Moverla es tocar su `plantilla/`, que solo cambia con su permiso.
-- Antes de una versión para clientes, en su computadora: instalar y abrir Hermit por primera vez en español y en inglés,
-  hablar en inglés con un agente real, exportar un video real de cada tipo, medir `npm run medir-exportar -- 2m`
-  (meta: 66 s o menos), y cerrar, apagar y actualizar Hermit con algo trabajando.
+- Antes de una versión para clientes, en su computadora: hablar en inglés con un agente real, exportar un video real de
+  cada tipo, medir `npm run medir-exportar -- 2m` (meta: 66 s o menos), y cerrar, apagar y actualizar Hermit con algo
+  trabajando.
 
 ## Sigue
 
