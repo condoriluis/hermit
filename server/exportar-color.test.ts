@@ -77,7 +77,8 @@ for (const [encoder, software] of [
     assert.equal(imagen(con), imagen(sin))
   })
 
-for (const encoder of ['h264_mf', 'hevc_mf'])
+// Con libx264, además, para que esta prueba corra entera también donde no hay Media Foundation.
+for (const encoder of ['libx264', 'h264_mf', 'hevc_mf'])
   test(`${encoder} de verdad: el MP4 con su portada sale en BT.709`, { skip: !abre(encoder) }, () => {
     const codificar = reparto(encoder)
     const [tramo, final] = ['tramo', 'final'].map((n) => join(carpeta, `${encoder}-${n}.mp4`))
@@ -95,7 +96,7 @@ for (const encoder of ['h264_mf', 'hevc_mf'])
         'sys.path.insert(0, sys.argv[1])',
         'import unir',
         'a = sys.argv',
-        "p = unir.hacer_portada(Path(a[2]), json.loads(a[7]), 320, 240, 30, unir.Cache(Path(a[6]) / 'cache'))",
+        "p = unir.hacer_portada(Path(a[2]), json.loads(a[7]), 320, 240, 30, unir.Cache(Path(a[6]) / 'cache', True))",
         'unir.juntar([p, Path(a[3])], Path(a[4]), [], Path(a[5]), Path(a[6]), 30)'
       ].join('\n'),
       ...[SCRIPTS, foto, tramo, audio, final, carpeta, JSON.stringify(codificar)]
