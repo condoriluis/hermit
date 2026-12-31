@@ -66,6 +66,10 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
 | Rutas de `/api` al recargar                | 160 ms                 | 10 ms         |
 | Parón del servidor al abrir                | 625 ms                 | 94 ms         |
 
+- Estrenar una versión (`prepararSkills`, electron/main.ts) mira los 1.504 archivos de las skills, y en Windows el
+  antivirus revisa cada uno recién instalado al abrirlo. Leídos de uno en uno en el proceso de la ventana, la 0.8.0 se
+  quedaba medio minuto en «no responde». Simulado con 8 ms por archivo, el parón más largo: 12,9 s al instalar de cero y
+  37,5 s al actualizar; de ocho en ocho y sin detener el hilo, 16 ms (#830). Falta medirlo en Windows.
 - Lanzar un programa suele detener de 150 a 300 ms a quien lo lanza, aunque sea asíncrono, sobre todo la primera vez de cada
   uno: lo demás del tiempo son 5 ms. No depende de la consola, del entorno ni de la carpeta; no se sabe si es el antivirus.
   Por eso `reg` va en un `Worker` (`server/registro.ts`), y los agentes, uno por uno y después de la interfaz (`pedirModelos`).

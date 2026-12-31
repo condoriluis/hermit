@@ -52,9 +52,10 @@ import { yaSeUsaba } from '../server/idioma.ts'
 import { anclada, anclar } from './barra.ts'
 import { cerrarServidorDe, crearCierre, LIMITES, trabajosDe } from './cierre.ts'
 import { opcionesClicDerecho, opcionesMenu } from './clic-derecho.ts'
-import { archivos, huella, huellas, nombreCopia, quitarViejos, respaldar } from '../server/originales.ts'
+import { huellas, nombreCopia, ponerNuevas, quitarViejos, respaldarPisados } from '../server/originales.ts'
 import { MODELOS_VIEJOS } from './modelos-viejos.ts'
 import { iniciarNavegador, ventanaDelNavegador } from './navegador.ts'
+import { paginaDeEspera } from './espera.ts'
 import { soloHermit, soloHermitResponde, urlDeHermit } from './remitente.ts'
 import { seguirIdioma, textos } from './textos.ts'
 import { alCambiarIdioma, idioma } from '../shared/idioma.ts'
@@ -365,7 +366,7 @@ function abrir() {
   v.on('unmaximize', () => v.webContents.send('ventana:estado', false))
   if (maximizada) v.maximize()
   v.show()
-  if (listo) void v.loadURL(URL_HERMIT)
+  void v.loadURL(listo ? URL_HERMIT : paginaDeEspera(idioma(), !estrenada()))
 }
 
 /** Cómo se cierra Hermit: las decisiones, en cierre.ts; aquí, lo que cada una le hace a la ventana y al servidor. */
@@ -545,19 +546,22 @@ async function prepararApp() {
  * antes: lo que cada skill guarda de los tuyos (las huellas, el banco de temas, la biblioteca 3D) se queda. Los modelos
  * 3D del dueño de Hermit que traían las versiones de antes (la moneda incluida) se van, menos los que cambiaste
  * (`MODELOS_VIEJOS`). Lo que cambiaste en las skills se pisa, pero antes se copia a `data/skills-tuyas`
- * (`respaldarCambios`). Lo que la versión de antes traía y esta ya no se va, si no lo cambiaste (`quitarViejos`).
+ * (`respaldarPisados`). Lo que la versión de antes traía y esta ya no se va, si no lo cambiaste (`quitarViejos`).
  */
 async function prepararSkills() {
   if (estrenada()) return
   const antes = originalesDeAntes()
-  respaldarCambios(antes)
-  await cp(join(process.resourcesPath, 'skills'), join(APP, 'skills'), { recursive: true })
+  const nuevas = join(process.resourcesPath, 'skills')
+  const actual = join(APP, 'skills')
+  // Si la copia de lo tuyo falla, no se pisa nada: se vuelve a intentar al abrir otra vez.
+  const copia = nombreCopia(`antes de la ${app.getVersion()}`)
+  const faltan = await respaldarPisados(antes, nuevas, actual, join(APP, 'data', 'skills-tuyas', copia))
+  await ponerNuevas(faltan, nuevas, actual)
   // Lo que la versión de antes traía y esta ya no, si sigue como llegó: si no, se quedaría para siempre.
-  quitarViejos(antes, join(process.resourcesPath, 'skills'), join(APP, 'skills'))
-  guardar(join(APP, 'data', 'skills-originales.json'), JSON.stringify(huellas(join(process.resourcesPath, 'skills'))))
+  await quitarViejos(antes, nuevas, actual)
   // Las skills de las versiones de antes llevaban una bitácora que ya no se usa.
-  for (const s of readdirSync(join(APP, 'skills'))) rmSync(join(APP, 'skills', s, 'BITACORA.md'), { force: true })
-  const modelos = join(APP, 'skills', 'modelos-3d', 'modelos')
+  for (const s of readdirSync(actual)) rmSync(join(actual, s, 'BITACORA.md'), { force: true })
+  const modelos = join(actual, 'modelos-3d', 'modelos')
   for (const [id, huellas] of Object.entries(MODELOS_VIEJOS)) {
     try {
       const fuente = readFileSync(join(modelos, id, `${id}.tsx`), 'utf8').replaceAll('\r\n', '\n')
@@ -567,6 +571,8 @@ async function prepararSkills() {
       // No está: nunca llegó o ya se fue.
     }
   }
+  // Ya se leyeron al ponerlas: aquí solo se escribe la lista.
+  guardar(join(APP, 'data', 'skills-originales.json'), JSON.stringify(await huellas(nuevas)))
   writeFileSync(MARCA_ESTRENO, ESTRENO)
 }
 
@@ -577,29 +583,6 @@ function originalesDeAntes(): Record<string, string> {
   } catch {
     return {}
   }
-}
-
-/**
- * Antes de poner las skills de esta versión, lo que cambiaste en las de antes y que esta pisaría se copia a
- * `data/skills-tuyas/<fecha> antes de la <versión>`. Es tuyo lo que no es como lo trajo su versión (`antes`); viniendo
- * de una sin esa lista, todo lo que esta pisaría con otra cosa, que puede ser tuyo. Si la copia falla, no se pisa nada
- * (`prepararSkills` lo vuelve a intentar al abrir otra vez).
- */
-function respaldarCambios(antes: Record<string, string>) {
-  const nuevas = join(process.resourcesPath, 'skills')
-  const cambios = archivos(nuevas).flatMap((r) => {
-    const f = join(APP, 'skills', r)
-    if (!existsSync(f)) return []
-    const h = huella(f)
-    return h === huella(join(nuevas, r)) || h === antes[r]
-      ? []
-      : [{ skill: r.split('/')[0], archivo: r.slice(r.indexOf('/') + 1) }]
-  })
-  respaldar(
-    cambios,
-    (s) => join(APP, 'skills', s),
-    join(APP, 'data', 'skills-tuyas', nombreCopia(`antes de la ${app.getVersion()}`))
-  )
 }
 
 /**
@@ -665,7 +648,10 @@ function escribir(d: Buffer) {
 function marcarListo() {
   listo = true
   avisarListo()
-  void ventana?.loadURL(URL_HERMIT)
+  const wc = ventana?.webContents
+  // La espera no queda en el historial: «atrás» no vuelve a ella.
+  wc?.once('did-navigate', () => wc.navigationHistory.clear())
+  void wc?.loadURL(URL_HERMIT)
 }
 
 /**

@@ -1,17 +1,13 @@
 <!doctype html>
 <!--
-  La guía de la 0.8.0: sale una vez al abrir Hermit después de actualizar (web/src/Novedades.tsx, en un
-  iframe), y también se abre sola en un navegador. Una página suelta, sin dependencias: el logo (web/public/icon.svg)
-  va adentro, en #cara. Diez escenas (el concierto, ocho novedades y el final, que es el mismo concierto); cada
-  una tiene su guion en `guiones`, y «Siguiente», las flechas o deslizar pasan de una a otra. Con ?escena=N abre
-  directo en una. La inglesa, 0.8.0.en.html, es esta misma con otros textos: un cambio va en las dos. Lo que se
-  mueve sin fin va con steps() (AGENTS.md).
+  La guía de la 0.8.1 en inglés: la misma que 0.8.1.html, que explica cómo está hecha, con otros textos. Un cambio va en
+  las dos.
 -->
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hermit 0.8.0</title>
+<title>Hermit 0.8.1</title>
 <style>
   /* Paleta de Hermit (web/src/tokens.css). */
   :root {
@@ -133,7 +129,7 @@
   <!-- Cabecera de la guía -->
   <g id="cabecera" opacity="0">
     <g id="logo-guia" transform="translate(90 50) scale(.15)"><use href="#cara"/></g>
-    <text id="titulo-guia" x="180" y="112" font-size="46" font-weight="800" fill="#e8edf2">Lo nuevo de la <tspan fill="#2dd4bf">0.8.0</tspan></text>
+    <text id="titulo-guia" x="180" y="112" font-size="46" font-weight="800" fill="#e8edf2">What’s new in <tspan fill="#2dd4bf">0.8.1</tspan></text>
     <g id="barras"></g>
   </g>
 
@@ -141,10 +137,10 @@
   <g class="escena" id="e0"><g class="cuerpo">
     <g class="tablado"></g>
     <rect class="destello" width="1080" height="1080" fill="#5eead4" opacity="0"/>
-    <g class="titulo"><text class="partir-letras" x="540" y="700" text-anchor="middle" font-size="64" font-weight="800" fill="#e8edf2" letter-spacing="1">Ya salió Hermit</text></g>
+    <g class="titulo"><text class="partir-letras" x="540" y="700" text-anchor="middle" font-size="64" font-weight="800" fill="#e8edf2" letter-spacing="1">Hermit is here</text></g>
     <g class="version-neon" style="transform-box: view-box; transform-origin: 540px 810px">
-      <text class="neon-glow" x="540" y="880" text-anchor="middle" font-size="210" font-weight="900" fill="none" stroke="#5eead4" stroke-width="44" stroke-opacity=".22" stroke-linejoin="round">0.8.0</text>
-      <text class="partir-letras" x="540" y="880" text-anchor="middle" font-size="210" font-weight="900" fill="#e8edf2" stroke="#2dd4bf" stroke-width="16" stroke-linejoin="round" paint-order="stroke">0.8.0</text>
+      <text class="neon-glow" x="540" y="880" text-anchor="middle" font-size="210" font-weight="900" fill="none" stroke="#5eead4" stroke-width="44" stroke-opacity=".22" stroke-linejoin="round">0.8.1</text>
+      <text class="partir-letras" x="540" y="880" text-anchor="middle" font-size="210" font-weight="900" fill="#e8edf2" stroke="#2dd4bf" stroke-width="16" stroke-linejoin="round" paint-order="stroke">0.8.1</text>
     </g>
     <g class="publico"></g>
   </g></g>
@@ -153,16 +149,16 @@
   <g class="escena" id="e1"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="estilo a"><rect x="120" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-reloj" x="214" y="250" width="72" height="72" style="color:#2dd4bf"/><text x="250" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Historia real</text></g>
-      <g class="estilo a"><rect x="410" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-barras" x="504" y="250" width="72" height="72" style="color:#fbbf24"/><text x="540" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Datos animados</text></g>
-      <g class="estilo a"><rect x="700" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-mapa" x="794" y="250" width="72" height="72" style="color:#4ade80"/><text x="830" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Mapas animados</text></g>
-      <g class="estilo a"><rect x="265" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-dentro" x="359" y="462" width="72" height="72" style="color:#5eead4"/><text x="395" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Por dentro</text></g>
-      <g class="estilo a"><rect x="555" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-fruta" x="649" y="462" width="72" height="72" style="color:#f87171"/><text x="685" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Novela</text></g>
+      <g class="estilo a"><rect x="120" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-reloj" x="214" y="250" width="72" height="72" style="color:#2dd4bf"/><text x="250" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">True story</text></g>
+      <g class="estilo a"><rect x="410" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-barras" x="504" y="250" width="72" height="72" style="color:#fbbf24"/><text x="540" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Animated data</text></g>
+      <g class="estilo a"><rect x="700" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-mapa" x="794" y="250" width="72" height="72" style="color:#4ade80"/><text x="830" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Animated maps</text></g>
+      <g class="estilo a"><rect x="265" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-dentro" x="359" y="462" width="72" height="72" style="color:#5eead4"/><text x="395" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">On the inside</text></g>
+      <g class="estilo a"><rect x="555" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-fruta" x="649" y="462" width="72" height="72" style="color:#f87171"/><text x="685" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Soap opera</text></g>
     </g>
-    <g class="kicker"><use href="#i-film" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">ESTILOS</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Cinco estilos nuevos</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Historias reales, datos, mapas, cómo son las cosas</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">por dentro y novelas. Elige su card al empezar.</text></g>
+    <g class="kicker"><use href="#i-film" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">STYLES</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Five new styles</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">True stories, data, maps, what’s inside things, and</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">soap operas. Their videos are in Spanish for now.</text></g>
   </g></g>
 
   <!-- 2 · Video manual: tus archivos caen en la línea de tiempo -->
@@ -170,30 +166,30 @@
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="ficha"><rect x="140" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-film" x="164" y="244" width="40" height="40" style="color:#2dd4bf"/><text x="222" y="274" font-size="28" font-weight="700" fill="#e8edf2">Video</text></g>
-      <g class="ficha"><rect x="415" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-imagen" x="439" y="244" width="40" height="40" style="color:#5eead4"/><text x="497" y="274" font-size="28" font-weight="700" fill="#e8edf2">Foto</text></g>
-      <g class="ficha"><rect x="690" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-musica" x="714" y="244" width="40" height="40" style="color:#fbbf24"/><text x="772" y="274" font-size="28" font-weight="700" fill="#e8edf2">Música</text></g>
+      <g class="ficha"><rect x="415" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-imagen" x="439" y="244" width="40" height="40" style="color:#5eead4"/><text x="497" y="274" font-size="28" font-weight="700" fill="#e8edf2">Photo</text></g>
+      <g class="ficha"><rect x="690" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-musica" x="714" y="244" width="40" height="40" style="color:#fbbf24"/><text x="772" y="274" font-size="28" font-weight="700" fill="#e8edf2">Music</text></g>
       <g class="regla"><line x1="140" y1="362" x2="940" y2="362" stroke="#323c49" stroke-width="2"/><text x="140" y="350" font-size="18" font-weight="700" fill="#8b97a5">0:00</text><text x="340" y="350" font-size="18" font-weight="700" fill="#8b97a5" text-anchor="middle">0:02</text><text x="540" y="350" font-size="18" font-weight="700" fill="#8b97a5" text-anchor="middle">0:04</text><text x="740" y="350" font-size="18" font-weight="700" fill="#8b97a5" text-anchor="middle">0:06</text><text x="940" y="350" font-size="18" font-weight="700" fill="#8b97a5" text-anchor="end">0:08</text></g>
       <g fill="#181d24"><rect x="140" y="380" width="800" height="76" rx="12"/><rect x="140" y="470" width="800" height="62" rx="12"/></g>
       <g class="bloque" data-x="-10" data-y="-190"><rect x="140" y="380" width="440" height="76" rx="12" fill="#2dd4bf" fill-opacity=".28" stroke="#2dd4bf" stroke-width="2"/><use href="#i-film" x="160" y="400" width="36" height="36" style="color:#2dd4bf"/></g>
       <g class="bloque" data-x="-140" data-y="-190"><rect x="590" y="380" width="350" height="76" rx="12" fill="#5eead4" fill-opacity=".22" stroke="#5eead4" stroke-width="2"/><use href="#i-imagen" x="610" y="400" width="36" height="36" style="color:#5eead4"/></g>
       <g class="bloque" data-x="260" data-y="-280"><rect x="140" y="470" width="800" height="62" rx="12" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-width="2"/><use href="#i-musica" x="160" y="485" width="32" height="32" style="color:#fbbf24"/><g fill="#fbbf24" fill-opacity=".7"><rect x="208" y="494" width="8" height="14" rx="4"/><rect x="226" y="488" width="8" height="26" rx="4"/><rect x="244" y="482" width="8" height="38" rx="4"/><rect x="262" y="490" width="8" height="22" rx="4"/><rect x="280" y="484" width="8" height="34" rx="4"/><rect x="298" y="492" width="8" height="18" rx="4"/><rect x="316" y="486" width="8" height="30" rx="4"/><rect x="334" y="481" width="8" height="40" rx="4"/><rect x="352" y="489" width="8" height="24" rx="4"/><rect x="370" y="495" width="8" height="12" rx="4"/><rect x="388" y="494" width="8" height="14" rx="4"/><rect x="406" y="488" width="8" height="26" rx="4"/><rect x="424" y="482" width="8" height="38" rx="4"/><rect x="442" y="490" width="8" height="22" rx="4"/><rect x="460" y="484" width="8" height="34" rx="4"/><rect x="478" y="492" width="8" height="18" rx="4"/><rect x="496" y="486" width="8" height="30" rx="4"/><rect x="514" y="481" width="8" height="40" rx="4"/><rect x="532" y="489" width="8" height="24" rx="4"/><rect x="550" y="495" width="8" height="12" rx="4"/><rect x="568" y="494" width="8" height="14" rx="4"/><rect x="586" y="488" width="8" height="26" rx="4"/><rect x="604" y="482" width="8" height="38" rx="4"/><rect x="622" y="490" width="8" height="22" rx="4"/><rect x="640" y="484" width="8" height="34" rx="4"/><rect x="658" y="492" width="8" height="18" rx="4"/><rect x="676" y="486" width="8" height="30" rx="4"/><rect x="694" y="481" width="8" height="40" rx="4"/><rect x="712" y="489" width="8" height="24" rx="4"/><rect x="730" y="495" width="8" height="12" rx="4"/><rect x="748" y="494" width="8" height="14" rx="4"/><rect x="766" y="488" width="8" height="26" rx="4"/><rect x="784" y="482" width="8" height="38" rx="4"/><rect x="802" y="490" width="8" height="22" rx="4"/><rect x="820" y="484" width="8" height="34" rx="4"/><rect x="838" y="492" width="8" height="18" rx="4"/><rect x="856" y="486" width="8" height="30" rx="4"/><rect x="874" y="481" width="8" height="40" rx="4"/><rect x="892" y="489" width="8" height="24" rx="4"/><rect x="910" y="495" width="8" height="12" rx="4"/></g></g>
       <g class="playhead"><path d="M140 380 V532" stroke="#e8edf2" stroke-width="4"/><path d="M140 384 l-11 -16 h22 z" fill="#e8edf2"/></g>
-      <g class="boton a"><rect x="740" y="560" width="200" height="62" rx="14" fill="#2dd4bf"/><text x="840" y="600" font-size="28" font-weight="800" fill="#04201c" text-anchor="middle">Exportar</text></g>
+      <g class="boton a"><rect x="760" y="560" width="180" height="62" rx="14" fill="#2dd4bf"/><text x="850" y="600" font-size="28" font-weight="800" fill="#04201c" text-anchor="middle">Export</text></g>
     </g>
-    <g class="kicker"><use href="#i-film" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">VIDEO MANUAL</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Arma tú el video</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Elige la card «Video manual», suelta tus videos,</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">fotos y música en la línea de tiempo, y exporta.</text></g>
+    <g class="kicker"><use href="#i-film" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">MANUAL VIDEO</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Build the video yourself</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Pick the “Manual video” card, drop your clips, photos,</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">and music on the timeline, and export.</text></g>
   </g></g>
 
   <!-- 3 · Medios: una imagen y un efecto caen encima del video -->
   <g class="escena" id="e3"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="pestana"><rect x="120" y="222" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="222" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-imagen" x="138" y="249" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="274" font-size="23" font-weight="700" fill="#e8edf2">Imágenes</text></g>
-      <g class="pestana"><rect x="120" y="322" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="322" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-sonido" x="138" y="349" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="374" font-size="23" font-weight="700" fill="#e8edf2">Sonidos</text></g>
-      <g class="pestana"><rect x="120" y="422" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="422" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-transicion" x="138" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="474" font-size="23" font-weight="700" fill="#e8edf2">Transiciones</text></g>
-      <g class="pestana"><rect x="120" y="522" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="522" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-destello" x="138" y="549" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="574" font-size="23" font-weight="700" fill="#e8edf2">Efectos</text></g>
+      <g class="pestana"><rect x="120" y="222" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="222" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-imagen" x="138" y="249" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="274" font-size="23" font-weight="700" fill="#e8edf2">Images</text></g>
+      <g class="pestana"><rect x="120" y="322" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="322" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-sonido" x="138" y="349" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="374" font-size="23" font-weight="700" fill="#e8edf2">Sounds</text></g>
+      <g class="pestana"><rect x="120" y="422" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="422" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-transicion" x="138" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="474" font-size="23" font-weight="700" fill="#e8edf2">Transitions</text></g>
+      <g class="pestana"><rect x="120" y="522" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="522" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-destello" x="138" y="549" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="574" font-size="23" font-weight="700" fill="#e8edf2">Effects</text></g>
       <g class="previa"><rect x="385" y="222" width="570" height="260" rx="14" fill="#181d24"/><circle cx="499" cy="331" r="34" fill="#fbbf24"/><path d="M385 409 Q556 352 738 414 T955 394 V468 Q955 482 941 482 H399 Q385 482 385 468 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="385" y="222" width="570" height="260" rx="14" fill="none" stroke="#323c49" stroke-width="2"/></g>
       <g clip-path="url(#clipPrevia)"><rect class="cine" data-y="-44" x="385" y="222" width="570" height="40" fill="#000"/><rect class="cine" data-y="44" x="385" y="442" width="570" height="40" fill="#000"/></g>
       <g class="encima a"><rect x="720" y="282" width="190" height="130" rx="12" fill="#12161b" stroke="#e8edf2" stroke-width="4"/><use href="#i-imagen" x="783" y="315" width="64" height="64" style="color:#5eead4"/></g>
@@ -201,32 +197,32 @@
       <g class="pieza"><rect x="640" y="506" width="250" height="50" rx="10" fill="#5eead4" fill-opacity=".22" stroke="#5eead4" stroke-width="2"/><use href="#i-imagen" x="656" y="518" width="26" height="26" style="color:#5eead4"/></g>
       <g class="pieza"><rect x="430" y="568" width="460" height="50" rx="10" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-width="2"/><use href="#i-destello" x="446" y="580" width="26" height="26" style="color:#fbbf24"/></g>
     </g>
-    <g class="kicker"><use href="#i-imagen" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">MEDIOS</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Imágenes y efectos encima</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">En el Editor, el panel de la izquierda pone imágenes,</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">efectos, sonidos y transiciones sobre tu video.</text></g>
+    <g class="kicker"><use href="#i-imagen" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">MEDIA</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Images and effects on top</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">In the Editor, the panel on the left puts images,</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">effects, sounds, and transitions on your video.</text></g>
   </g></g>
 
   <!-- 4 · Subtítulos: la misma frase en cuatro de los ocho estilos -->
   <g class="escena" id="e4"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="estilo a"><rect x="120" y="214" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="142" y="252" font-size="24" font-weight="700" fill="#e8edf2">Nítido</text><g class="pal"><text x="193" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="82" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">CADA</text><g class="suena" opacity="0"><text x="193" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="82" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">CADA</text></g></g><g class="pal"><text x="307" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="110" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">NOCHE</text><g class="suena" opacity="0"><text x="307" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="110" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">NOCHE</text></g></g><g class="pal"><text x="439" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="118" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">BRILLA</text><g class="suena" opacity="1"><text x="439" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="118" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">BRILLA</text></g></g></g>
-      <g class="estilo a"><rect x="550" y="214" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="572" y="252" font-size="24" font-weight="700" fill="#e8edf2">Placa</text><rect x="565" y="302" width="380" height="52" rx="8" fill="#0b0e11"/><g class="pal"><text x="623" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="82" lengthAdjust="spacingAndGlyphs">CADA</text><g class="suena" opacity="0"><text x="623" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="82" lengthAdjust="spacingAndGlyphs">CADA</text></g></g><g class="pal"><text x="737" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="110" lengthAdjust="spacingAndGlyphs">NOCHE</text><g class="suena" opacity="0"><text x="737" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="110" lengthAdjust="spacingAndGlyphs">NOCHE</text></g></g><g class="pal"><text x="869" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="118" lengthAdjust="spacingAndGlyphs">BRILLA</text><g class="suena" opacity="1"><text x="869" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="118" lengthAdjust="spacingAndGlyphs">BRILLA</text></g></g></g>
-      <g class="estilo a"><rect x="120" y="426" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="142" y="464" font-size="24" font-weight="700" fill="#e8edf2">Marcador</text><g class="pal"><text x="193" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="82" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">CADA</text><g class="suena" opacity="0"><rect x="146" y="516" width="94" height="47" rx="8" fill="#fbbf24"/><text x="193" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="82" lengthAdjust="spacingAndGlyphs">CADA</text></g></g><g class="pal"><text x="307" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="110" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">NOCHE</text><g class="suena" opacity="0"><rect x="246" y="516" width="122" height="47" rx="8" fill="#fbbf24"/><text x="307" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="110" lengthAdjust="spacingAndGlyphs">NOCHE</text></g></g><g class="pal"><text x="439" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="118" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">BRILLA</text><g class="suena" opacity="1"><rect x="374" y="516" width="130" height="47" rx="8" fill="#fbbf24"/><text x="439" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="118" lengthAdjust="spacingAndGlyphs">BRILLA</text></g></g></g>
-      <g class="estilo a"><rect x="550" y="426" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="572" y="464" font-size="24" font-weight="700" fill="#e8edf2">Una a una</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="0">CADA</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="0">NOCHE</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="1">BRILLA</text></g>
+      <g class="estilo a"><rect x="120" y="214" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="142" y="252" font-size="24" font-weight="700" fill="#e8edf2">Crisp</text><g class="pal"><text x="212" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="68" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">THE</text><g class="suena" opacity="0"><text x="212" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="68" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">THE</text></g></g><g class="pal"><text x="297" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="66" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">SEA</text><g class="suena" opacity="0"><text x="297" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="66" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">SEA</text></g></g><g class="pal"><text x="410" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="124" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">GLOWS</text><g class="suena" opacity="1"><text x="410" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="124" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">GLOWS</text></g></g></g>
+      <g class="estilo a"><rect x="550" y="214" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="572" y="252" font-size="24" font-weight="700" fill="#e8edf2">Plate</text><rect x="591" y="302" width="328" height="52" rx="8" fill="#0b0e11"/><g class="pal"><text x="642" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="68" lengthAdjust="spacingAndGlyphs">THE</text><g class="suena" opacity="0"><text x="642" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="68" lengthAdjust="spacingAndGlyphs">THE</text></g></g><g class="pal"><text x="727" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="66" lengthAdjust="spacingAndGlyphs">SEA</text><g class="suena" opacity="0"><text x="727" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="66" lengthAdjust="spacingAndGlyphs">SEA</text></g></g><g class="pal"><text x="840" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="124" lengthAdjust="spacingAndGlyphs">GLOWS</text><g class="suena" opacity="1"><text x="840" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="124" lengthAdjust="spacingAndGlyphs">GLOWS</text></g></g></g>
+      <g class="estilo a"><rect x="120" y="426" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="142" y="464" font-size="24" font-weight="700" fill="#e8edf2">Highlighter</text><g class="pal"><text x="212" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="68" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">THE</text><g class="suena" opacity="0"><rect x="172" y="516" width="80" height="47" rx="8" fill="#fbbf24"/><text x="212" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="68" lengthAdjust="spacingAndGlyphs">THE</text></g></g><g class="pal"><text x="297" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="66" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">SEA</text><g class="suena" opacity="0"><rect x="258" y="516" width="78" height="47" rx="8" fill="#fbbf24"/><text x="297" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="66" lengthAdjust="spacingAndGlyphs">SEA</text></g></g><g class="pal"><text x="410" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="124" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">GLOWS</text><g class="suena" opacity="1"><rect x="342" y="516" width="136" height="47" rx="8" fill="#fbbf24"/><text x="410" y="552" text-anchor="middle" font-size="34" font-weight="900" fill="#0b0e11" textLength="124" lengthAdjust="spacingAndGlyphs">GLOWS</text></g></g></g>
+      <g class="estilo a"><rect x="550" y="426" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="572" y="464" font-size="24" font-weight="700" fill="#e8edf2">One by one</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="0">THE</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="0">SEA</text><text class="sola a" x="755" y="564" text-anchor="middle" font-size="72" font-weight="900" fill="#e8edf2" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke" opacity="1">GLOWS</text></g>
     </g>
-    <g class="kicker"><use href="#i-documento" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">SUBTÍTULOS</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Subtítulos con más estilo</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Ocho estilos nuevos y seis animaciones. Cambia</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">también el trazo, la sombra y el fondo.</text></g>
+    <g class="kicker"><use href="#i-documento" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">CAPTIONS</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Captions with more style</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Eight new styles and six animations. You can also</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">change the outline, shadow, and background.</text></g>
   </g></g>
 
   <!-- 5 · Portada: se elige un cuadro y se escribe su título -->
   <g class="escena" id="e5"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="rotulo"><text x="130" y="254" font-size="26" font-weight="700" fill="#8b97a5">Cuadro del video</text></g>
+      <g class="rotulo"><text x="130" y="254" font-size="26" font-weight="700" fill="#8b97a5">Video frame</text></g>
       <g class="tira">
         <g><rect x="130" y="280" width="112" height="199" rx="10" fill="#181d24"/><circle cx="152" cy="364" r="15" fill="#fbbf24"/><path d="M130 423 Q164 380 199 427 T242 411 V469 Q242 479 232 479 H140 Q130 479 130 469 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="130" y="280" width="112" height="199" rx="10" fill="none" stroke="#323c49" stroke-width="2"/></g>
         <g><rect x="254" y="280" width="112" height="199" rx="10" fill="#181d24"/><circle cx="293" cy="354" r="15" fill="#fbbf24"/><path d="M254 423 Q288 380 323 427 T366 411 V469 Q366 479 356 479 H264 Q254 479 254 469 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="254" y="280" width="112" height="199" rx="10" fill="none" stroke="#323c49" stroke-width="2"/></g>
@@ -234,22 +230,22 @@
         <g><rect x="502" y="280" width="112" height="199" rx="10" fill="#181d24"/><circle cx="575" cy="334" r="15" fill="#fbbf24"/><path d="M502 423 Q536 380 571 427 T614 411 V469 Q614 479 604 479 H512 Q502 479 502 469 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="502" y="280" width="112" height="199" rx="10" fill="none" stroke="#323c49" stroke-width="2"/></g>
       </g>
       <rect class="eleccion" x="126" y="276" width="120" height="207" rx="14" fill="none" stroke="#2dd4bf" stroke-width="6"/>
-      <g class="campo"><rect x="130" y="516" width="484" height="92" rx="16" fill="#181d24" stroke="#2dd4bf" stroke-width="2"/><text x="154" y="548" font-size="20" font-weight="700" fill="#8b97a5">Título</text><text class="escrito" x="154" y="588" font-size="32" font-weight="700" fill="#e8edf2">El faro</text><rect class="tapa" style="transform-box: fill-box; transform-origin: 100% 0" x="150" y="556" width="300" height="44" fill="#181d24"/></g>
+      <g class="campo"><rect x="130" y="516" width="484" height="92" rx="16" fill="#181d24" stroke="#2dd4bf" stroke-width="2"/><text x="154" y="548" font-size="20" font-weight="700" fill="#8b97a5">Title</text><text class="escrito" x="154" y="588" font-size="32" font-weight="700" fill="#e8edf2">The lighthouse</text><rect class="tapa" style="transform-box: fill-box; transform-origin: 100% 0" x="150" y="556" width="300" height="44" fill="#181d24"/></g>
       <g class="portada"><rect x="690" y="212" width="232" height="412" rx="16" fill="#181d24"/><circle cx="806" cy="344" r="30" fill="#fbbf24"/><path d="M690 509 Q760 418 834 517 T922 484 V608 Q922 624 906 624 H706 Q690 624 690 608 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="690" y="212" width="232" height="412" rx="16" fill="none" stroke="#323c49" stroke-width="2"/></g>
-      <g class="letrero a"><text x="806" y="420" font-size="56" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke">El faro</text></g>
+      <g class="letrero a"><text x="806" y="396" font-size="46" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke">The</text><text x="806" y="446" font-size="40" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="12" stroke-linejoin="round" paint-order="stroke">lighthouse</text></g>
     </g>
-    <g class="kicker"><use href="#i-cuadro" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">PORTADA</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">La portada, desde tu video</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Pulsa «Añadir portada» en la línea de tiempo, elige</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">un cuadro del video y escribe su título.</text></g>
+    <g class="kicker"><use href="#i-cuadro" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">COVER</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">A cover from your video</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Click “Add cover” on the timeline, choose a frame</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">of the video, and write its title.</text></g>
   </g></g>
 
   <!-- 6 · Exportar: solo el audio, y la música cambia sin rehacer el video -->
   <g class="escena" id="e6"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="opcion"><rect x="130" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><text x="238" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Video MP4</text></g>
-      <g class="opcion"><rect x="362" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="marca" x="362" y="222" width="216" height="62" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="470" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Solo audio</text></g>
+      <g class="opcion"><rect x="130" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><text x="238" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">MP4 video</text></g>
+      <g class="opcion"><rect x="362" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="marca" x="362" y="222" width="216" height="62" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="470" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Audio only</text></g>
       <g class="formato a"><rect x="694" y="222" width="122" height="62" rx="14" fill="#181d24" stroke="#fbbf24" stroke-width="2"/><text x="755" y="262" font-size="26" font-weight="700" fill="#fbbf24" text-anchor="middle">WAV</text></g>
       <g class="formato a"><rect x="826" y="222" width="122" height="62" rx="14" fill="#181d24" stroke="#fbbf24" stroke-width="2"/><text x="887" y="262" font-size="26" font-weight="700" fill="#fbbf24" text-anchor="middle">M4A</text></g>
       <g class="musica"><rect x="130" y="312" width="818" height="86" rx="14" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-width="2"/><use href="#i-musica" x="152" y="337" width="36" height="36" style="color:#fbbf24"/><g fill="#fbbf24" fill-opacity=".7"><rect class="barra a" x="208" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="226" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="244" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="262" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="280" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="298" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="316" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="334" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="352" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="370" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="388" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="406" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="424" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="442" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="460" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="478" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="496" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="514" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="532" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="550" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="568" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="586" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="604" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="622" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="640" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="658" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="676" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="694" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="712" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="730" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="748" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="766" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="784" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="802" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="820" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="838" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="856" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="874" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="892" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="910" y="347" width="8" height="16" rx="4"/></g></g>
@@ -259,29 +255,29 @@
       <g class="parte"><rect x="628" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="684" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
       <g class="parte"><rect x="794" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="850" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
       <rect x="130" y="540" width="818" height="18" rx="9" fill="#232a33"/><rect class="avance izq" x="130" y="540" width="818" height="18" rx="9" fill="#2dd4bf"/>
-      <g class="listo"><use href="#i-palomita" x="130" y="578" width="36" height="36" style="color:#4ade80"/><text x="178" y="606" font-size="26" font-weight="600" fill="#e8edf2">El video ya estaba listo: solo cambia la música</text></g>
+      <g class="listo"><use href="#i-palomita" x="130" y="578" width="36" height="36" style="color:#4ade80"/><text x="178" y="606" font-size="26" font-weight="600" fill="#e8edf2">The video was already done: only the music changes</text></g>
     </g>
-    <g class="kicker"><use href="#i-descargar" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">EXPORTAR</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Exporta solo el audio</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Elige «Solo audio» en Exportar: WAV o M4A. Y si solo</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">cambias la música, volver a exportar tarda menos.</text></g>
+    <g class="kicker"><use href="#i-descargar" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">EXPORT</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Export just the audio</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Choose “Audio only” in Export: WAV or M4A. And if</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">you only change the music, exporting again is faster.</text></g>
   </g></g>
 
   <!-- 7 · Chat: un pedido, el cambio y «Deshacer» -->
   <g class="escena" id="e7"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="previa"><rect x="125" y="216" width="230" height="408" rx="16" fill="#181d24"/><circle cx="206" cy="367" r="30" fill="#fbbf24"/><path d="M125 510 Q194 420 268 518 T355 485 V608 Q355 624 339 624 H141 Q125 624 125 608 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="125" y="216" width="230" height="408" rx="16" fill="none" stroke="#323c49" stroke-width="2"/><g class="tit-antes a"><text x="240" y="440" font-size="40" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">El faro</text></g><g class="tit-ahora a" opacity="0"><text x="240" y="446" font-size="62" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">El faro</text></g></g>
-      <g class="burbuja"><rect x="520" y="222" width="430" height="76" rx="20" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="735" y="270" font-size="30" font-weight="600" fill="#e8edf2" text-anchor="middle">Pon el título más grande</text></g>
-      <g class="respuesta"><rect x="400" y="326" width="400" height="76" rx="20" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-palomita" x="420" y="347" width="34" height="34" style="color:#4ade80"/><text x="468" y="374" font-size="28" font-weight="600" fill="#e8edf2">Listo: ya es más grande</text></g>
-      <g class="boton a"><rect x="400" y="430" width="230" height="70" rx="16" fill="#181d24" stroke="#8b97a5" stroke-width="2"/><g class="b-deshacer"><use href="#i-deshacer" x="422" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="470" y="475" font-size="28" font-weight="700" fill="#e8edf2">Deshacer</text></g><g class="b-rehacer" opacity="0"><use href="#i-rehacer" x="422" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="470" y="475" font-size="28" font-weight="700" fill="#e8edf2">Rehacer</text></g></g>
-      <g class="deshecho"><text x="400" y="556" font-size="28" font-weight="600" fill="#8b97a5">El video está como antes.</text></g>
+      <g class="previa"><rect x="125" y="216" width="230" height="408" rx="16" fill="#181d24"/><circle cx="206" cy="367" r="30" fill="#fbbf24"/><path d="M125 510 Q194 420 268 518 T355 485 V608 Q355 624 339 624 H141 Q125 624 125 608 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="125" y="216" width="230" height="408" rx="16" fill="none" stroke="#323c49" stroke-width="2"/><g class="tit-antes a"><text x="240" y="440" font-size="40" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">Night</text></g><g class="tit-ahora a" opacity="0"><text x="240" y="446" font-size="62" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">Night</text></g></g>
+      <g class="burbuja"><rect x="560" y="222" width="390" height="76" rx="20" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="755" y="270" font-size="30" font-weight="600" fill="#e8edf2" text-anchor="middle">Make the title bigger</text></g>
+      <g class="respuesta"><rect x="400" y="326" width="390" height="76" rx="20" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-palomita" x="420" y="347" width="34" height="34" style="color:#4ade80"/><text x="468" y="374" font-size="28" font-weight="600" fill="#e8edf2">Done: it’s bigger now</text></g>
+      <g class="boton a"><rect x="400" y="430" width="230" height="70" rx="16" fill="#181d24" stroke="#8b97a5" stroke-width="2"/><g class="b-deshacer"><use href="#i-deshacer" x="422" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="470" y="475" font-size="28" font-weight="700" fill="#e8edf2">Undo</text></g><g class="b-rehacer" opacity="0"><use href="#i-rehacer" x="422" y="449" width="32" height="32" style="color:#2dd4bf"/><text x="470" y="475" font-size="28" font-weight="700" fill="#e8edf2">Redo</text></g></g>
+      <g class="deshecho"><text x="400" y="556" font-size="28" font-weight="600" fill="#8b97a5">The video is back to how it was.</text></g>
       <g class="cursor" opacity="0"><path class="punta arriba" d="M0 0 L0 34 L9 26 L15 40 L22 37 L16 23 L28 22 Z" fill="#e8edf2" stroke="#0b0e11" stroke-width="3" stroke-linejoin="round"/></g>
     </g>
     <g class="kicker"><use href="#i-chat" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">CHAT</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Pide un cambio, y deshazlo</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">El agente sabe qué parte del video miras. Si solo</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">cambió la edición, «Deshacer» la deja como estaba.</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Ask for a change. Undo it.</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">The agent knows which part of the video you’re on.</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">If it only changed the edit, “Undo” puts it back.</text></g>
   </g></g>
 
   <!-- 8 · Idioma: del español al inglés, en Opciones -->
@@ -297,10 +293,10 @@
       <g class="menu"><rect x="722" y="324" width="212" height="152" rx="16" fill="#12161b" stroke="#323c49" stroke-width="2"/><rect class="sobre" x="732" y="402" width="192" height="64" rx="12" fill="#2dd4bf" fill-opacity=".18"/><text x="752" y="376" font-size="27" font-weight="700" fill="#e8edf2">Español</text><text x="752" y="443" font-size="27" font-weight="700" fill="#e8edf2">English</text></g>
       <g class="cursor" opacity="0"><path class="punta arriba" d="M0 0 L0 34 L9 26 L15 40 L22 37 L16 23 L28 22 Z" fill="#e8edf2" stroke="#0b0e11" stroke-width="3" stroke-linejoin="round"/></g>
     </g>
-    <g class="kicker"><use href="#i-globo" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">IDIOMA</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Hermit, también en inglés</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Se cambia en Opciones → Idioma. Si no lo tocas,</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">sigue en español. Tus videos no cambian.</text></g>
+    <g class="kicker"><use href="#i-globo" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">LANGUAGE</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Hermit, now in English too</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Menus, notifications, and errors. Change it in</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">Settings → Language; your videos don’t change.</text></g>
   </g></g>
 
   <!-- 9 · A crear: el mismo concierto, con el número en la pantalla -->
@@ -308,19 +304,19 @@
     <g class="tablado"></g>
     <rect class="destello" width="1080" height="1080" fill="#5eead4" opacity="0"/>
     <g class="neon" style="transform-box: view-box; transform-origin: 540px 724px">
-      <text class="neon-glow" x="540" y="772" text-anchor="middle" font-size="140" font-weight="900" fill="none" stroke="#5eead4" stroke-width="40" stroke-opacity=".22" stroke-linejoin="round">¡A crear!</text>
-      <text class="partir-letras" x="540" y="772" text-anchor="middle" font-size="140" font-weight="900" fill="#e8edf2" stroke="#2dd4bf" stroke-width="14" stroke-linejoin="round" paint-order="stroke">¡A crear!</text>
+      <text class="neon-glow" x="540" y="772" text-anchor="middle" font-size="124" font-weight="900" fill="none" stroke="#5eead4" stroke-width="40" stroke-opacity=".22" stroke-linejoin="round">Let’s create!</text>
+      <text class="partir-letras" x="540" y="772" text-anchor="middle" font-size="124" font-weight="900" fill="#e8edf2" stroke="#2dd4bf" stroke-width="14" stroke-linejoin="round" paint-order="stroke">Let’s create!</text>
     </g>
-    <g class="linea"><text x="540" y="838" text-anchor="middle" font-size="32" font-weight="600" fill="#e8edf2">Todo esto ya está en tu Hermit.</text></g>
-    <g class="linea"><text x="540" y="882" text-anchor="middle" font-size="28" font-weight="500" fill="#8b97a5" >Gracias por crear con Hermit.</text></g>
+    <g class="linea"><text x="540" y="838" text-anchor="middle" font-size="32" font-weight="600" fill="#e8edf2">All of this is already in your Hermit.</text></g>
+    <g class="linea"><text x="540" y="882" text-anchor="middle" font-size="28" font-weight="500" fill="#8b97a5" >Thanks for creating with Hermit.</text></g>
     <g class="publico"></g>
   </g></g>
 </svg>
 <canvas id="chispas"></canvas>
 <nav class="controles">
-  <button id="anterior" class="oculto" type="button"><svg><use href="#i-izq"/></svg>Anterior</button>
+  <button id="anterior" class="oculto" type="button"><svg><use href="#i-izq"/></svg>Back</button>
   <span id="cuenta"></span>
-  <button id="siguiente" type="button"><span id="sig-texto">Ver lo nuevo</span><svg><use id="sig-icono" href="#i-flecha"/></svg></button>
+  <button id="siguiente" type="button"><span id="sig-texto">See what’s new</span><svg><use id="sig-icono" href="#i-flecha"/></svg></button>
 </nav>
 </div>
 
@@ -354,9 +350,9 @@ function pulsar() {
 function interfaz(i, antes) {
   const ultima = N - 1, penultima = N - 2;
   antBtn.classList.toggle('oculto', i === 0);
-  sigTxt.textContent = i === 0 ? 'Ver lo nuevo' : i === penultima ? 'Terminar' : i === ultima ? (enHermit ? 'Empezar a crear' : 'Ver otra vez') : 'Siguiente';
+  sigTxt.textContent = i === 0 ? 'See what’s new' : i === penultima ? 'Finish' : i === ultima ? (enHermit ? 'Start creating' : 'Watch again') : 'Next';
   sigIco.setAttribute('href', i === ultima && !enHermit ? '#i-reabrir' : '#i-flecha');
-  cuenta.textContent = i >= 1 && i <= penultima ? `${i} de ${penultima}` : '';
+  cuenta.textContent = i >= 1 && i <= penultima ? `${i} of ${penultima}` : '';
   brilloStops.forEach((s) => (s.style.stopColor = TONO[i]));
   document.getElementById('rayos').style.opacity = i === 0 || i === ultima ? 0 : 0.3;
   const dentro = (k) => k >= 1 && k <= penultima;
@@ -441,7 +437,7 @@ function medir() {
   cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); esc = cv.width / 1080;
 }
 addEventListener('resize', medir); medir();
-// En una ventana angosta, el sello de Hermit («Novedades Hermit 0.8.0») cae encima del título, que dice lo mismo: se quita
+// En una ventana angosta, el sello de Hermit («Novedades Hermit 0.8.1») cae encima del título, que dice lo mismo: se quita
 function despejar() {
   const logo = document.getElementById('logo-guia'), sello = parent.document.querySelector('.nov-sello');
   const izq = window.frameElement.getBoundingClientRect().left + svg.getBoundingClientRect().left + svg.clientWidth / 12;
