@@ -3233,6 +3233,10 @@ def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
     nucleos = os.cpu_count() or 2
     hilos = 2 if nucleos >= 4 else 1
     propios = ["-threads", str(nucleos), "-x264-params", "sync-lookahead=0"] if enc_args[1] == "libx264" else []
+    # Media Foundation (Windows) no escribe en el video los colores que se le piden: se los pone FFmpeg al salir. Sin
+    # ellos, un reproductor los supone, y puede suponer otros (#816).
+    if enc_args[1] in ("h264_mf", "hevc_mf"):
+        propios = ["-bsf:v", f"{enc_args[1].removesuffix('_mf')}_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
     return hilos, [*enc_args, *propios, "-r", str(fps), "-color_primaries", "bt709", "-color_trc", "bt709",
                    "-colorspace", "bt709"]
 
