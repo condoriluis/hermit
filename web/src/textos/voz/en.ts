@@ -118,7 +118,7 @@ export const en: Textos<typeof es> = {
     `Google doesn’t allow signing in from inside an app. Once you sign in with ${navegador} (AI Studio asks you to accept its terms the first time), the window closes and Hermit picks up the session.`,
   proveedores: {
     fish: {
-      para: 'Natural voices in Spanish, plus a clone of your own. Free until November 30, 2026; after that, about 10 US cents for 6 minutes of audio.',
+      para: 'Natural voices in Spanish, plus a clone of your own. You pay as you go from your account: about 10 US cents for 6 minutes of audio.',
       ayuda:
         'Create a free account at fish.audio (no card needed) and a key under “API Keys”. While it’s free, Fish may use what you generate to improve its model. <llaves>Get a key ↗</llaves> It’s saved in your user account on this computer, not in the app.'
     },
