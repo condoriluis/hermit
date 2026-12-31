@@ -16,14 +16,16 @@ import './Novedades.css'
  * Para la guía de otra versión: su página en `web/public/novedades/`, su número aquí y si tiene la inglesa
  * (`<VERSION>.en.html`); sin ella, en inglés sale la española.
  */
-const VERSION = '0.8.0'
+const VERSION = '0.8.1'
+/** Las versiones que ya enseñaron esta misma guía: a quien la vio en ellas no le vuelve a salir. */
+const YA_LA_TRAIAN = ['0.8.0']
 const EN_INGLES: boolean = true
 const VISTA = 'hermit-novedades-vistas'
 export const abrirNovedades = () => emitir('novedades-abrir')
 
 const vista = () => {
   try {
-    return localStorage.getItem(VISTA) === VERSION
+    return [VERSION, ...YA_LA_TRAIAN].includes(localStorage.getItem(VISTA) ?? '')
   } catch {
     return true
   }
