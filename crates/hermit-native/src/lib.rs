@@ -196,9 +196,6 @@ fn calcular_picos(ruta: &Path) -> Result<Vec<u8>> {
         .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
         .ok_or_else(|| Error::new(Status::GenericFailure, "No se encontró pista de audio"))?;
     let id_pista = pista.id;
-    let frecuencia = pista.codec_params.sample_rate.unwrap_or(44_100) as f64;
-    let canales = pista.codec_params.channels.map(|c| c.count()).unwrap_or(2) as f64;
-    let muestras_por_pico = ((frecuencia * canales) / PICOS_POR_SEGUNDO).max(1.0) as usize;
 
     let mut decodificador = symphonia::default::get_codecs()
         .make(&pista.codec_params, &DecoderOptions::default())
@@ -230,7 +227,13 @@ fn calcular_picos(ruta: &Path) -> Result<Vec<u8>> {
             }
         };
 
-        let mut muestras = SampleBuffer::<f32>::new(audio.capacity() as u64, *audio.spec());
+        // Los canales y la frecuencia, de lo decodificado: un MP4 no siempre los dice en su cabecera, y suponer dos canales
+        // dejaba la onda de un audio mono en la mitad de su tiempo.
+        let forma = *audio.spec();
+        let muestras_por_pico = ((forma.rate as f64 * forma.channels.count() as f64)
+            / PICOS_POR_SEGUNDO)
+            .max(1.0) as usize;
+        let mut muestras = SampleBuffer::<f32>::new(audio.capacity() as u64, forma);
         muestras.copy_interleaved_ref(audio);
         for &muestra in muestras.samples() {
             let valor = muestra.abs();
