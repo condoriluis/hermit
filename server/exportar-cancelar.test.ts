@@ -171,6 +171,46 @@ test('cancelar a mitad para todo, deja el MP4 de antes y la caché, y el siguien
   assert.ok(!existsSync(join(proyecto, 'out', '_a.mp4')))
 })
 
+test('cancelar mientras el audio se masteriza otra vez, por el pico de su AAC, también para todo', {
+  skip: !hay
+}, async () => {
+  const mp4 = join(proyecto, 'out', 'a.mp4')
+  const antes = md5(mp4)
+  // Golpes de ruido de 20 ms: su AAC pasa de −1 dBTP y se masteriza más bajo (#352).
+  const golpes = '0.9*lt(mod(t+0.125,0.25),0.02)*(2*random(1)-1)'
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  ffmpeg('-f', 'lavfi', '-i', `aevalsrc='${golpes}':d=12:s=48000`, join(proyecto, 'audio', 'golpes.wav'))
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: { 'video-01': { silencio: true } },
+      audios: [{ id: 'g', nombre: 'Golpes', src: 'audio/golpes.wav', inicio: 0, fin: 12, en: 0, volumen: 1 }],
+      exportar: { resolucion: '720p' }
+    })
+  )
+  const cache = join(proyecto, 'revision', 'cache')
+  // El segundo master corre cuando ya hay un AAC sin guardar y su WAV aún no está.
+  const otraVez = () => {
+    const ahi = existsSync(cache) ? readdirSync(cache) : []
+    return ahi.some((f) => /^_[0-9a-f]+\.m4a$/.test(f)) && ahi.includes('_crudo.wav') && !ahi.includes('_audio.wav')
+  }
+  assert.equal((await pedir('/api/recortes/rearmar')).status, 200)
+  const a = await esperar((e) => e.estado !== 'corriendo' || otraVez())
+  assert.equal(a.estado, 'corriendo', a.log ?? '')
+  assert.equal((await pedir('/api/recortes/cancelar')).status, 200)
+  const cancelado = await esperar()
+  assert.equal(cancelado.estado, 'interrumpido', cancelado.log ?? '')
+  assert.equal(cancelado.cancelado, true)
+  let quedan = vivos()
+  for (let i = 0; i < 50 && quedan.length; i++) {
+    await espera(100)
+    quedan = vivos()
+  }
+  assert.deepEqual(quedan, [], 'programas del export que siguen vivos')
+  assert.equal(md5(mp4), antes)
+})
+
 /*
  * Cancelar cuando el programa del export ya acabó (issue 737): el sistema puede haberle dado su número a otro, así que no
  * se manda ninguna parada. Con un `final.py` y un `unir.py` de mentira, y las paradas apuntadas en vez de mandadas: aquí
