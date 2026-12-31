@@ -1,1 +1,1 @@
-Hermit 0.7.8: el Editor de video con línea de tiempo — voz, música, efectos, clips, escenas y subtítulos palabra a palabra editables, con un solo «Exportar MP4» —, edición manual en los estilos del motor, devnovela de vuelta, recorte de clips como en un editor profesional y YouTube Shorts como destino
+Hermit 0.8.0: cinco estilos de video nuevos, «Video manual» para armar tu video en el Editor, imágenes, efectos y transiciones encima, subtítulos con más estilo, portada desde tu video, exportar solo el audio y Hermit también en inglés
