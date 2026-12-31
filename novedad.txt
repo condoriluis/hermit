@@ -1,1 +1,1 @@
-Hermit 0.8.1: abre fluido también la primera vez, sin quedarse en «no responde». Incluye lo de la 0.8.0: cinco estilos de video nuevos, «Video manual», imágenes, efectos y transiciones encima, portada desde tu video y Hermit también en inglés
+Hermit 0.8.1: abre fluido desde la primera vez, cinco estilos de video nuevos, «Video manual», imágenes, efectos y transiciones encima, subtítulos con más estilo, portada desde tu video y Hermit también en inglés
