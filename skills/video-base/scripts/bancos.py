@@ -330,6 +330,17 @@ def fuentes_md(proyecto: Path, registro: dict) -> None:
     (proyecto / "FUENTES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
+def anotar_genericas(proyecto: Path, refs: list[str], con_ia: list[str] = ()) -> None:
+    """Al final de FUENTES.md, las imágenes que no son de lo que se cuenta (`ilustra`) y cuáles están hechas con IA: en pantalla no se dice."""
+    filas = [f"- `{r}`" for r in dict.fromkeys(refs)] + [f"- `{r}` — hecha con IA" for r in dict.fromkeys(con_ia)]
+    if not filas:
+        return
+    archivo = proyecto / "FUENTES.md"
+    antes = archivo.read_text(encoding="utf-8").rstrip() if archivo.exists() else "# Fuentes"
+    lista = "\n".join(filas)
+    archivo.write_text(f"{antes}\n\n## Imágenes genéricas\n\nNo son de lo que se cuenta: solo acompañan.\n\n{lista}\n", encoding="utf-8", newline="\n")
+
+
 def revisar_item(proyecto: Path, que: str, item: dict, errores: list[str], extra: set | None = None) -> None:
     """
     La forma de un `{"foto": …}` o `{"clip": …}` de una escena de `top.json`/`escenas.json`; lo que no se puede

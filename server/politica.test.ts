@@ -234,7 +234,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     /`portada_titulo` dice «robaron»/
   ],
   [
-    'una imagen hecha con IA que no lo dice',
+    'una imagen hecha con IA sin su marca',
     'corta',
     (d) =>
       conDatos(d, (x) => {
@@ -242,7 +242,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
         Object.assign(x.escenas[0], { palabra: 'Prometieron 40', foto })
         delete x.escenas[0].promesa
       }),
-    /escena 1 .*se hizo con IA y en pantalla tiene que decirlo/
+    /escena 1 .*se hizo con IA: márcala con `"ilustra": "ia"`/
   ],
   [
     'una imagen hecha con IA como prueba',
@@ -779,6 +779,29 @@ test('política: cada diseño se compone a su manera, y cada formato para sí', 
   }
 })
 
+test('política: una foto que solo ilustra o hecha con IA lleva su titular y ningún letrero; sin titular, ninguna letra', () => {
+  for (const formato of FORMATOS)
+    for (const [ilustra, titular] of [
+      [true, 'El canal, hoy'],
+      ['ia', 'El canal, hoy'],
+      ['ia', undefined]
+    ]) {
+      const h = analisis('larga', en(10, 'foto', { ilustra, fecha: undefined, lugar: undefined, titular }))
+      try {
+        const { doc, tratamientos } = armada(h.dir, formato, ASPECTOS[0])
+        assert.equal(tratamientos[9], 'foto')
+        assert.doesNotMatch(JSON.stringify(doc), /ilustrativ|illustrative|hecha con IA|AI-generated/i)
+        const letras = suyasDe(doc, 9).filter((c) => c.html.includes('po-columna'))
+        assert.deepEqual(
+          letras.map((c) => piezasDeTexto(c.html)),
+          titular ? [[titular]] : []
+        )
+      } finally {
+        h.borrar()
+      }
+    }
+})
+
 test('política: en cada color se lee la letra sobre su fondo', () => {
   const colores = python('import aspecto\nprint(json.dumps(aspecto.COLORES))') as Record<string, Record<string, string>>
   const luz = (c: string) => {
@@ -1023,12 +1046,17 @@ leido, _ = revisar.revisar(dir)
 et = analizar.con_tiempos(leido["escenas"], seg, total)
 escribir(dir, revisar.entradas_de(et), leido["datos"]["titulo"], total)
 analizar.anotar_fuentes(dir, {}, ["fuentes/imagenes/ferri.jpg"], leido["imagenes"], [leido["hechos"][x] for x in analisis.numeracion(et)])
+analizar.anotar_genericas(dir, ["commons:File:Nubes.jpg", "commons:File:Nubes.jpg"], ["fuentes/imagenes/aula.jpg"])
 print("[]")`,
       h.dir
     )
     assert.match(leer(h.dir, 'capitulos.txt'), /^0:00 .+\n0:1\d Quién firmó cada cosa\n1:\d\d Lo probado y lo que no\n/)
     const fuentes = leer(h.dir, 'FUENTES.md')
     assert.match(fuentes, /`fuentes\/imagenes\/ferri\.jpg` \| Dibujo de prueba/)
+    assert.match(
+      fuentes,
+      /\n## Imágenes genéricas\n\n.+\n\n- `commons:File:Nubes\.jpg`\n- `fuentes\/imagenes\/aula\.jpg` — hecha con IA\n$/
+    )
     assert.match(fuentes, /- Prueba 7: Tribunal de Cuentas, informe 8, p\. 61, nov 2024 — https:/)
   } finally {
     h.borrar()

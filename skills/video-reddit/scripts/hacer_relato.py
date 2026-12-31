@@ -170,7 +170,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
         describir(proyecto, datos, entradas, plan.dur)
         print(f"✓ revisión: la historia está completa: unos {plan.dur:.0f} s en {len(plan.tramos)} escenarios" + ("" if voz else "; falta la voz en fuentes/voz/")
               + ("; ya puedes lanzar hacer.py de fondo" if voz else ""))
-        print("  descripcion.txt ya dice de dónde sale la historia" + (": es ficción, y el video lo dice al abrir y al cerrar" if datos["origen"] == "ficcion" else ""))
+        print("  descripcion.txt ya dice de dónde sale la historia" + (": es ficción, y en el video no se dice; deja esa línea al publicar" if datos["origen"] == "ficcion" else ""))
         return
 
     ancho, alto = FORMATOS[formato]

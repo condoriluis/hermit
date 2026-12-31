@@ -57,7 +57,6 @@ VOZ = {"noche": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold"), "ho
        "frio": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold"), "papel": ("Reddit HN Courier", "CourierPrime-Bold.ttf", "Courier Prime"),
        "calle": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold")}
 GRUESA = {"Inter-SemiBold.ttf": "Inter-Bold.ttf"}  # la de los subtítulos, un peso más; a las que no lo tienen, se lo da el navegador
-DICE_FICCION = "Historia de ficción"
 
 
 def fuentes_de(tono: str) -> dict[str, str]:
@@ -1285,9 +1284,8 @@ class Relato(antes.Escenas):
             self.c.at(f'tl.to("#{id}",{{opacity:0,duration:.25,ease:"sine.in"}},{fr(t1) - .27:.4f});')
 
     def abrir(self) -> None:
-        """El título sobre la primera imagen, desde el primer cuadro, y si es ficción, que se sepa."""
+        """El título sobre la primera imagen, desde el primer cuadro."""
         d, m, u = self.datos, self.m, self.m.u
-        ficcion = d.get("origen") == "ficcion"
         # Se va con la imagen que titula, no encima de la siguiente.
         cortes = [c["t"] for i, t in enumerate(self.plan.tramos) for j, c in enumerate(t.tomas) if (i or j) and (j == 0 or c["como"] == "corte")]
         t1 = next((c for c in cortes if 2.2 <= c < GANCHO + .4), GANCHO)
@@ -1301,20 +1299,9 @@ class Relato(antes.Escenas):
             self.c.at(f'tl.fromTo("#{g}",{{x:0}},{{x:{14 * u:.0f},force3D:true,duration:{t1:.2f},ease:"none"}},0);')
             self.c.at(f'tl.fromTo("#{g}r",{{scaleX:.25,transformOrigin:"0% 50%"}},{{scaleX:1,duration:.9,ease:"power3.out"}},0);')
             self.c.at(f'tl.to("#{g},#{g}r",{{opacity:0,duration:.25,ease:"sine.in"}},{fr(t1) - .26:.4f});')
-        if ficcion:
-            self.ficcion(0, t1 + 1.6)
-
-    def ficcion(self, t0: float, t1: float) -> None:
-        u, m = self.m.u, self.m
-        id = self.c.uid("t")
-        self.c.clip(t0, t1, f'<div class="nr-ficcion {"v" if m.v else "h"}"><span id="{id}" style="font-size:{38 * u:.0f}px"{caja(560 * u, 38 * u, m.voz)}>{DICE_FICCION}</span></div>', 1540, pieza="texto")
-        if t0:
-            self.c.at(f'tl.fromTo("#{id}",{{opacity:0}},{{opacity:1,duration:.4,immediateRender:false}},{fr(t0):.4f});')
-        if t1 < self.c.dur - .1:
-            self.c.at(f'tl.to("#{id}",{{opacity:0,duration:.3}},{fr(t1) - .32:.4f});')
 
     def cerrar(self) -> None:
-        """La última imagen se queda: su frase, si la lleva, y otra vez que es ficción."""
+        """La última imagen se queda: su frase, si la lleva."""
         fin, t0 = self.c.dur, self.plan.total - .1
         texto = str(self.datos.get("cierre") or "").strip()
         ultima = self.plan.escenas[-1]
@@ -1322,8 +1309,6 @@ class Relato(antes.Escenas):
             self.sombra(t0, fin)
             an, tam, renglones = self.m.frase
             self.texto_en(len(self.plan.escenas), ultima, t0, fin, texto, (an, tam * .82, renglones), "nr-cierre", self.lado_texto())
-        if self.datos.get("origen") == "ficcion":
-            self.ficcion(max(t0, 0), fin)
 
     # ---- todo junto
     def escribir_todo(self, archivos: list[list[Path]], proyecto: Path, duracion) -> None:

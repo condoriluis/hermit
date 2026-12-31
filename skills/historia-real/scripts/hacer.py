@@ -36,7 +36,7 @@ import candado  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -180,9 +180,11 @@ def main() -> None:
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
     if not registro:
         casa.rmdir()
-    con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, op.get("imagenes")), horizontal)
+    del_hecho = [[] if m.get("ilustra") else grupo for m, grupo in zip(momentos_t, archivos)]  # lo que puede ir en la portada
+    con_ia = pedir_la_portada(proyecto, datos, del_hecho, con_imagenes(proyecto, op.get("imagenes")), horizontal)
 
     reloj.paso("sonido…")
     pistas = sonar(proyecto, voz, [(t, SFX / f"{nombre}.wav", g) for t, nombre, g in director.cues_de(momentos_t)], total)
@@ -211,7 +213,7 @@ def main() -> None:
         candado.soltar(proyecto)
 
     reloj.paso("portada…")
-    fondo = next((f for m, grupo in zip(momentos_t, archivos) if "foto" in m for f in grupo), final)
+    fondo = next((f for m, grupo in zip(momentos_t, del_hecho) if "foto" in m for f in grupo), final)
     portada = poner_portada(proyecto, final, datos, esperar_portada(proyecto, con_ia, reloj.inicio, "la del arranque"), horizontal, fondo)
 
     reloj.paso("comprobación…")

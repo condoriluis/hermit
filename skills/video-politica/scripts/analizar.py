@@ -31,7 +31,7 @@ import cambiados  # noqa: E402
 import candado  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -105,10 +105,10 @@ def pedir_la_portada(proyecto: Path, datos: dict, archivos: list[list[Path]], co
 
 
 def fondo_de_portada(proyecto: Path, datos: dict, escenas: list[dict], archivos: list[list[Path]], horizontal: bool) -> Path:
-    """Sobre qué va el título de la portada de respaldo: la primera foto de verdad o, sin ella, la primera prueba en la mesa de este
-    diseño. Una hecha con IA no: en la portada no cabe decirlo."""
+    """Sobre qué va el título de la portada de respaldo: la primera foto del hecho o, sin ella, la primera prueba en la mesa de este
+    diseño."""
     for e, grupo in zip(escenas, archivos):
-        if "foto" in e and e["foto"].get("ilustra") != "ia" and grupo:
+        if "foto" in e and grupo:
             return Path(grupo[0])
     w, h = (1280, 720) if horizontal else (1080, 1920)
     pagina, destino = proyecto / "revision" / "_fondo-portada.html", proyecto / "revision" / "_fondo-portada.png"
@@ -218,7 +218,10 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [i["foto"] for p in pedidos for i in p], leido["imagenes"],
                    [leido["hechos"][h] for h in analisis.numeracion(escenas_t)])
-    con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, imagenes), horizontal)
+    anotar_genericas(proyecto, *([e["foto"]["archivo"] for e in escenas_t if "foto" in e and e["foto"].get("ilustra") == v] for v in (True, "ia")))
+    # Lo que puede ir en la portada: ni una imagen que no es la del hecho ni una hecha con IA.
+    del_hecho = [[] if "foto" in e and e["foto"].get("ilustra") else grupo for e, grupo in zip(escenas_t, archivos)]
+    con_ia = pedir_la_portada(proyecto, datos, del_hecho, con_imagenes(proyecto, imagenes), horizontal)
 
     reloj.paso("sonido…")
     pistas = sonar(proyecto, voz, [(t, sonido_de(n), g) for t, n, g in analisis.cues_de(escenas_t, leido)], total)
@@ -247,7 +250,7 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
 
     reloj.paso("portada…")
     portada = poner_portada(proyecto, final, datos, esperar_portada(proyecto, con_ia, reloj.inicio, "la del arranque"), horizontal,
-                            lambda: fondo_de_portada(proyecto, datos, escenas_t, archivos, horizontal))
+                            lambda: fondo_de_portada(proyecto, datos, escenas_t, del_hecho, horizontal))
 
     reloj.paso("comprobación…")
     r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"],

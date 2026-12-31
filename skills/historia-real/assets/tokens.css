@@ -78,7 +78,6 @@
 .his-rotulo-limpio .his-sitio { border-top: 4px solid var(--his-acento); padding-top: 14px; }
 .his-rotulo-suelo { color: var(--his-letra); gap: 20px; }
 .his-rotulo-suelo .his-sitio { border-top: 6px solid var(--his-acento); padding-top: 20px; }
-.his-ilustra { background: rgba(0, 0, 0, 0.66); color: #fff; padding: 10px 18px; }
 .his-etiqueta { background: var(--his-acento); color: var(--his-sobre); padding: 10px 24px 8px; }
 .his-corte { position: absolute; background: var(--his-acento); }
 

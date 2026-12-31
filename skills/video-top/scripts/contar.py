@@ -24,7 +24,7 @@ import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 import puestos  # noqa: E402
 from aire import con_aire, respirar  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
@@ -171,6 +171,7 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
 
     reloj.paso("edición…")
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), puestos.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)

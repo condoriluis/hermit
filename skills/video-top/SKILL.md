@@ -38,8 +38,10 @@ El tiempo:
   («96 metros», no «noventa y seis»): escritas con letras, el script no las ve.
 - **Personas vivas:** solo lo publicado y probado; una acusación se cuenta como acusación (`Estado: acusación`).
 - **Derechos:** el material entra con su licencia en `FUENTES.md` (referencias `mixkit:`, `archive:`, `commons:`, `nasa:` o una URL de video; los
-  bancos los busca `video-documental/scripts/buscar.py`). Nada de personas reales hechas con IA. Una imagen que no es de lo que se cuenta lleva
-  `"ilustra": true`, y el video lo dice («Imagen ilustrativa»).
+  bancos los busca `video-documental/scripts/buscar.py`). Nada de personas reales hechas con IA.
+- **Cada imagen es del puesto que se cuenta.** Si no la hay, dibújalo: `escala`, `mapa`, `cifra`, `dibujo`. Una genérica
+  (`"ilustra": true`) solo acompaña algo genérico, como un paisaje o una textura: nunca hace del puesto ni de su prueba
+  (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
 - El proyecto va en `<nombre>` (la ruta completa de la línea `Carpeta:` del mensaje, tal cual). Sin ella, `top-<tema>`.
 
 ## Formato
@@ -176,7 +178,7 @@ La cosa dibujada con sus piezas donde van, de 2 a 10. Enseña lo que hace, no tr
   los duelos se deciden con los contendientes a la misma escala: cada puesto lleva además su silueta (`forma`, o `trazo` con `caja` a su proporción
   de verdad) y, si quieres, `material`. Cada duelo se ve de otra manera, y en el último la cámara sigue al que gana hasta donde acaba. Sin `eje`, corren las dos fotos.
 - `"respiro": 1.4` en un momento (de 0.6 a 2.5 s) deja ese silencio en la voz antes de su palabra, y la música sube. La larga lleva uno antes de decir quién gana.
-- `idioma`: `"es-419"` o `"en"`, para lo que pone el video solo («Gana», «Imagen ilustrativa», las unidades). Sin él, español.
+- `idioma`: `"es-419"` o `"en"`, para lo que pone el video solo («Gana», las unidades). Sin él, español.
 
 ### El aspecto
 

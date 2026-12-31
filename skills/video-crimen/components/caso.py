@@ -35,7 +35,7 @@ import expediente  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import texturas  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -241,6 +241,7 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
     if not registro:
         casa.rmdir()
     fotos = fotos_de_portada(momentos_t, archivos)

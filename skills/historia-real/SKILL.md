@@ -21,8 +21,10 @@ la pregunta es por qué.
   `fuentes/investigacion.md`; `--revisa` no deja seguir si falta una. Lo que sostiene la historia lleva dos fuentes
   distintas. Si no la encuentras, no va.
 - **De una persona viva, solo lo publicado y probado.** Una acusación se cuenta como acusación: quién acusa y en qué quedó.
-- **Ninguna persona real hecha con IA**, ni su cara ni su voz. Las imágenes son de archivo, con su licencia. La que no es
-  del hecho lleva `"ilustra": true` y sale con «Imagen ilustrativa».
+- **Ninguna persona real hecha con IA**, ni su cara ni su voz. Las imágenes son de archivo, con su licencia.
+- **Cada imagen es la del hecho.** Si no la hay, usa lo que el estilo dibuja: `mapa`, `documento`, `cifra`, `ano`. Una
+  genérica (`"ilustra": true`) solo acompaña algo genérico, como un paisaje o un objeto: nunca hace de la escena, de la
+  persona ni de la prueba (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
 - El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `historia-<tema>`.
 
 ## Formato
@@ -105,7 +107,7 @@ transcripción oiga mal en los subtítulos.
 
 | Tratamiento | Cómo se escribe | Para qué |
 |---|---|---|
-| `foto` | `"foto": "<ruta o referencia>", "fecha", "lugar"`; opcionales `forma` (`plena`, `copia`, `partida`), `foco` `[x, y]`, `natural` (sin virar el color) | El archivo. Si no es del hecho, `"ilustra": true` en vez de `fecha` y `lugar` |
+| `foto` | `"foto": "<ruta o referencia>", "fecha", "lugar"`; opcionales `forma` (`plena`, `copia`, `partida`), `foco` `[x, y]`, `natural` (sin virar el color) | El archivo. Si es genérica, `"ilustra": true` en vez de `fecha` y `lugar` |
 | `clip` | `"clip": "…", "desde", "velocidad"`, y lo mismo que la foto | Archivo en movimiento |
 | `mapa` | `{"titulo", "lugares": [{"nombre", "lon", "lat"}], "ruta"}` | Dónde pasó, o el viaje: la ruta se dibuja en el orden de la lista (de 1 a 6). `"ruta": false`, solo los puntos. Uno solo sale de cerca, con su país debajo: el de hoy, o el que digas en su `"pais"` (`false`, ninguno) |
 | `ano` | `"ano": 1931, "que", "dia"` | El salto en el tiempo: la regla corre desde el año anterior que salió |

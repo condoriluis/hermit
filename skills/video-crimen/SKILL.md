@@ -29,7 +29,10 @@ recorrido salen solos; tú dices qué hay en cada momento.
 - **Un menor no se identifica:** ni su nombre ni su cara («N.», «la niña»).
 - **La foto de una víctima, solo con su licencia escrita.** Sin ella, su ficha lleva un dibujo.
 - **Sin morbo.** Se dice qué pasó, no se describe la violencia. Nada de sangre, cuerpos ni recreaciones.
-- **Ninguna persona real hecha con IA**, ni su cara ni su voz. Una imagen que no es del caso lleva `"ilustra": true`.
+- **Ninguna persona real hecha con IA**, ni su cara ni su voz.
+- **Cada imagen es del caso.** Si no la hay, usa lo que la mesa dibuja: `mapa`, `plano`, `cronologia`, `documento`, `prueba`.
+  Una genérica (`"ilustra": true` en vez de `fecha` y `lugar`) solo acompaña algo genérico, como un paisaje o un objeto:
+  nunca hace de la escena, de la persona ni de la prueba (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
 - El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `crimen-<tema>`.
 
 ## Formato

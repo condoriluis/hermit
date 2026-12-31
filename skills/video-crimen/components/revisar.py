@@ -390,7 +390,7 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list
             if d.get("fecha") or d.get("lugar"):
                 errores.append(f"{que}: `ilustra` es para una imagen que no es del caso: no lleva `fecha` ni `lugar`")
         elif not (d.get("fecha") and d.get("lugar")):
-            errores.append(f"{que}: una imagen del caso lleva `fecha` y `lugar`; si no lo es, `\"ilustra\": true`")
+            errores.append(f"{que}: una imagen del caso lleva `fecha` y `lugar`; si no la hay, dibújalo; una genérica, solo para algo genérico, lleva `\"ilustra\": true`")
         if d.get("muestra") not in MUESTRA:
             errores.append(f"{que}: `muestra` dice qué se ve: {', '.join(MUESTRA)}")
         elif d["muestra"] == "persona" and d.get("persona") not in personas:
