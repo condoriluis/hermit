@@ -94,6 +94,11 @@
     <symbol id="i-sonido" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
     <symbol id="i-cuadro" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M4 15l5-5 5 5"/><path d="M13 13l3-3 4 4"/></symbol>
     <symbol id="i-ajustes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><path d="M16 5v4"/><path d="M8 15v4"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-barras" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M8 17V9"/><path d="M13 17V5"/><path d="M18 17v-4"/></symbol>
+    <symbol id="i-mapa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M6.5 14c1.5-3.5 3.5.8 5.5-1.5s2.5-3 4.5-3.5"/><path d="M17 9v.01"/></symbol>
+    <symbol id="i-dentro" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4a9 9 0 1 0 9 9"/><path d="M11 4v5a4 4 0 1 0 4 4h5"/><path d="M14.5 2.5a7 7 0 0 1 7 7h-7z"/><path d="M11 13v.01"/></symbol>
+    <symbol id="i-fruta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/></symbol>
 
     <!-- El cangrejo de Hermit (web/public/icon.svg), en sus coordenadas de 520 -->
     <g id="cara">
@@ -140,8 +145,24 @@
     <g class="publico"></g>
   </g></g>
 
-  <!-- 1 · Video manual: tus archivos caen en la línea de tiempo -->
+  <!-- 1 · Estilos: las cards de los cinco nuevos -->
   <g class="escena" id="e1"><g class="cuerpo">
+    <use href="#panel"/>
+    <g clip-path="url(#clipPanel)">
+      <g class="estilo a"><rect x="120" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-reloj" x="214" y="250" width="72" height="72" style="color:#2dd4bf"/><text x="250" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">True story</text></g>
+      <g class="estilo a"><rect x="410" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-barras" x="504" y="250" width="72" height="72" style="color:#fbbf24"/><text x="540" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Animated data</text></g>
+      <g class="estilo a"><rect x="700" y="214" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-mapa" x="794" y="250" width="72" height="72" style="color:#4ade80"/><text x="830" y="372" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Animated maps</text></g>
+      <g class="estilo a"><rect x="265" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-dentro" x="359" y="462" width="72" height="72" style="color:#5eead4"/><text x="395" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">On the inside</text></g>
+      <g class="estilo a"><rect x="555" y="426" width="260" height="196" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-fruta" x="649" y="462" width="72" height="72" style="color:#f87171"/><text x="685" y="584" text-anchor="middle" font-size="28" font-weight="700" fill="#e8edf2">Soap opera</text></g>
+    </g>
+    <g class="kicker"><use href="#i-film" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">STYLES</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Five new styles</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">True stories, data, maps, what’s inside things, and</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">soap operas. Their videos are in Spanish for now.</text></g>
+  </g></g>
+
+  <!-- 2 · Video manual: tus archivos caen en la línea de tiempo -->
+  <g class="escena" id="e2"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="ficha"><rect x="140" y="222" width="250" height="84" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><use href="#i-film" x="164" y="244" width="40" height="40" style="color:#2dd4bf"/><text x="222" y="274" font-size="28" font-weight="700" fill="#e8edf2">Video</text></g>
@@ -161,8 +182,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">and music on the timeline, and export.</text></g>
   </g></g>
 
-  <!-- 2 · Medios: una imagen y un efecto caen encima del video -->
-  <g class="escena" id="e2"><g class="cuerpo">
+  <!-- 3 · Medios: una imagen y un efecto caen encima del video -->
+  <g class="escena" id="e3"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="pestana"><rect x="120" y="222" width="230" height="86" rx="14" fill="#181d24" stroke="#232a33" stroke-width="2"/><rect class="marca" x="120" y="222" width="230" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2" opacity="0"/><use href="#i-imagen" x="138" y="249" width="32" height="32" style="color:#2dd4bf"/><text x="182" y="274" font-size="23" font-weight="700" fill="#e8edf2">Images</text></g>
@@ -182,8 +203,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">effects, sounds, and transitions on your video.</text></g>
   </g></g>
 
-  <!-- 3 · Subtítulos: la misma frase en cuatro de los ocho estilos -->
-  <g class="escena" id="e3"><g class="cuerpo">
+  <!-- 4 · Subtítulos: la misma frase en cuatro de los ocho estilos -->
+  <g class="escena" id="e4"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="estilo a"><rect x="120" y="214" width="410" height="196" rx="16" fill="#323c49" stroke="#8b97a5" stroke-opacity=".5" stroke-width="2"/><text x="142" y="252" font-size="24" font-weight="700" fill="#e8edf2">Crisp</text><g class="pal"><text x="212" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="68" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">THE</text><g class="suena" opacity="0"><text x="212" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="68" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">THE</text></g></g><g class="pal"><text x="297" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="66" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">SEA</text><g class="suena" opacity="0"><text x="297" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="66" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">SEA</text></g></g><g class="pal"><text x="410" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#e8edf2" textLength="124" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">GLOWS</text><g class="suena" opacity="1"><text x="410" y="340" text-anchor="middle" font-size="34" font-weight="900" fill="#fbbf24" textLength="124" lengthAdjust="spacingAndGlyphs" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">GLOWS</text></g></g></g>
@@ -197,8 +218,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">change the outline, shadow, and background.</text></g>
   </g></g>
 
-  <!-- 4 · Portada: se elige un cuadro y se escribe su título -->
-  <g class="escena" id="e4"><g class="cuerpo">
+  <!-- 5 · Portada: se elige un cuadro y se escribe su título -->
+  <g class="escena" id="e5"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="rotulo"><text x="130" y="254" font-size="26" font-weight="700" fill="#8b97a5">Video frame</text></g>
@@ -219,8 +240,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">of the video, and write its title.</text></g>
   </g></g>
 
-  <!-- 5 · Exportar: solo el audio, y la música cambia sin rehacer el video -->
-  <g class="escena" id="e5"><g class="cuerpo">
+  <!-- 6 · Exportar: solo el audio, y la música cambia sin rehacer el video -->
+  <g class="escena" id="e6"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="opcion"><rect x="130" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><text x="238" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">MP4 video</text></g>
@@ -242,8 +263,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">you only change the music, exporting again is faster.</text></g>
   </g></g>
 
-  <!-- 6 · Chat: un pedido, el cambio y «Deshacer» -->
-  <g class="escena" id="e6"><g class="cuerpo">
+  <!-- 7 · Chat: un pedido, el cambio y «Deshacer» -->
+  <g class="escena" id="e7"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <g class="previa"><rect x="125" y="216" width="230" height="408" rx="16" fill="#181d24"/><circle cx="206" cy="367" r="30" fill="#fbbf24"/><path d="M125 510 Q194 420 268 518 T355 485 V608 Q355 624 339 624 H141 Q125 624 125 608 Z" fill="#2dd4bf" fill-opacity=".45"/><rect x="125" y="216" width="230" height="408" rx="16" fill="none" stroke="#323c49" stroke-width="2"/><g class="tit-antes a"><text x="240" y="440" font-size="40" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">Night</text></g><g class="tit-ahora a" opacity="0"><text x="240" y="446" font-size="62" font-weight="900" fill="#e8edf2" text-anchor="middle" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke">Night</text></g></g>
@@ -259,8 +280,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">If it only changed the edit, “Undo” puts it back.</text></g>
   </g></g>
 
-  <!-- 7 · Idioma: del español al inglés, en Opciones -->
-  <g class="escena" id="e7"><g class="cuerpo">
+  <!-- 8 · Idioma: del español al inglés, en Opciones -->
+  <g class="escena" id="e8"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
       <rect x="125" y="216" width="280" height="408" rx="18" fill="#181d24" stroke="#232a33" stroke-width="2"/>
@@ -278,8 +299,8 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">Settings → Language; your videos don’t change.</text></g>
   </g></g>
 
-  <!-- 8 · A crear: el mismo concierto, con el número en la pantalla -->
-  <g class="escena" id="e8"><g class="cuerpo">
+  <!-- 9 · A crear: el mismo concierto, con el número en la pantalla -->
+  <g class="escena" id="e9"><g class="cuerpo">
     <g class="tablado"></g>
     <rect class="destello" width="1080" height="1080" fill="#5eead4" opacity="0"/>
     <g class="neon" style="transform-box: view-box; transform-origin: 540px 724px">
@@ -316,7 +337,7 @@ const sigBtn = document.getElementById('siguiente'), antBtn = document.getElemen
 const sigTxt = document.getElementById('sig-texto'), sigIco = document.getElementById('sig-icono'), cuenta = document.getElementById('cuenta');
 const brilloStops = [...document.querySelectorAll('#brillo stop')];
 const C = { acento: '#2dd4bf', acento2: '#5eead4', ok: '#4ade80', bad: '#f87171', warn: '#fbbf24', text: '#e8edf2', muted: '#8b97a5', line: '#232a33', crema: '#c4ccd6', p2: '#181d24' };
-const TONO = [C.acento, C.acento2, C.ok, C.acento, C.warn, C.acento2, C.ok, C.acento, C.acento2];
+const TONO = [C.acento, C.warn, C.acento2, C.ok, C.acento, C.warn, C.acento2, C.ok, C.acento, C.acento2];
 
 function limpiar(e) {
   e.getAnimations({ subtree: true }).forEach((a) => { if (!(a instanceof CSSAnimation)) a.cancel(); });
@@ -641,7 +662,14 @@ const guiones = [
     await espera(1400); if (!vivo()) return;
     pulsar();
   },
-  // 1 · Los archivos caen en la línea, el cabezal la recorre y se exporta
+  // 1 · Las cards de los estilos nuevos entran una tras otra
+  async (e, vivo) => {
+    textos(e);
+    todos(e, '.estilo').forEach((s, k) => salta(s, { delay: 250 + k * 220 }));
+    await espera(1700); if (!vivo()) return;
+    confeti(540, 420, 36, -90, 115, [6, 14]);
+  },
+  // 2 · Los archivos caen en la línea, el cabezal la recorre y se exporta
   async (e, vivo) => {
     textos(e);
     todos(e, '.ficha').forEach((f, k) => aparece(f, { delay: 250 + k * 130, easing: REBOTE }));
@@ -652,7 +680,7 @@ const guiones = [
     await espera(5200); if (!vivo()) return;
     confeti(840, 580, 36, -90, 110, [6, 14]);
   },
-  // 2 · La pestaña Imágenes pone una imagen y Efectos, las barras de cine
+  // 3 · La pestaña Imágenes pone una imagen y Efectos, las barras de cine
   async (e, vivo) => {
     textos(e);
     const marcas = todos(e, '.marca'), piezas = todos(e, '.pieza');
@@ -667,7 +695,7 @@ const guiones = [
     await espera(3900); if (!vivo()) return;
     estallido(815, 347, C.acento2, 22, 5);
   },
-  // 3 · Cada estilo entra y sus palabras suenan una por una, dos vueltas
+  // 4 · Cada estilo entra y sus palabras suenan una por una, dos vueltas
   async (e, vivo) => {
     textos(e);
     todos(e, '.estilo').forEach((s, k) => salta(s, { delay: 250 + k * 160 }));
@@ -679,7 +707,7 @@ const guiones = [
     for (let n = 0; n < 6; n++) { suena(n % 3); await espera(n ? 480 : 1500); if (!vivo()) return; }
     confeti(540, 420, 36, -90, 115, [6, 14]);
   },
-  // 4 · La elección recorre la tira, el cuadro pasa a la portada y su título se escribe
+  // 5 · La elección recorre la tira, el cuadro pasa a la portada y su título se escribe
   async (e, vivo) => {
     textos(e);
     aparece(en(e, '.rotulo'), { delay: 200 });
@@ -692,7 +720,7 @@ const guiones = [
     await espera(4800); if (!vivo()) return;
     estallido(806, 420, C.acento2, 24, 5);
   },
-  // 5 · Se elige «Solo audio»; luego cambia la música y el video, que ya estaba, no se rehace
+  // 6 · Se elige «Solo audio»; luego cambia la música y el video, que ya estaba, no se rehace
   async (e, vivo) => {
     textos(e);
     todos(e, '.opcion').forEach((o, k) => aparece(o, { delay: 200 + k * 100 }));
@@ -706,7 +734,7 @@ const guiones = [
     await espera(4900); if (!vivo()) return;
     confeti(540, 420, 40, -90, 115, [6, 14]);
   },
-  // 6 · Se pide, el título crece, y «Deshacer» lo devuelve
+  // 7 · Se pide, el título crece, y «Deshacer» lo devuelve
   async (e, vivo) => {
     textos(e);
     const antes = en(e, '.tit-antes'), ahora = en(e, '.tit-ahora'), cur = en(e, '.cursor'), boton = en(e, '.boton');
@@ -728,7 +756,7 @@ const guiones = [
     A(en(e, '.b-rehacer'), [{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
     aparece(en(e, '.deshecho'), { delay: 200 });
   },
-  // 7 · Se abre el selector, se elige English y los menús cambian
+  // 8 · Se abre el selector, se elige English y los menús cambian
   async (e, vivo) => {
     textos(e);
     const es = todos(e, '.en-es'), ing = todos(e, '.en-en'), cur = en(e, '.cursor'), menu = en(e, '.menu'), sobre = en(e, '.sobre');
@@ -752,7 +780,7 @@ const guiones = [
     await espera(700); if (!vivo()) return;
     confeti(540, 430, 36, -90, 115, [6, 14]);
   },
-  // 8 · A crear: el mismo concierto y las letras caen al ritmo
+  // 9 · A crear: el mismo concierto y las letras caen al ritmo
   async (e, vivo) => {
     concierto(e);
     const letras = todos(en(e, '.neon'), '.letra');
