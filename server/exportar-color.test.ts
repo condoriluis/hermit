@@ -86,7 +86,8 @@ for (const encoder of ['libx264', 'h264_mf', 'hevc_mf'])
     const foto = join(carpeta, 'foto.png')
     ffmpeg(...BARRAS, '-frames:v', '1', foto)
     ffmpeg('-f', 'lavfi', '-i', 'sine=d=0.5', '-c:a', 'aac', audio)
-    ffmpeg(...BARRAS, '-pix_fmt', 'yuv420p', ...codificar, tramo)
+    const etiquetas = 'format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv'
+    ffmpeg(...BARRAS, '-vf', etiquetas, ...codificar, tramo)
     correr(python, [
       '-B',
       '-c',
