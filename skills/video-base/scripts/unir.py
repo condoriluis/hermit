@@ -3100,6 +3100,11 @@ def hacer_audio(m: Montaje, cache: Cache, audio_bitrate: str) -> tuple[Path, boo
 AVISOS_MASTER = {3: "Audio sin masterizar", 4: "Audio por debajo del nivel"}
 # El pico (dBFS) del que no pasa lo que está en silencio: el piso del medidor de `masterizar.mjs`.
 PISO_SILENCIO = -70.0
+# El AAC mueve el pico: en una mezcla normal, unas décimas; en una de golpes secos, hasta 4 dB (#352). El techo del
+# audio terminado (dBTP) y lo que se le perdona son los de `masterizar.mjs`. Si se pasa, se masteriza más bajo, estas veces.
+TECHO_PICO = -1.0
+HOLGURA_PICO = 0.05
+VUELTAS_PICO = 5
 
 
 def en_silencio(ruta: Path) -> bool:
@@ -3111,34 +3116,87 @@ def en_silencio(ruta: Path) -> bool:
     return m is not None and float(m[1]) <= PISO_SILENCIO
 
 
+def pico_de(ruta: Path) -> float | None:
+    """El true peak (dBTP) de un audio, medido como en `masterizar.mjs`, o None si no se pudo medir."""
+    r = correr_vigilado(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(ruta), "-map", "0:a:0", "-vn",
+                         "-af", "ebur128=peak=true", "-f", "null", "-"], ruta, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    m = re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", r.stderr[r.stderr.rfind("Summary:"):])
+    return float(m[1]) if m and r.returncode == 0 else None
+
+
+def correr_master(crudo: Path, sonido: Path, *opciones: str) -> tuple[int, list[str], str]:
+    """`masterizar.mjs`: su código, lo que va al registro si el audio sirve y lo que escribió de errores."""
+    r = correr_vigilado(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido), *opciones], sonido,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    aviso = AVISOS_MASTER.get(r.returncode)
+    return r.returncode, [f"{aviso}: {r.stderr.strip()}"] if aviso else r.stdout.splitlines(), r.stderr
+
+
+def a_aac(sonido: Path, audio_bitrate: str, destino: Path) -> None:
+    ffmpeg_vigilado("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
+
+
+def bajar_pico(crudo: Path, sonido: Path, audio_bitrate: str, destino: Path) -> list[str]:
+    """Si el AAC de `destino` pasa de −1 dBTP, masteriza `crudo` con un techo más bajo y lo comprime otra vez, hasta
+    que lo respete o `VUELTAS_PICO` veces, y deja en `destino` el de menos pico. Devuelve lo que va al registro, vacío si no
+    hubo que tocarlo. Si una vuelta falla, el export sigue con lo que hay; solo lo para uno que se cuelga (`vigilar`)."""
+    primero = menor = pico = pico_de(destino)
+    techo, dicho = TECHO_PICO, []
+    otro = destino.with_name(f"_otro{destino.name}")
+    for _ in range(VUELTAS_PICO):
+        if pico is None or pico <= TECHO_PICO + HOLGURA_PICO:
+            break
+        techo -= pico - TECHO_PICO + 0.1
+        sonido.unlink(missing_ok=True)
+        codigo, dice, errores = correr_master(crudo, sonido, "--pico", f"{techo:.2f}")
+        # También vale un WAV que no llegó a ese techo (sale con el código 1): cuenta el pico de su AAC.
+        if codigo == 1:
+            dice = [f"{AVISOS_MASTER[4]}: {errores.strip()}"]
+        if not sonido.exists():
+            break
+        try:
+            a_aac(sonido, audio_bitrate, otro)
+        except subprocess.CalledProcessError:
+            break
+        pico = pico_de(otro)
+        if pico is not None and pico < menor:
+            os.replace(otro, destino)
+            menor = pico
+            dicho = [*dice, f"Al comprimirlo, el pico pasaba a {primero:.1f} dBTP: masterizado más bajo, queda en "
+                            f"{menor:.1f}"]
+    otro.unlink(missing_ok=True)
+    return dicho
+
+
 def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
             destino: Path) -> None:
     """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
     `masterizar.mjs`; lo que no llega sale igual, `AVISOS_MASTER`) o tal cual, en WAV o en M4A
-    (AAC a `audio_bitrate`). Es el paso del audio del MP4 (`hacer_audio`) y el del export de solo el audio (Spec 15.L):
-    el mismo camino, sin otro. Sus restos van en `carpeta`."""
+    (AAC a `audio_bitrate`; el masterizado, con su pico, `bajar_pico`). Es el paso del audio del MP4
+    (`hacer_audio`) y el del export de solo el audio (Spec 15.L): el mismo camino, sin otro. Sus restos van en `carpeta`."""
     entradas, grafo, salida = audio
     crudo = carpeta / "_crudo.wav"
     # Lo que no se masteriza ni se comprime sale en 24 bits; lo demás, en 16, como siempre.
     pcm = "pcm_s24le" if formato == "wav" and not masterizar else "pcm_s16le"
     ffmpeg_vigilado(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", pcm, str(crudo))
-    sonido = crudo
+    sonido, dicho = crudo, []
     if masterizar:
         sonido = carpeta / "_audio.wav"
-        # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
-        r = correr_vigilado(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], sonido,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-        if r.returncode in AVISOS_MASTER:
-            _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
-        else:
-            sys.stderr.write(r.stderr)
-            r.check_returncode()
-            for renglon in r.stdout.splitlines():
-                _linea(renglon)
+        codigo, dicho, errores = correr_master(crudo, sonido)
+        if codigo and codigo not in AVISOS_MASTER:
+            sys.stderr.write(errores)
+            raise subprocess.CalledProcessError(codigo, "masterizar.mjs")
     if formato == "wav":
         os.replace(sonido, destino)
     else:
-        ffmpeg_vigilado("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
+        a_aac(sonido, audio_bitrate, destino)
+        # Lo que no se pudo medir (el 3) sale con el volumen que tenía.
+        if masterizar and codigo != 3:
+            dicho = bajar_pico(crudo, sonido, audio_bitrate, destino) or dicho
+    # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
+    for renglon in dicho:
+        _linea(renglon)
     crudo.unlink(missing_ok=True)
     sonido.unlink(missing_ok=True)
 
