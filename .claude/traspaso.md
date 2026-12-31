@@ -55,13 +55,18 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   (meta: 66); exportar un proyecto real; y cerrar Hermit a media exportación, que avisa, no deja procesos y no estropea
   nada. Enseñaron que en Windows el MP4 no decía sus colores (#816).
 - Opciones → Tu equipo enseña solo los estilos de ahora, en palabras simples (#814, PR #813).
-- La última etiqueta confirmada es `v0.8.0-alpha.24`, sobre `349448c`. La siguiente sale de `desarrollo`.
+- El color al exportar en Windows (#816), el pico de sonido tras el AAC (#352) y los últimos detalles de la interfaz, con la
+  onda de un video en mono, que salía a la mitad (#825, PR #826).
+- La 0.8.0 está publicada (31 de diciembre): `main` en `a068edde` (PR #821) y `venta`, creada desde ahí, con los cuatro
+  instaladores. La tiene primero quien apoya; los demás siguen con la 0.7.8 hasta el 7 de enero.
+- El Worker `hermit-licencias` lleva el código de la 0.8.0 y su migración `0015_idioma.sql`. `hermit-redes` no se despliega
+  a mano: en la cuenta del dueño también lo sube la propia app (`server/redes/cloudflare.ts`).
+- La última etiqueta confirmada es `v0.8.0-alpha.25`, sobre `1e2e0b78`. Falta la final, `v0.8.0`, sobre `main`.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
 
-Los dos últimos arreglos antes de publicar: el color al exportar en Windows (#816) y el pico de sonido tras el AAC (#352).
-De las specs solo queda la 16 (#17), aplazada.
+Nada a medias. De las specs solo queda la 16 (#17), aplazada.
 
 ## El inglés es de la app
 
@@ -80,19 +85,18 @@ Lo que había preparado para una pieza en inglés sigue en el código (#632, #63
   publicarlos.
 - Spec 16 (#17), la firma de Windows: aplazada por el dueño (29 de diciembre) hasta tener más comunidad. La licencia ya
   está; sin firma, Windows avisa al instalar. Lo que hace falta para retomarla está en la issue.
-- La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
 - El Diff: la escena del diagrama queda casi quieta. Moverla es tocar su `plantilla/`, que solo cambia con su permiso.
 - Hablar en inglés con un agente real: gasta de su plan y se le avisa antes.
 
 ## Sigue
 
-Publicar la 0.8.0, cada paso solo con su permiso (`docs/agents/publicacion.md`):
+1. El 7 de enero, cuando la 0.8.0 sea de todos: comprobar `/version` sin llave en los cuatro sistemas, y fusionar la página
+   de venta en su repo (PR #1, en borrador), con la fecha de `TERMINOS` de ese día.
+2. La etiqueta `v0.8.0`, que crea el dueño.
+3. El plan de las voces opcionales, cuando el dueño diga cuáles le suenan profesionales.
 
-1. `desarrollo` a `main`, con los cuatro sistemas en verde.
-2. El Worker de `licencias/`: antes de desplegarlo, su migración `0015_idioma.sql`. Pide la sesión de Cloudflare del dueño.
-3. Crear la rama `venta` desde `main`: en este repo todavía no existe. Compila y publica los instaladores, y necesita los
-   secretos `PUBLICAR` y `HERMIT_TUYO` del repo, que solo ve el dueño.
-4. Comprobar las versiones y las descargas, corregir la licencia en la página de venta y anunciarlo en la comunidad.
+El secreto `HERMIT_TUYO` no se usa, por decisión del dueño: `compilar` solo avisa. Antes de cancelar una comprobación
+repetida del mismo commit: sus rojos bloquean la fusión en `main` aunque la otra haya pasado.
 
 ## Para quien pruebe
 
