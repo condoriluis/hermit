@@ -1,10 +1,15 @@
 # Cambios
 
-Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.8.0`); cada spec
-terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta` como
-`0.8.0`, mayor que la `0.7.8` instalada.
+Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.8.1`); cada spec
+terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta`.
 
-## Sin publicar
+## 0.8.1
+
+- La ventana ya no se queda en «no responde» la primera vez que se abre una versión: los archivos de los estilos se
+  preparan sin detenerla, y mientras tanto dice «Preparando Hermit…» (#830).
+- Los datos de la app instalada dicen que su página es este repo, y no el anterior (#828).
+
+## 0.8.0
 
 ### Spec 16: licencia
 

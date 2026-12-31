@@ -61,12 +61,14 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   instaladores. La tiene primero quien apoya; los demás siguen con la 0.7.8 hasta el 7 de enero.
 - El Worker `hermit-licencias` lleva el código de la 0.8.0 y su migración `0015_idioma.sql`. `hermit-redes` no se despliega
   a mano: en la cuenta del dueño también lo sube la propia app (`server/redes/cloudflare.ts`).
-- La última etiqueta confirmada es `v0.8.0-alpha.25`, sobre `1e2e0b78`. Falta la final, `v0.8.0`, sobre `main`.
+- La etiqueta `v0.8.0` está sobre `a068edde`.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
 
-Nada a medias. De las specs solo queda la 16 (#17), aplazada.
+La 0.8.1 (#830, PR #831): en Windows, la 0.8.0 se quedaba medio minuto en «no responde» la primera vez que se abría. El
+dueño aprobó publicarla. Al salir, los 7 días de quien apoya cuentan desde ella, y los demás pasan de la 0.7.8 a la 0.8.1.
+Falta medir en su computadora cuánto tarda ahora ese primer arranque. De las specs solo queda la 16 (#17), aplazada.
 
 ## El inglés es de la app
 
@@ -90,9 +92,9 @@ Lo que había preparado para una pieza en inglés sigue en el código (#632, #63
 
 ## Sigue
 
-1. El 7 de enero, cuando la 0.8.0 sea de todos: comprobar `/version` sin llave en los cuatro sistemas, y fusionar la página
+1. El 7 de enero, cuando la 0.8.1 sea de todos: comprobar `/version` sin llave en los cuatro sistemas, y fusionar la página
    de venta en su repo (PR #1, en borrador), con la fecha de `TERMINOS` de ese día.
-2. La etiqueta `v0.8.0`, que crea el dueño.
+2. La etiqueta `v0.8.1`, que crea el dueño sobre `main`.
 3. El plan de las voces opcionales, cuando el dueño diga cuáles le suenan profesionales.
 
 El secreto `HERMIT_TUYO` no se usa, por decisión del dueño: `compilar` solo avisa. Antes de cancelar una comprobación
