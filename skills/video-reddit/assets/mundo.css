@@ -79,10 +79,6 @@
 .nr-capitulo p { margin: 0 0 14px; font-family: var(--hn-letra-voz); color: var(--hn-voz); line-height: 1.2; }
 .nr-frase > div { color: var(--hn-sobre); }
 .nr-gancho.t-calle > div, .nr-frase.t-calle > div, .nr-cierre.t-calle > div, .nr-capitulo.t-calle > div { text-transform: uppercase; }
-.nr-ficcion { position: absolute; display: flex; font-family: var(--hn-letra-voz); }
-.nr-ficcion.v { left: 100px; top: 176px; }
-.nr-ficcion.h { left: 110px; top: 70px; }
-.nr-ficcion span { color: #fff; line-height: 1.2; padding: 10px 22px 12px; border-radius: 40px; background: color-mix(in srgb, var(--nr-sombra) 78%, transparent); }
 
 /* ---- El giro: el lugar entero, en el color de la historia --------------------- */
 .nr-tinte { position: absolute; inset: 0; background: color-mix(in srgb, var(--hn-acento) 74%, var(--nr-luz)); mix-blend-mode: multiply; }

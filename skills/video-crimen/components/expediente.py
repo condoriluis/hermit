@@ -60,13 +60,13 @@ CERCA_DE_LA_CAMARA = 1.3
 # Los letreros que pone el estilo, en el idioma del video.
 LETREROS = {
     "es": {"sin_confirmar": "Sin confirmar", "croquis": "Croquis sin escala", "compuesto": "Recreación con su texto original",
-           "teoria": "Teoría {} de {}", "favor": "A favor", "contra": "En contra", "ilustra": "Imagen ilustrativa", "prueba": "Prueba",
+           "teoria": "Teoría {} de {}", "favor": "A favor", "contra": "En contra", "prueba": "Prueba",
            "abierto": "Sigue abierto", "capitulo": "Capítulo {}", "pagina": "Página {} de {}",
            "víctima": "Víctima", "desaparecida": "Desaparición", "testigo": "Testigo", "persona de interés": "Persona de interés",
            "sospechoso": "Bajo sospecha", "acusado": "Acusación formal", "condenado": "Con condena", "absuelto": "Absolución",
            "investigador": "Investigación"},
     "en": {"sin_confirmar": "Unconfirmed", "croquis": "Sketch, not to scale", "compuesto": "Recreated with its original text",
-           "teoria": "Theory {} of {}", "favor": "For", "contra": "Against", "ilustra": "Illustrative image", "prueba": "Evidence",
+           "teoria": "Theory {} of {}", "favor": "For", "contra": "Against", "prueba": "Evidence",
            "abierto": "Still open", "capitulo": "Chapter {}", "pagina": "Page {} of {}",
            "víctima": "Victim", "desaparecida": "Missing", "testigo": "Witness", "persona de interés": "Person of interest",
            "sospechoso": "Suspected", "acusado": "Charged", "condenado": "Convicted", "absuelto": "Acquitted", "investigador": "Investigator"},
@@ -1171,17 +1171,14 @@ FILTRO = "filter:saturate(0.8) contrast(1.05) brightness(1.1)"
 
 
 def rotulo(o: Toma, x: float, y: float, w: float, h: float, abajo: bool = True) -> None:
-    """La fecha y el lugar de una imagen en su etiqueta, o que solo ilustra."""
+    """La fecha y el lugar de una imagen en su etiqueta. La que solo ilustra (`ilustra`) no los tiene."""
     d = o.d
     if d.get("ilustra"):
-        html, i, _ = o.chapa(o.r["ilustra"], "exp-etiqueta-foto")
-        ids = [i]
-    else:
-        fecha, i1, _ = o.el("exp-tinta", d["fecha"], 62, w - 80, 1, "titulo")
-        lugar, i2, _ = o.el("exp-tinta", d["lugar"], 46, w - 80, 2)
-        html, ids = f'<div class="exp-etiqueta-foto">{fecha}{lugar}</div>', [i1, i2]
-    o.capa(f'<div class="exp-columna{" exp-abajo" if abajo else ""}">{html}</div>', 6, (x, y, w, h))
-    o.sale_(ids, o.llega, 0.1, 18)
+        return
+    fecha, i1, _ = o.el("exp-tinta", d["fecha"], 62, w - 80, 1, "titulo")
+    lugar, i2, _ = o.el("exp-tinta", d["lugar"], 46, w - 80, 2)
+    o.capa(f'<div class="exp-columna{" exp-abajo" if abajo else ""}"><div class="exp-etiqueta-foto">{fecha}{lugar}</div></div>', 6, (x, y, w, h))
+    o.sale_([i1, i2], o.llega, 0.1, 18)
 
 
 def foto(o: Toma, srcs: list, van: dict) -> None:
@@ -1218,9 +1215,10 @@ def foto(o: Toma, srcs: list, van: dict) -> None:
             rotulo(o, lado, 480, 900, 390)
         return
     prop = van["proporcion"](srcs[0])
-    zw, zh = (900, 900) if o.v else (1160, 800)
+    sola = bool(d.get("ilustra"))  # sin etiqueta al lado ni debajo: en el medio
+    zw, zh = (900, 1080 if sola else 900) if o.v else (1160, 800)
     aw, ah = (zw, zw / prop) if zw / prop <= zh else (zh * prop, zh)
-    x = (o.ancho - aw) / 2 if o.v else 96 + (1160 - aw) / 2 + (0 if van["fotos"] % 2 else 568)
+    x = (o.ancho - aw) / 2 if o.v or sola else 96 + (1160 - aw) / 2 + (0 if van["fotos"] % 2 else 568)
     y = 210 + (zh - ah) / 2 if o.v else 60 + (zh - ah) / 2
     sitio, giro = (x, y, aw, ah), o.giro(1.1)
     o.capa(f'<div class="exp-gira" style="transform:rotate({giro}deg)"><div class="exp-copia"><div>{img(i)}</div></div>{prende(o, aw)}</div>', 3, sitio, "material", hueco)

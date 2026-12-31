@@ -155,7 +155,7 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, errores: list[str]) -> boo
             if d.get("fecha") or d.get("lugar"):
                 errores.append(f"{que}: `ilustra` es para una imagen que no es del hecho: no lleva `fecha` ni `lugar`")
         elif not (d.get("fecha") and d.get("lugar")):
-            errores.append(f"{que}: una imagen de archivo lleva `fecha` y `lugar`; si no es la del hecho, `\"ilustra\": true`")
+            errores.append(f"{que}: una imagen de archivo lleva `fecha` y `lugar`; si no la hay, dibújalo; una genérica, solo para algo genérico, lleva `\"ilustra\": true`")
         if d.get("ilustra") is True and d.get("forma") == "partida":
             errores.append(f"{que}: `partida` pone la fecha en grande al lado, y una imagen que solo ilustra no la lleva: `plena` o `copia`")
         if d.get("forma") not in (None, *FORMAS):

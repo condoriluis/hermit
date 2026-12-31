@@ -675,6 +675,20 @@ test('top: cada estructura dibuja lo suyo, y lo escondido no se lee antes de tie
     })
 })
 
+test('top: una imagen que solo ilustra lleva lo que dice y ningún letrero', () => {
+  for (const formato of ['vertical', 'horizontal'] as const)
+    conTop('larga', (dir) => {
+      conDatos(dir, (d) => {
+        d.formato = formato
+        for (const m of d.momentos.filter((x) => 'foto' in x || 'clip' in x)) m.ilustra = true
+      })
+      const { doc } = armada(dir, formato)
+      assert.doesNotMatch(JSON.stringify(doc), /ilustrativ|illustrative|pst-ilustra/i)
+      const dato = doc.clips.find((c) => c.html.includes('Con el viento'))
+      assert.equal(piezasDeTexto(dato?.html ?? '').length, 1)
+    })
+})
+
 test('top: los capítulos de la larga son uno por duelo, con sus nombres', () => {
   conTop('larga', (dir) =>
     assert.deepEqual(armada(dir, 'horizontal').capitulos, [

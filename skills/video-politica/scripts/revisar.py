@@ -335,7 +335,7 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
             if d.get("fecha") or d.get("lugar"):
                 errores.append(f"{que}: `ilustra` es para una imagen que no es la del hecho: no lleva `fecha` ni `lugar`")
         elif not (d.get("fecha") and d.get("lugar")):
-            errores.append(f"{que}: una foto de verdad lleva `fecha` y `lugar`; si no es la del hecho, `\"ilustra\": true` (y `\"ia\"` si se hizo con IA)")
+            errores.append(f"{que}: una foto de verdad lleva `fecha` y `lugar`; si no la hay, dibújalo; una genérica, solo para algo genérico, lleva `\"ilustra\": true` (y `\"ia\"` si se hizo con IA)")
     if t == "version" and bool(d.get("texto")) == bool(d.get("sin_respuesta")):
         errores.append(f"{que}: `version` lleva el `texto` de su respuesta o `sin_respuesta`, uno de los dos")
     if t == "version" and d.get("sin_respuesta") and d.get("cifra"):
@@ -528,7 +528,7 @@ def _en_su_sitio(escenas: list[dict], hechos: dict) -> list[str]:
 
 
 def _imagenes(escenas: list[dict], duenos: dict[str, str]) -> list[str]:
-    """Una imagen hecha con IA lo dice en pantalla y no hace de prueba ni de persona."""
+    """Una imagen hecha con IA va marcada como tal en los datos, y no hace de prueba ni de persona."""
     fuera = []
     for k, e in enumerate(escenas):
         t = tratamiento_de(e)
@@ -539,7 +539,7 @@ def _imagenes(escenas: list[dict], duenos: dict[str, str]) -> list[str]:
             if t != "foto":
                 fuera.append(f"{que}: {x['foto']} se hizo con IA: no puede ser un documento, una prueba ni la cara de nadie. Va en una `foto` con `\"ilustra\": \"ia\"`")
             elif e[t].get("ilustra") != "ia":
-                fuera.append(f"{que}: {x['foto']} se hizo con IA y en pantalla tiene que decirlo: `\"ilustra\": \"ia\"`")
+                fuera.append(f"{que}: {x['foto']} se hizo con IA: márcala con `\"ilustra\": \"ia\"`, que la deja fuera de la portada; en pantalla no se dice")
     return fuera
 
 

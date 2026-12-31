@@ -12,7 +12,7 @@ import { pythonDelSistema } from './medios.ts'
 
 /*
  * La Historia narrada con su mundo (issue 722): los mismos personajes y lugares de principio a fin, una versión larga con
- * capítulos, aperturas y órdenes que no se repiten, la ficción dicha en pantalla y en la descripción, y un sonido hecho
+ * capítulos, aperturas y órdenes que no se repiten, la ficción dicha en la descripción y no en pantalla, y un sonido hecho
  * para cada tono. Los proyectos de antes, sin `mundo`, dan la misma edición byte por byte. Los proyectos de prueba son los
  * de `pruebas-narrada/`; aquí nada baja, ni habla, ni renderiza.
  */
@@ -208,7 +208,7 @@ for (const [cual, formato] of TODAS) {
         assert.ok(caja && cabeEnSuCaja(texto, caja) && Math.abs(tamQueCabe(texto, caja) - tam) <= 1, m[0].slice(0, 200))
       }
     }
-    assert.ok(vistos >= 7, `solo ${vistos} textos con su caja`)
+    assert.ok(vistos >= 6, `solo ${vistos} textos con su caja`)
   })
 
   test(`historia ${cual} en ${formato}: la cámara no sale del escenario ni salta entre dos encuadres casi iguales`, () => {
@@ -236,17 +236,15 @@ for (const [cual, formato] of TODAS) {
   })
 }
 
-test('una historia de ficción lo dice en el primer cuadro y en el último, y una del usuario no', () => {
+test('una historia de ficción se dibuja igual que una del usuario: en el video no va ningún aviso', () => {
   for (const [cual, formato] of TODAS) {
     const { edicion } = de(cual, formato)
-    const dice = edicion.clips.filter((c) => c.html.includes('Historia de ficción'))
-    assert.ok(dice.some((c) => c.f0 === 0))
-    assert.ok(dice.some((c) => c.f1 === edicion.duracion && c.f1 - c.f0 >= 60))
+    assert.doesNotMatch(JSON.stringify(edicion), /ficci[oó]n/i)
+    const suya = armar(cual, formato, (d) => {
+      d.origen = 'usuario'
+    })
+    assert.deepEqual(suya.edicion.clips, edicion.clips)
   }
-  const suya = armar('corta', 'vertical', (d) => {
-    d.origen = 'usuario'
-  })
-  assert.ok(!suya.edicion.clips.some((c) => c.html.includes('ficción')))
 })
 
 test('la larga no es la corta estirada: capítulos, giros, lugares y tratamientos', () => {

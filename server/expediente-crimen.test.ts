@@ -522,6 +522,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
       const [ancho, alto] = CUADRO[formato]
       const { doc, tratamientos, t, camara, donde: cajas } = armada(h.dir, formato)
       assert.deepEqual([doc.ancho, doc.alto], [ancho, alto])
+      const { momentos } = JSON.parse(leer(h.dir, 'expediente.json')) as Datos
       // Los propios del estilo están todos; los de la larga, además, en los dos formatos de la guía.
       const propios = python('import revisar\nprint(json.dumps(revisar.PROPIOS))') as string[]
       for (const p of propios) assert.ok(tratamientos.includes(p), `falta ${p}`)
@@ -532,7 +533,8 @@ for (const formato of ['vertical', 'horizontal'] as const)
         if (que === 'mesa') continue
         assert.equal(Math.min(...capas.map((c) => c.f0)), Math.round(t[k][0] * 30), donde)
         const letras = capas.filter((c) => c.pieza === 'texto' || c.pieza === 'tarjeta')
-        assert.ok(letras.length, `${donde}: sin letras`)
+        // Una imagen que solo ilustra va sola, sin ninguna letra.
+        assert.equal(letras.length > 0, !momentos[k].ilustra, `${donde}: sus letras`)
         for (const c of letras) {
           assert.ok(c.editable, `${donde}: ${c.id} no se puede editar`)
           const caja = cajas[c.id]
@@ -827,6 +829,32 @@ test('crimen: cada formato se compone para sí, no es el otro recortado', () => 
   } finally {
     h.borrar()
   }
+})
+
+test('crimen: una imagen que solo ilustra no lleva letrero, en ninguna forma', () => {
+  for (const forma of ['plena', 'mesa', 'lupa'])
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const h = caso('larga', (dir) =>
+        conDatos(dir, (d) => {
+          const suyas = d.momentos.filter((x) => 'foto' in x || 'clip' in x)
+          for (const m of suyas) {
+            delete m.fecha
+            delete m.lugar
+            m.ilustra = true
+            // Solo una en la mesa: las demás llenan el cuadro, que la larga lo pide.
+            if ('foto' in m) m.forma = m === suyas.find((x) => 'foto' in x) ? forma : 'plena'
+          }
+        })
+      )
+      try {
+        const { doc, tratamientos } = armada(h.dir, formato)
+        assert.ok(tratamientos.includes('foto') && tratamientos.includes('clip'))
+        assert.doesNotMatch(JSON.stringify(doc), /ilustrativ|illustrative/i)
+        assert.ok(!doc.clips.some((c) => c.html.includes('exp-etiqueta-foto')), `${forma} ${formato}`)
+      } finally {
+        h.borrar()
+      }
+    }
 })
 
 test('crimen: hay cuatro aspectos o más, cada uno con sus letras, y en todos se lee', () => {

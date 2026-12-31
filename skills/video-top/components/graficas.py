@@ -549,32 +549,24 @@ def lupa_de(W: int, H: int, prop: float, foco) -> tuple[float, ...]:
     return mejor[1]
 
 
-def _sobre_la_foto(o, frase: str, antes: str = "", ids: tuple = (), corta: bool = False) -> None:
+def _sobre_la_foto(o, frase: str, corta: bool = False) -> None:
     """La frase de una foto a todo el cuadro: abajo, sobre su sombra."""
     texto = (80, 1030, 900, 220) if o.v and corta else (80, 930, 900, 320) if o.v else (100, 550, 1250, 300)
     if not o.v and corta:  # al lado de la lupa
         texto = (100, 590, 760, 260)
-    html, i = o.frase(frase, texto[2] - 70, texto[3] - (70 if antes else 10), 3 if o.v and not corta else 2 if o.v else 3 if corta else 2, "pst-que pst-dato")
-    o.bloque(antes + html, texto, 7, justo="flex-end")
-    o.salen([*ids, i], 0.1)
-
-
-def _ilustra(o) -> tuple[str, tuple]:
-    if not o.d.get("ilustra"):
-        return "", ()
-    html, i = o.el("pst-ilustra", o.fijos["ilustra"], 40, 600, 1)
-    return html, (i,)
+    html, i = o.frase(frase, texto[2] - 70, texto[3] - 10, 3 if o.v and not corta else 2 if o.v else 3 if corta else 2, "pst-que pst-dato")
+    o.bloque(html, texto, 7, justo="flex-end")
+    o.salen([i], 0.1)
 
 
 def foto(o, srcs: list, extra: dict) -> None:
     """Una foto con lo que dice, a todo el cuadro."""
     img, i = o.imagen(srcs[0], o.d.get("foco"), extra["huecos"][0])
     ida = 1 if extra["fotos"] % 2 else -1
-    antes, ids = _ilustra(o)
     o.filo()
     o.capa(f'<div class="pst-llena">{img}<div class="pst-sombra{o.pie}"></div></div>', 1, "material", hueco=extra["huecos"][0])
     o.base(claro=True, suelo=False)
-    _sobre_la_foto(o, o.d["dato"], antes, ids)
+    _sobre_la_foto(o, o.d["dato"])
     o.camara(f"#{i}", *((1.03, 1.15) if ida > 0 else (1.15, 1.04)), x=16 * ida)
 
 
@@ -586,7 +578,7 @@ def clip(o, srcs: list, extra: dict) -> None:
     o.camara(f"#{v} .pst-clip", 1.0, 1.06)
     o.capa(f'<div class="pst-sombra{o.pie}"></div>', 2)
     o.base(claro=True, suelo=False)
-    _sobre_la_foto(o, o.d["dato"], *_ilustra(o))
+    _sobre_la_foto(o, o.d["dato"])
 
 
 # -------------------------------------------------------------------------------------------------------------------- el dibujo

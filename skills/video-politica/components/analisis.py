@@ -56,13 +56,13 @@ CELDAS = 60
 ROTULOS = {
     "es": {"prueba": "PRUEBA", "pruebas": "PRUEBAS", "acusacion": "ACUSACIÓN", "claro": "En claro", "compuesto": "Texto original, compuesto aquí",
            "decide": "DECIDE", "paga": "PAGA", "recibe": "RECIBE", "prometido": "PROMETIDO", "hecho": "HECHO", "contexto": "EL CONTEXTO",
-           "version": "LA OTRA VERSIÓN", "sin_respuesta": "NO CONTESTÓ", "datos": "LO QUE DICEN LOS DATOS", "ilustra": "Imagen ilustrativa",
-           "ia": "Imagen hecha con IA", "capitulo": "CAPÍTULO", "y": "y", "su_cifra": "SU CIFRA", "inventado": "Mapa inventado",
+           "version": "LA OTRA VERSIÓN", "sin_respuesta": "NO CONTESTÓ", "datos": "LO QUE DICEN LOS DATOS",
+           "capitulo": "CAPÍTULO", "y": "y", "su_cifra": "SU CIFRA", "inventado": "Mapa inventado",
            "corrientes": "Sin descontar la inflación", "constantes": "Descontada la inflación, a precios de {}", "porcentaje": "Porcentaje {}"},
     "en": {"prueba": "EVIDENCE", "pruebas": "EVIDENCE", "acusacion": "ALLEGATION", "claro": "In plain words", "compuesto": "Original wording, typeset here",
            "decide": "WHO DECIDES", "paga": "WHO PAYS", "recibe": "WHO RECEIVES", "prometido": "PROMISED", "hecho": "DONE", "contexto": "THE CONTEXT",
-           "version": "THE OTHER SIDE", "sin_respuesta": "NO REPLY", "datos": "WHAT THE DATA SAYS", "ilustra": "Illustrative image",
-           "ia": "AI-generated image", "capitulo": "CHAPTER", "y": "and", "su_cifra": "THEIR FIGURE", "inventado": "Invented map",
+           "version": "THE OTHER SIDE", "sin_respuesta": "NO REPLY", "datos": "WHAT THE DATA SAYS",
+           "capitulo": "CHAPTER", "y": "and", "su_cifra": "THEIR FIGURE", "inventado": "Invented map",
            "corrientes": "Not adjusted for inflation", "constantes": "Adjusted for inflation: {} prices", "porcentaje": "Percent {}"},
 }
 
@@ -1093,7 +1093,7 @@ def mapa(o: Toma, srcs: list[str]) -> None:
 
 
 def foto(o: Toma, srcs: list[str]) -> None:
-    """La foto cae en la mesa y la cámara entra en ella hasta llenar el cuadro; dice dónde y cuándo es, o que no es la del hecho."""
+    """La foto cae en la mesa y la cámara entra en ella hasta llenar el cuadro; dice dónde y cuándo es, si es la del hecho."""
     d = o.d
     mesa = o.mesa("cenital", cosas=o.utiles(o.taller()))
     img, _ = o.imagen(srcs[0], d.get("foco"))
@@ -1108,17 +1108,19 @@ def foto(o: Toma, srcs: list[str]) -> None:
     borde = o.ancho / 2 / (s * 1.45) + 45
     o.camara([mesa, suya], [(0, 1.0, o.ancho / 2, o.alto / 2, 0), (0.7, s, o.ancho / 2, cy, 0.8)] if o.k else [(0, s, o.ancho / 2, cy, 0)], [(s * 1.28, cx, my), (s, o.ancho / 2, cy)] if d.get("foco") else [(s * 1.45, x + borde, my), (s * 1.45, x + w - borde, my), (s, o.ancho / 2, cy)])
     x, y, w, h = o.franja()
-    ilustra = {True: o.r["ilustra"], "ia": o.r["ia"]}.get(d.get("ilustra"))
-    letras = [("po-chapa po-ilustra" if ilustra else "po-chapa", ilustra or f"{d['fecha']} · {d['lugar']}", 42, 2, {"borde": (40, 16)}),
-              ("po-titular", d.get("titular"), 112 if o.v else 104, 4 if o.v else 3, {"titulo": True, "aire": 18})]
+    chapa = [] if d.get("ilustra") else [("po-chapa", f"{d['fecha']} · {d['lugar']}", 42, 2, {"borde": (40, 16)})]
+    titular = [("po-titular", d["titular"], 112 if o.v else 104, 4 if o.v else 3, {"titulo": True, "aire": 18})] if d.get("titular") else []
+    letras = chapa + titular
+    if not letras:
+        return
     ancho = w if o.v else 1300
     alto = o.pila(letras, ancho, 640 if o.v else 480)[2]
-    # La imagen se dice lo que es desde que se ve; su titular, cuando ya llena el cuadro.
+    # Dónde y cuándo es se dice desde que se ve; su titular, cuando ya llena el cuadro.
     ids = o.letras(letras, x, (1335 if o.v else 915) - alto, ancho, alto + 8, clase="po-en-foto")
-    if o.k:
+    if chapa and o.k:
         o.a_(f"#{ids[0]}", "opacity:0", "opacity:1", 0.35, 0.2, "none")
-    if len(ids) > 1:
-        o.a_(f"#{ids[1]}", "opacity:0,y:-50", "opacity:1,y:0", entra + 0.3, 0.45)
+    if titular:
+        o.a_(f"#{ids[-1]}", "opacity:0,y:-50", "opacity:1,y:0", entra + 0.3, 0.45)
 
 
 def version(o: Toma, srcs: list[str]) -> None:
