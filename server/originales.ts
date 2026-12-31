@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { dos } from '../shared/formato.ts'
 import type { CambioSkill } from '../shared/types.ts'
@@ -24,9 +24,27 @@ const REGAMEN: Record<string, string> = { 'modelos-3d': 'visor/' }
 /** Lo que instalan los scripts de una skill dentro de su carpeta, que no es de ella. */
 const BASURA = new Set(['__pycache__', 'node_modules', '.git', '.cache'])
 
-/** La huella de un archivo, sin contar los finales de línea: un agente en Windows puede guardarlo con CRLF sin cambiarlo. */
-export const huella = (file: string) => resumir(readFileSync(file))
+/**
+ * De a cuántos archivos se miran al estrenar una versión. Son unos 1.500, y Windows revisa cada uno recién instalado al
+ * abrirlo: de uno en uno y sin soltar el hilo, la ventana de Hermit se quedaba medio minuto en «no responde».
+ */
+const A_LA_VEZ = 8
 
+/** `hacer` con cada cosa, de `A_LA_VEZ` en `A_LA_VEZ`, sin detener la ventana ni el servidor. En el orden de `cosas`. */
+async function cadaUna<T, R>(cosas: T[], hacer: (cosa: T) => Promise<R>): Promise<R[]> {
+  const r: R[] = new Array(cosas.length)
+  let i = 0
+  const seguir = async () => {
+    while (i < cosas.length) {
+      const n = i++
+      r[n] = await hacer(cosas[n])
+    }
+  }
+  await Promise.all(Array.from({ length: A_LA_VEZ }, seguir))
+  return r
+}
+
+/** Lo que resume un archivo, sin contar los finales de línea: un agente en Windows puede guardarlo con CRLF sin cambiarlo. */
 function resumir(datos: Buffer) {
   return createHash('sha256')
     .update(datos.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')
@@ -50,8 +68,8 @@ async function huellaDe(file: string): Promise<string | undefined> {
 }
 
 /** Los archivos de una carpeta, con su ruta relativa y `/`. */
-export function archivos(dir: string): string[] {
-  return existsSync(dir) ? deLaCarpeta(dir, readdirSync(dir, { recursive: true, withFileTypes: true })) : []
+async function archivos(dir: string): Promise<string[]> {
+  return deLaCarpeta(dir, await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []))
 }
 
 function deLaCarpeta(dir: string, entradas: Dirent[]) {
@@ -62,8 +80,24 @@ function deLaCarpeta(dir: string, entradas: Dirent[]) {
 }
 
 /** Las huellas de todas las skills de una carpeta, por `<skill>/<archivo>`. */
-export function huellas(raiz: string): Record<string, string> {
-  return Object.fromEntries(archivos(raiz).map((r) => [r, huella(join(raiz, r))]))
+export async function huellas(raiz: string): Promise<Record<string, string>> {
+  const deCada = await cadaUna(await archivos(raiz), async (r) => [r, await huellaDe(join(raiz, r))] as const)
+  return Object.fromEntries(deCada.filter((d): d is readonly [string, string] => d[1] !== undefined))
+}
+
+/**
+ * Al estrenar una versión, lo que cambiaste en las skills de `actual` y que las de `nuevas` pisarían: lo que no es como lo
+ * trajo la versión de antes (`antes`); viniendo de una sin esa lista, todo lo que se pisaría con otra cosa. Se copia a
+ * `destino/<skill>/<archivo>`. Si algo no se puede leer o copiar, falla.
+ */
+export async function respaldarPisados(antes: Record<string, string>, nuevas: string, actual: string, destino: string) {
+  await cadaUna(await archivos(nuevas), async (r) => {
+    const f = join(actual, r)
+    const h = await huellaDe(f)
+    if (h === undefined || h === antes[r] || h === (await huellaDe(join(nuevas, r)))) return
+    await mkdir(dirname(join(destino, r)), { recursive: true })
+    await copyFile(f, join(destino, r))
+  })
 }
 
 /** Lo de la skill `original` que ya no es igual en `actual` o que ya no está. */
@@ -102,27 +136,29 @@ export function respaldar(cambios: CambioSkill[], carpeta: (skill: string) => st
  * no trae se va de `actual`, si sigue como llegó, y con él las carpetas que quedan vacías. Lo que el usuario cambió se
  * queda: ya es suyo. Uno que no se puede borrar (en uso) se queda, sin parar lo demás. Devuelve lo que quitó.
  */
-export function quitarViejos(antes: Record<string, string>, nuevas: string, actual: string): string[] {
-  const siguen = new Set(archivos(nuevas))
-  return Object.entries(antes).flatMap(([r, h]) => {
+export async function quitarViejos(antes: Record<string, string>, nuevas: string, actual: string): Promise<string[]> {
+  const siguen = new Set(await archivos(nuevas))
+  const seVan = Object.entries(antes).filter(([r]) => !siguen.has(r))
+  const quitados = await cadaUna(seVan, async ([r, h]) => {
     const f = join(actual, r)
     try {
-      if (siguen.has(r) || !statSync(f, { throwIfNoEntry: false })?.isFile() || huella(f) !== h) return []
-      rmSync(f)
+      if ((await huellaDe(f)) !== h) return []
+      await rm(f)
     } catch {
       return []
     }
     // La carpeta que quedó vacía también se va, hasta la de la skill.
     for (let d = dirname(f); relative(actual, d).includes('/') || relative(actual, d).includes('\\'); d = dirname(d)) {
       try {
-        if (readdirSync(d).length) break
-        rmdirSync(d)
+        // Con algo dentro no se deja quitar, y ahí se para.
+        await rmdir(d)
       } catch {
         break
       }
     }
     return [r]
   })
+  return quitados.flat()
 }
 
 /** Vuelve a poner en `actual` esos archivos de la `original`. Lo demás de la carpeta se queda. */

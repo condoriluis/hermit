@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -14,7 +24,7 @@ process.env.HERMIT_SKILLS = join(casa, '.claude', 'skills')
 const originales = join(casa, 'resources', 'skills')
 process.env.HERMIT_SKILLS_ORIGINALES = originales
 const { cambiosDeCard, volverAOriginal } = await import('./skills.ts')
-const { cambiosDe, huellas, quitarViejos } = await import('./originales.ts')
+const { cambiosDe, huellas, quitarViejos, respaldarPisados } = await import('./originales.ts')
 
 const escribir = (f: string, texto: string) => (mkdirSync(dirname(f), { recursive: true }), writeFileSync(f, texto))
 
@@ -37,14 +47,20 @@ test('la card dice qué cambiaste en su skill y en video-base, y vuelve a la ori
   escribir(join(skills, 'video-el-diff', 'node_modules', 'x.js'), '')
   writeFileSync(join(skills, 'otra', 'SKILL.md'), '# cambiada\n')
 
-  const cards = [{ id: 'el-diff', skill: 'video-el-diff' }, { id: 'otra', skill: 'otra' }] as Card[]
+  const cards = [
+    { id: 'el-diff', skill: 'video-el-diff' },
+    { id: 'otra', skill: 'otra' }
+  ] as Card[]
   const datos = join(casa, 'data')
   const cambios = async () => (await cambiosDeCard(cards[0], cards, datos))!.cambios
-  assert.deepEqual(new Set(await cambios()), new Set([
-    { skill: 'video-el-diff', archivo: 'guion/tono.md' },
-    { skill: 'video-el-diff', archivo: 'logo.png', borrado: true },
-    { skill: 'video-base', archivo: 'PORTADA.md' }
-  ]))
+  assert.deepEqual(
+    new Set(await cambios()),
+    new Set([
+      { skill: 'video-el-diff', archivo: 'guion/tono.md' },
+      { skill: 'video-el-diff', archivo: 'logo.png', borrado: true },
+      { skill: 'video-base', archivo: 'PORTADA.md' }
+    ])
+  )
 
   // Un archivo solo: los demás siguen cambiados, y lo que tenías queda en la copia.
   await volverAOriginal(cards[0], cards, datos, { skill: 'video-base', archivo: 'PORTADA.md' })
@@ -68,7 +84,8 @@ test('la card dice qué cambiaste en su skill y en video-base, y vuelve a la ori
 test('ver qué cambió no detiene el servidor, y ve lo que cambia después aunque mida lo mismo', async (t) => {
   const raiz = mkdtempSync(join(tmpdir(), 'hermit-huellas-'))
   t.after(() => rmSync(raiz, { recursive: true, force: true }))
-  for (const base of ['original', 'actual']) for (let i = 0; i < 200; i++) escribir(join(raiz, base, `${i}.md`), `texto ${i}\n`)
+  for (const base of ['original', 'actual'])
+    for (let i = 0; i < 200; i++) escribir(join(raiz, base, `${i}.md`), `texto ${i}\n`)
   const ver = async () => {
     let vueltas = 0
     let acabo = false
@@ -114,7 +131,7 @@ test('lo que la skill regenera sola no cuenta como cambio: el visor de modelos-3
   ])
 })
 
-test('al estrenar una versión se va lo que ya no trae, pero no lo que cambiaste ni lo tuyo', (t) => {
+test('al estrenar una versión se va lo que ya no trae, pero no lo que cambiaste ni lo tuyo', async (t) => {
   const raiz = mkdtempSync(join(tmpdir(), 'hermit-viejos-'))
   t.after(() => rmSync(raiz, { recursive: true, force: true }))
   const vieja = join(raiz, 'vieja')
@@ -131,7 +148,7 @@ test('al estrenar una versión se va lo que ya no trae, pero no lo que cambiaste
   escribir(join(actual, 'video-el-diff', 'scripts', 'voz.py'), 'print(3)\n')
   escribir(join(actual, 'video-el-diff', 'huellas', 'registro.jsonl'), '{}\n')
 
-  const quitados = quitarViejos(huellas(vieja), nueva, actual)
+  const quitados = await quitarViejos(await huellas(vieja), nueva, actual)
   assert.deepEqual(new Set(quitados), new Set(['video-el-diff/scripts/costo.py', 'video-el-diff/viejo/solo.md']))
   assert.ok(!existsSync(join(actual, 'video-el-diff', 'scripts', 'costo.py')))
   // La carpeta que quedó vacía se va; la de la skill, no.
@@ -141,5 +158,44 @@ test('al estrenar una versión se va lo que ya no trae, pero no lo que cambiaste
   assert.ok(existsSync(join(actual, 'video-el-diff', 'huellas', 'registro.jsonl')))
   assert.ok(existsSync(join(actual, 'video-el-diff', 'SKILL.md')))
   // Sin la lista de la versión de antes, no se sabe qué era de Hermit: no se quita nada.
-  assert.deepEqual(quitarViejos({}, nueva, actual), [])
+  assert.deepEqual(await quitarViejos({}, nueva, actual), [])
+})
+
+test('al estrenar una versión se copia lo que cambiaste y se va a pisar, y nada más', async (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-pisados-'))
+  t.after(() => rmSync(raiz, { recursive: true, force: true }))
+  const [vieja, nueva, actual] = ['vieja', 'nueva', 'actual'].map((c) => join(raiz, c))
+  for (const base of [vieja, actual])
+    for (const f of ['a.md', 'b.md', 'c.md']) escribir(join(base, 'skill', f), `${f} de antes\n`)
+  for (const f of ['a.md', 'b.md', 'c.md', 'nuevo.md']) escribir(join(nueva, 'skill', f), `${f} de ahora\n`)
+  // Uno cambiado por el usuario, y otro que ya está como lo trae la nueva.
+  writeFileSync(join(actual, 'skill', 'b.md'), 'lo mío\n')
+  writeFileSync(join(actual, 'skill', 'c.md'), 'c.md de ahora\n')
+
+  await respaldarPisados(await huellas(vieja), nueva, actual, join(raiz, 'copia'))
+  assert.deepEqual(readdirSync(join(raiz, 'copia'), { recursive: true }).sort(), ['skill', join('skill', 'b.md')])
+  assert.equal(readFileSync(join(raiz, 'copia', 'skill', 'b.md'), 'utf8'), 'lo mío\n')
+
+  // Sin la lista de la versión de antes, todo lo que se pisaría con otra cosa puede ser suyo.
+  await respaldarPisados({}, nueva, actual, join(raiz, 'sin-lista'))
+  assert.deepEqual(readdirSync(join(raiz, 'sin-lista', 'skill')).sort(), ['a.md', 'b.md'])
+})
+
+test('estrenar una versión no detiene la ventana: mientras mira los archivos, lo demás sigue', async (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-estreno-'))
+  t.after(() => rmSync(raiz, { recursive: true, force: true }))
+  for (let i = 0; i < 200; i++) escribir(join(raiz, 'nueva', 'skill', `${i}.md`), `${i}\n`)
+  let vueltas = 0
+  let sigue = true
+  const contar = () => {
+    vueltas++
+    if (sigue) setImmediate(contar)
+  }
+  setImmediate(contar)
+  const antes = await huellas(join(raiz, 'nueva'))
+  await respaldarPisados(antes, join(raiz, 'nueva'), join(raiz, 'actual'), join(raiz, 'copia'))
+  await quitarViejos(antes, join(raiz, 'vacia'), join(raiz, 'nueva'))
+  sigue = false
+  assert.equal(Object.keys(antes).length, 200)
+  assert.ok(vueltas > 20, `el hilo solo se soltó ${vueltas} veces`)
 })
