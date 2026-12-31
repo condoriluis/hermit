@@ -28,6 +28,8 @@ const enlace = (ruta: string) => (x: ReactNode) => (
     {x}
   </a>
 )
+/** Pone el cursor en el campo sin mover la página: `autoFocus` la bajaba en una ventana pequeña y tapaba el título. */
+const enfocar = (campo: HTMLInputElement | null) => campo?.focus({ preventScroll: true })
 const apoyar = () => window.open(`${PAGINA}/#apoyo`, '_blank')
 
 /**
@@ -209,7 +211,13 @@ export function Unirse({ onListo }: { onListo(): void }) {
       <form onSubmit={unirse}>
         <label>
           {t.correo}
-          <input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input
+            type="email"
+            ref={enfocar}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+          />
         </label>
         <label className="licencia-acepto">
           <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />

@@ -131,7 +131,7 @@ export function YoutubeOpciones() {
           <Logo de="youtube" nombre="YouTube" />
         )}
         <div className="fila-nombre">
-          <strong>YouTube</strong>
+          <strong>{t.videosLargos}</strong>
           <span>{t.tuCanal}</span>
           <button className={`resumen ${abierto ? 'on' : ''}`} onClick={() => setAbierto(!abierto)}>
             {t.conexionYAyuda}

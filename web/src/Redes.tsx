@@ -52,6 +52,8 @@ const enFecha = (s: string) => new Date(s.replace(' ', 'T')).getTime()
 export const claveDestino = (d: { red: RedId; cuenta?: string }) => (d.cuenta ? `${d.red}:${d.cuenta}` : d.red)
 /** `['tiktok', 'instagram']` → `TikTok e Instagram`. */
 const nombres = (redes: RedId[]) => textos('redes').lista(redes.map((r) => NOMBRE[r]))
+/** El nombre de su fila en Opciones: por la de YouTube salen los Shorts, y los videos largos van en la suya (Youtube.tsx). */
+const nombreDeFila = (red: Red) => (red.id === 'youtube' ? 'YouTube Shorts' : red.nombre)
 /** Un destino con su cuenta: `TikTok @cuenta`. */
 const nombreDe = (d: { red: RedId; nombre?: string }) => (d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red])
 /** Los destinos con nombre: `TikTok @cuenta e Instagram @cuenta`. */
@@ -812,7 +814,7 @@ function RedFila(props: {
           <Logo de={red.id} />
         )}
         <div className="fila-nombre">
-          <strong>{props.cuenta ? (sesion ?? t.sinEntrar(red.nombre)) : red.nombre}</strong>
+          <strong>{props.cuenta ? (sesion ?? t.sinEntrar(red.nombre)) : nombreDeFila(red)}</strong>
           <span title={t.salenYDonde(horasDelRitmo(ritmo).map(horaLegible))}>{resumenRitmo(ritmo)}</span>
         </div>
         {props.conectando ? (

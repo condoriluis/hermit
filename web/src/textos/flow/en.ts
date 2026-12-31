@@ -66,7 +66,7 @@ export const en: Textos<typeof es> = {
   conectadaSinCorreo: 'Your Google account is now connected to Google Flow',
   resumen: (cuentas, quedan, porLeer, enFila) =>
     `Veo and Nano Banana with ${cuentas === 1 ? 'one account' : `${cuentas} accounts`} · ${porLeer ? (quedan ? `at least ${creditos(quedan)} left` : 'credits not read yet') : `${creditos(quedan)} left`}${enFila ? ` · generating ${enFila}` : ''}`,
-  sinCuentas: 'Connect the voice account above, or add a Google account here.',
+  sinCuentas: 'Connect your Google account in “Voice”, or add another one here.',
   entrando: (navegador) => `Sign in with Google in the ${navegador} window…`,
   agregarCuenta: 'Add account',
   agregandoAyuda:

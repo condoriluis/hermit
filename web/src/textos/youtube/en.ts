@@ -8,6 +8,7 @@ const de12 = (hora: string) =>
 
 export const en: Textos<typeof es> = {
   jsonGrande: 'The credentials JSON is too large.',
+  videosLargos: 'YouTube · long videos',
   tuCanal: 'Your channel: long videos are reviewed and scheduled here; Shorts go out from “My videos” → Social media',
   conexionYAyuda: 'Connection and help',
   esperandoGoogle: 'Waiting for Google…',
