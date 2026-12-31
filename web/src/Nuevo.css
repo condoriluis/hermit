@@ -23,10 +23,10 @@
    el margen negativo de .cards (sangrado de 6px), que si no saldría como barra horizontal. */
 /* Scrollea a todo lo ancho —su barra queda en el borde de la ventana, como en las demás páginas— y `> *` lleva el
    tope y el aire lateral que antes tenía la caja: el contenido se ve igual.
-   Con la ficha abierta se queda con una fila de carteles (380px) o, en una ventana baja, con la mitad, y siempre deja
+   Con la ficha abierta se queda con una fila de carteles (392px) o, en una ventana baja, con algo más de la mitad, y siempre deja
    270px: el compositor, el nombre del estilo y un trozo legible de su ficha. Nunca más de lo que tiene dentro: un
    estilo sin videos le deja su hueco a la ficha. */
-.new-top { flex: 1 1 min(380px, 50%, 100% - 270px); min-height: 0; max-height: max-content; width: 100%; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; }
+.new-top { flex: 1 1 min(392px, 52%, 100% - 270px); min-height: 0; max-height: max-content; width: 100%; display: flex; flex-direction: column; gap: 14px; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; }
 /* Con la ficha plegada solo queda en ella el aviso de conectar la cuenta, que hay que leer entero: si falta alto, el estante
    cede antes que ella. */
 .new-top:has(+ .new-bottom > .new-ficha > .cuenta-aviso:first-child) { flex-shrink: 1000000; }
@@ -44,6 +44,8 @@
   0%, 85% { mask-image: linear-gradient(#000 calc(100% - min(28px, 35%)), transparent); }
   100% { mask-image: none; }
 }
+/* Lo que hace el estilo y cada aviso, separados: pegados parecían una sola caja. */
+.new-bottom > .new-ficha > * + * { margin-top: 10px; }
 .new-ficha:empty { display: none; }
 /* Abierta, al menos una línea: con ella a la vista se sabe que sigue y se puede desplazar. */
 .new-bottom > .new-ficha:has(> p) { min-height: 20px; }
@@ -53,6 +55,7 @@
    quepan el estante y el compositor. */
 @media (height < 760px) {
   .new-session { padding-top: 14px; }
+  .new-top { gap: 8px; }
   .new-top > * { padding-left: 24px; padding-right: 24px; }
   .new-session-head h1 { font-size: var(--texto-20); }
   .new-session-head p { display: none; }

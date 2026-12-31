@@ -694,8 +694,9 @@ export function NewSession(props: {
         <div className="new-head new-ficha">
           {detalle && (
             <>
-              <p>{card.description}</p>
-              {soloEspanol && <p>{t.nuevo.soloEspanol}</p>}
+              <p>
+                {card.description} {soloEspanol && t.nuevo.soloEspanol}
+              </p>
               <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
             </>
           )}

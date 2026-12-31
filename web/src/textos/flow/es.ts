@@ -73,7 +73,7 @@ export const es = {
   /** `porLeer`: si falta leer alguna, lo que queda es un mínimo. */
   resumen: (cuentas: number, quedan: number, porLeer: boolean, enFila: number) =>
     `Veo y Nano Banana con ${cuentas === 1 ? 'una cuenta' : `${cuentas} cuentas`} · ${porLeer ? (quedan ? `al menos ${cuantos(quedan)}` : 'créditos por leer') : `${plural(quedan, 'queda', 'quedan')} ${cuantos(quedan)}`}${enFila ? ` · generando ${enFila}` : ''}`,
-  sinCuentas: 'Conecta arriba la cuenta de la voz o agrega aquí una cuenta de Google.',
+  sinCuentas: 'Conecta tu cuenta de Google en «Voz» o agrega otra aquí.',
   entrando: (navegador: string) => `Entra con Google en la ventana de ${navegador}…`,
   agregarCuenta: 'Agregar cuenta',
   agregandoAyuda:

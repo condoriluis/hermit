@@ -5,6 +5,8 @@ import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
 export const es = {
   // Youtube.tsx
   jsonGrande: 'El JSON de credenciales es demasiado grande.',
+  /** El nombre de su fila en Opciones, junto a la de los Shorts, que sale de Redes.tsx. */
+  videosLargos: 'YouTube · videos largos',
   tuCanal: 'Tu canal: aquí se revisan y programan los videos largos; los Shorts salen desde «Mis videos» → Redes',
   conexionYAyuda: 'Conexión y ayuda',
   esperandoGoogle: 'Esperando a Google…',
