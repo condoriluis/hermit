@@ -250,6 +250,16 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     (d) => cambiar(d, INVESTIGACION, 'informe.jpg — Página dibujada para la prueba', 'informe.jpg — Hecha con IA'),
     /escena 13 .*se hizo con IA: no puede ser un documento/
   ],
+  ...[true, 'ia'].map((ilustra): (typeof RECHAZA)[number] => [
+    `una acusación sobre una imagen genérica (ilustra: ${ilustra})`,
+    'larga',
+    (d) =>
+      conDatos(d, (x) => {
+        x.escenas[9].hecho = ['H6', 'H8']
+        x.escenas[9].foto = { archivo: x.escenas[9].foto.archivo, ilustra }
+      }),
+    /escena 10 .*H8 es una acusación y con una imagen genérica/
+  ]),
   [
     'una foto de archivo sin fecha ni lugar',
     'larga',

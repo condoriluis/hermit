@@ -527,6 +527,14 @@ def _en_su_sitio(escenas: list[dict], hechos: dict) -> list[str]:
     return fuera
 
 
+def _acusa_con_generica(escenas: list[dict], hechos: dict) -> list[str]:
+    """Una imagen genérica sale sin la franja que dice «ACUSACIÓN» y en qué va la causa: una acusación no puede ir sobre ella."""
+    return [f"escena {k + 1} («{e.get('palabra', '')}»): {i} es una acusación y con una imagen genérica (`ilustra`) no se vería «ACUSACIÓN» ni en qué va: "
+            "usa el `documento`, la foto del hecho con su `fecha` y su `lugar`, u otro tratamiento"
+            for k, e in enumerate(escenas) if tratamiento_de(e) == "foto" and e["foto"].get("ilustra")
+            for i in dict.fromkeys(hechos_de(e)) if i in hechos and hechos[i].acusacion]
+
+
 def _imagenes(escenas: list[dict], duenos: dict[str, str]) -> list[str]:
     """Una imagen hecha con IA va marcada como tal en los datos, y no hace de prueba ni de persona."""
     fuera = []
@@ -706,7 +714,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     r = base_hechos.revisar(proyecto, texto, pantalla, exige=True)
     errores += list(dict.fromkeys(r.errores))
     avisos += r.avisos
-    errores += _justo(escenas, entran, texto, r.hechos) + _en_su_sitio(escenas, r.hechos) + _imagenes(escenas, r.imagenes)
+    errores += _justo(escenas, entran, texto, r.hechos) + _en_su_sitio(escenas, r.hechos) + _imagenes(escenas, r.imagenes) + _acusa_con_generica(escenas, r.hechos)
     archivo = proyecto / base_hechos.ARCHIVO
     causas, malas = leer_causas(archivo.read_text(encoding="utf-8-sig", errors="replace") if archivo.exists() else "", r.hechos)
     errores += malas + _acabadas(escenas, causas, se_dice)
