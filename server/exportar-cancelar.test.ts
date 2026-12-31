@@ -229,7 +229,12 @@ for _ in range(1200):
 `
 
 /** Un proyecto con un MP4 terminado, sus programas de mentira y lo que el export lanza y para. */
-function deMentira(t: TestContext, programas: (dir: string) => { unir: string; final?: string }) {
+function deMentira(
+  t: TestContext,
+  programas: (dir: string) => { unir: string; final?: string },
+  /** Las paradas, además de apuntarse, se mandan. */
+  deVerdad = false
+) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'hermit-cancelar-fin-')))
   const mp4 = join(dir, 'out', 'a.mp4')
   const { unir, final } = programas(dir)
@@ -260,9 +265,12 @@ function deMentira(t: TestContext, programas: (dir: string) => { unir: string; f
     return proc
   }) as typeof lanzar)
   syncBuiltinESMExports()
-  t.mock.method(process, 'kill', (_pid: number, senal: string) => {
-    paradas.push(senal)
-    return true
+  const mandar = process.kill.bind(process)
+  t.mock.method(process, 'kill', (pid: number, senal: string | number) => {
+    // La señal 0 no para a nadie: pregunta si sigue ahí, y contesta el sistema.
+    if (senal === 0) return mandar(pid, senal)
+    paradas.push(String(senal))
+    return deVerdad ? mandar(pid, senal) : true
   })
   t.after(() => {
     t.mock.restoreAll()
@@ -378,4 +386,37 @@ test('de un programa que acabó se para lo que queda de su grupo; en Windows, na
   writeFileSync(join(p.dir, 'seguir'), '')
   assert.equal((await p.fin()).estado, 'interrumpido')
   assert.deepEqual(p.lanzados, ['final.py'])
+})
+
+test('un programa del export que no atiende la parada se corta aunque unir.py ya haya acabado (#822)', {
+  skip: !hayPython || process.platform === 'win32'
+}, async (t) => {
+  // El hijo escribe para `unir.py`, no para el servidor, como sus FFmpeg: al acabar él, el export ya se cierra.
+  const terco = (dir: string) =>
+    `${LISTO}import os, signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n` +
+    `pathlib.Path(${JSON.stringify(join(dir, 'terco'))}).write_text(str(os.getpid()))\ntime.sleep(60)\n`
+  const p = deMentira(
+    t,
+    (dir) => ({
+      unir: `import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', ${JSON.stringify(terco(dir))}], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\ntime.sleep(60)\n`
+    }),
+    true
+  )
+  await p.exportar('unir.py', 'spawn', () => {})
+  const nota = join(p.dir, 'terco')
+  for (let i = 0; i < 400 && !(existsSync(nota) && readFileSync(nota, 'utf8')); i++) await espera(50)
+  const pid = Number(readFileSync(nota, 'utf8'))
+  const vive = () => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  }
+  t.after(() => void (vive() && process.kill(pid, 'SIGKILL')))
+  assert.equal(cancelar(p.dir), true)
+  assert.equal((await p.fin()).estado, 'interrumpido')
+  assert.equal(vive(), true, 'el hijo no atendió la primera parada')
+  for (let i = 0; i < 100 && vive(); i++) await espera(100)
+  assert.equal(vive(), false, 'el hijo sigue vivo')
 })

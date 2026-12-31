@@ -579,8 +579,8 @@ por hardware si la computadora lo tiene.
 **«Cancelar»** (`POST /api/recortes/cancelar`): el export corre en su propio grupo de procesos (`detached` fuera de
 Windows). Cancelar manda SIGTERM al grupo entero (`final.py` o `unir.py`, sus FFmpeg y Node, y el Chrome de Remotion se
 cierra solo) y SIGKILL a los 3 s si algo sigue (un FFmpeg bloqueado en su tubería no atiende el SIGTERM); en Windows,
-`taskkill /T /F`. Nada espera en el hilo del servidor. El estado queda «interrumpido» con `cancelado` cuando ya no queda
-ningún programa vivo.
+`taskkill /T /F`. Nada espera en el hilo del servidor. El estado queda «interrumpido» con `cancelado` cuando
+acaba el programa principal; lo que quede de su grupo se corta igual a los 3 s (#822).
 
 - **El MP4 de antes no se toca:** `unir.py` escribe `_<nombre>.mp4`, le pone la portada ahí y solo al final lo pone en
   su lugar. Lo que deja un export cortado empieza por `_` (las galerías no lo enseñan) y el siguiente lo borra.
