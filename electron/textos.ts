@@ -60,6 +60,9 @@ const es = {
   ventanaNoContesta: 'La ventana no contesta',
   noSeGuardo: 'No se pudo guardar. Si sigues, se pierde esto:',
   puedePerderse: 'Si sigues, puede perderse lo último que cambiaste.',
+  // espera.ts
+  abriendo: 'Preparando Hermit…',
+  abriendoEstreno: 'Esto solo pasa la primera vez que abres cada versión.',
   // main.ts
   noVolverAMostrar: 'No volver a mostrar',
   ventanaCaida:
@@ -134,6 +137,8 @@ const en: Textos<typeof es> = {
   ventanaNoContesta: 'The window isn’t responding',
   noSeGuardo: 'It couldn’t be saved. If you continue, you’ll lose this:',
   puedePerderse: 'If you continue, your latest changes may be lost.',
+  abriendo: 'Getting Hermit ready…',
+  abriendoEstreno: 'This only happens the first time you open each version.',
   noVolverAMostrar: 'Don’t show again',
   ventanaCaida:
     'The window crashed several times in a row. Reload it with Ctrl+R: the agents and your files are still working.',
