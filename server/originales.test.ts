@@ -24,7 +24,7 @@ process.env.HERMIT_SKILLS = join(casa, '.claude', 'skills')
 const originales = join(casa, 'resources', 'skills')
 process.env.HERMIT_SKILLS_ORIGINALES = originales
 const { cambiosDeCard, volverAOriginal } = await import('./skills.ts')
-const { cambiosDe, huellas, quitarViejos, respaldarPisados } = await import('./originales.ts')
+const { cambiosDe, huellas, ponerNuevas, quitarViejos, respaldarPisados } = await import('./originales.ts')
 
 const escribir = (f: string, texto: string) => (mkdirSync(dirname(f), { recursive: true }), writeFileSync(f, texto))
 
@@ -172,7 +172,8 @@ test('al estrenar una versión se copia lo que cambiaste y se va a pisar, y nada
   writeFileSync(join(actual, 'skill', 'b.md'), 'lo mío\n')
   writeFileSync(join(actual, 'skill', 'c.md'), 'c.md de ahora\n')
 
-  await respaldarPisados(await huellas(vieja), nueva, actual, join(raiz, 'copia'))
+  const faltan = await respaldarPisados(await huellas(vieja), nueva, actual, join(raiz, 'copia'))
+  assert.deepEqual(faltan.sort(), ['skill/a.md', 'skill/b.md', 'skill/nuevo.md'])
   assert.deepEqual(readdirSync(join(raiz, 'copia'), { recursive: true }).sort(), ['skill', join('skill', 'b.md')])
   assert.equal(readFileSync(join(raiz, 'copia', 'skill', 'b.md'), 'utf8'), 'lo mío\n')
 
@@ -198,4 +199,16 @@ test('estrenar una versión no detiene la ventana: mientras mira los archivos, l
   sigue = false
   assert.equal(Object.keys(antes).length, 200)
   assert.ok(vueltas > 20, `el hilo solo se soltó ${vueltas} veces`)
+})
+
+test('estrenar dos veces la misma versión no copia ni cambia nada', async (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-otra-vez-'))
+  t.after(() => rmSync(raiz, { recursive: true, force: true }))
+  const [nueva, actual] = ['nueva', 'actual'].map((c) => join(raiz, c))
+  escribir(join(nueva, 'skill', 'scripts', 'a.py'), 'print(1)\n')
+  await ponerNuevas(await respaldarPisados({}, nueva, actual, join(raiz, 'copia')), nueva, actual)
+  assert.equal(readFileSync(join(actual, 'skill', 'scripts', 'a.py'), 'utf8'), 'print(1)\n')
+  // Se cerró antes de anotar el estreno: se repite sin la lista de antes.
+  assert.deepEqual(await respaldarPisados({}, nueva, actual, join(raiz, 'copia')), [])
+  assert.ok(!existsSync(join(raiz, 'copia')))
 })

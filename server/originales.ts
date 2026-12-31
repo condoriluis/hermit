@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { copyFile, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { dos } from '../shared/formato.ts'
 import type { CambioSkill } from '../shared/types.ts'
@@ -88,16 +88,43 @@ export async function huellas(raiz: string): Promise<Record<string, string>> {
 /**
  * Al estrenar una versión, lo que cambiaste en las skills de `actual` y que las de `nuevas` pisarían: lo que no es como lo
  * trajo la versión de antes (`antes`); viniendo de una sin esa lista, todo lo que se pisaría con otra cosa. Se copia a
- * `destino/<skill>/<archivo>`. Si algo no se puede leer o copiar, falla.
+ * `destino/<skill>/<archivo>`. Si algo no se puede leer o copiar, falla. Devuelve lo que hay que poner (`ponerNuevas`):
+ * lo que falta o ya no es igual.
  */
-export async function respaldarPisados(antes: Record<string, string>, nuevas: string, actual: string, destino: string) {
-  await cadaUna(await archivos(nuevas), async (r) => {
-    const f = join(actual, r)
-    const h = await huellaDe(f)
-    if (h === undefined || h === antes[r] || h === (await huellaDe(join(nuevas, r)))) return
-    await mkdir(dirname(join(destino, r)), { recursive: true })
-    await copyFile(f, join(destino, r))
+export async function respaldarPisados(
+  antes: Record<string, string>,
+  nuevas: string,
+  actual: string,
+  destino: string
+): Promise<string[]> {
+  const faltan = await cadaUna(await archivos(nuevas), async (r) => {
+    const h = await huellaDe(join(actual, r))
+    if (h === undefined) return [r]
+    if (h === (await huellaDe(join(nuevas, r)))) return []
+    if (h !== antes[r]) await copiar(join(actual, r), join(destino, r))
+    return [r]
   })
+  return faltan.flat()
+}
+
+/**
+ * Pone en `actual` los archivos `cuales` de `nuevas`. De la misma lectura sale la huella de cada uno, que `huellas` pide
+ * después: en Windows lo que cuesta es abrir el archivo.
+ */
+export async function ponerNuevas(cuales: string[], nuevas: string, actual: string) {
+  await cadaUna(cuales, async (r) => {
+    const [de, a] = [join(nuevas, r), join(actual, r)]
+    const s = await stat(de)
+    const datos = await readFile(de)
+    sabidas.set(de, { firma: `${s.size}:${s.mtimeMs}`, huella: resumir(datos) })
+    await mkdir(dirname(a), { recursive: true })
+    await writeFile(a, datos, { mode: s.mode })
+  })
+}
+
+async function copiar(de: string, a: string) {
+  await mkdir(dirname(a), { recursive: true })
+  await copyFile(de, a)
 }
 
 /** Lo de la skill `original` que ya no es igual en `actual` o que ya no está. */
