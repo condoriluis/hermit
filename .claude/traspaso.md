@@ -51,18 +51,22 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - La 0.8.0 como cliente nuevo, en español y en inglés (31 de diciembre): empaquetada en Linux y con la casa vacía. Abre en
   el idioma del sistema, sin textos mezclados ni cards del creador. En Windows no se probó como cliente nuevo: su copia
   leería las variables del usuario (`HKCU\Environment`), con las llaves del dueño. Hace falta otra cuenta de Windows.
-- La última etiqueta confirmada es `v0.8.0-alpha.23`, sobre `4f42f19`. La siguiente sale de `desarrollo`.
+- Las últimas pruebas en la computadora del dueño (31 de diciembre), todas bien: volver a exportar tras un cambio, 34 s
+  (meta: 66); exportar un proyecto real; y cerrar Hermit a media exportación, que avisa, no deja procesos y no estropea
+  nada. Enseñaron que en Windows el MP4 no decía sus colores (#816).
+- Opciones → Tu equipo enseña solo los estilos de ahora, en palabras simples (#814, PR #813).
+- La última etiqueta confirmada es `v0.8.0-alpha.24`, sobre `349448c`. La siguiente sale de `desarrollo`.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
 
-Nada: no hay ramas a medias. Quedan dos specs: 13 (#12), que espera al dueño, y 16 (#17), aplazada.
+Los dos últimos arreglos antes de publicar: el color al exportar en Windows (#816) y el pico de sonido tras el AAC (#352).
+De las specs solo queda la 16 (#17), aplazada.
 
-## Falta para ofrecer el inglés en esos tres estilos
+## El inglés es de la app
 
-Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para abrirlo en cada uno se añade
-`"idiomas": ["es-419", "en"]` a su card en `cards.json` cuando el dueño vea una pieza terminada en inglés de ese estilo. La
-voz en inglés ya se mide (#796).
+Decisión del dueño (31 de diciembre): los estilos de video se quedan en español y ninguna card de video ofrece otro idioma.
+Lo que había preparado para una pieza en inglés sigue en el código (#632, #633, #635, #796), sin probar con un video.
 
 ## Espera al dueño
 
@@ -78,17 +82,17 @@ voz en inglés ya se mide (#796).
   está; sin firma, Windows avisa al instalar. Lo que hace falta para retomarla está en la issue.
 - La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
 - El Diff: la escena del diagrama queda casi quieta. Moverla es tocar su `plantilla/`, que solo cambia con su permiso.
-- Antes de una versión para clientes, en su computadora: hablar en inglés con un agente real, exportar un video real de
-  cada tipo, medir `npm run medir-exportar -- 2m` (meta: 66 s o menos), y cerrar, apagar y actualizar Hermit con algo
-  trabajando.
+- Hablar en inglés con un agente real: gasta de su plan y se le avisa antes.
 
 ## Sigue
 
-1. Las pruebas de arriba en la computadora del dueño, cuando él diga.
-2. Publicar la 0.8.0, solo con su permiso.
-3. Un video en inglés de cada estilo; con el «sí» del dueño, abrirlo en su card y cerrar #12.
-4. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
-5. #352, un pico de sonido al exportar mezclas de golpes secos: decidir si vale la pena.
+Publicar la 0.8.0, cada paso solo con su permiso (`docs/agents/publicacion.md`):
+
+1. `desarrollo` a `main`, con los cuatro sistemas en verde.
+2. El Worker de `licencias/`: antes de desplegarlo, su migración `0015_idioma.sql`. Pide la sesión de Cloudflare del dueño.
+3. Crear la rama `venta` desde `main`: en este repo todavía no existe. Compila y publica los instaladores, y necesita los
+   secretos `PUBLICAR` y `HERMIT_TUYO` del repo, que solo ve el dueño.
+4. Comprobar las versiones y las descargas, corregir la licencia en la página de venta y anunciarlo en la comunidad.
 
 ## Para quien pruebe
 
