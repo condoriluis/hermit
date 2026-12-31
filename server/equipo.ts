@@ -93,24 +93,25 @@ function medido(): Pick<Equipo, 'voz' | 'render' | 'tresD' | 'encode' | 'etapas'
 }
 
 /**
- * Lo que tarda cada etapa, con los nombres de su card en el idioma de ahora. `equipo.json` guarda los de siempre, en
- * español (`telemetria.ts` promedia por ellos), y así sale lo que ya no esté en las cards.
+ * Lo que tarda cada etapa de los estilos de ahora, en su orden y con los nombres de su card en el idioma de ahora.
+ * `equipo.json` guarda los de siempre, en español (`telemetria.ts` promedia por ellos), y también lo medido de estilos y
+ * etapas que ya no existen: eso no se enseña.
  */
 export function etapasEnIdioma(etapas: Equipo['etapas'], cards: Card[]): Equipo['etapas'] {
   if (!etapas) return etapas
-  return Object.fromEntries(
-    Object.entries(etapas).map(([id, estilo]) => {
-      const card = cards.find((c) => c.id === id)
-      if (!card) return [id, estilo]
-      const vista = cardEnPantalla(card)
-      const suyas: typeof estilo.etapas = {}
-      for (const [nombre, medida] of Object.entries(estilo.etapas)) {
-        const rotulo = vista.etapas?.find((e) => e.nombre === nombre)?.rotulo ?? nombre
-        suyas[Object.hasOwn(suyas, rotulo) ? nombre : rotulo] = medida
-      }
-      return [id, { nombre: vista.title === card.title ? estilo.nombre : vista.title, etapas: suyas }]
-    })
-  )
+  const deAhora: NonNullable<Equipo['etapas']> = {}
+  for (const [id, estilo] of Object.entries(etapas)) {
+    const card = cards.find((c) => c.id === id)
+    if (!card) continue
+    const vista = cardEnPantalla(card)
+    const suyas: typeof estilo.etapas = {}
+    for (const { nombre, rotulo = nombre } of vista.etapas ?? []) {
+      if (!Object.hasOwn(estilo.etapas, nombre)) continue
+      suyas[Object.hasOwn(suyas, rotulo) ? nombre : rotulo] = estilo.etapas[nombre]
+    }
+    if (Object.keys(suyas).length) deAhora[id] = { nombre: vista.title, etapas: suyas }
+  }
+  return deAhora
 }
 
 /**

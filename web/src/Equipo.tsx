@@ -17,14 +17,17 @@ export function tiempo(t: Textos, s: number) {
   return min ? t.horasYMinutos(h, min) : t.horas(h)
 }
 
-const motor = (t: Textos, e: Equipo) =>
-  e.motor === 'whisper'
-    ? e.nvidia
-      ? t.whisperTarjeta
-      : t.whisperProcesador
-    : e.motor === 'parakeet'
-      ? t.parakeet
-      : t.parakeetSolo
+/** «40 s», «3 min», «2 h 10 min»: el tiempo a secas, para una lista de varios. */
+export function tiempoCorto(s: number) {
+  if (s < 90) return `${Math.max(5, Math.round(s / 5) * 5)} s`
+  const total = Math.round(s / 60)
+  const [h, min] = [Math.floor(total / 60), total % 60]
+  return [h && `${h} h`, min && `${min} min`].filter(Boolean).join(' ')
+}
+
+/** Quién pasa la voz a texto: Whisper en la NVIDIA, Parakeet en el procesador, o Whisper en el procesador, el lento. */
+const quienTranscribe = (t: Textos, e: Equipo) =>
+  e.motor !== 'whisper' ? t.conProcesador : e.nvidia ? t.conTarjeta : t.conProcesadorLento
 
 /** Quién exporta el video: el encoder de hardware que midió `equipo.cjs`, o el procesador. */
 function exporta(t: Textos, { nombre, ms, x264 }: NonNullable<Equipo['encode']>) {
@@ -87,8 +90,8 @@ export function AvisoEquipo() {
 }
 
 /**
- * Opciones → Tu equipo (`server/equipo.ts`): qué tiene esta computadora, cómo trabaja Hermit en ella (lo elige solo) y
- * cuánto tarda cada cosa aquí, de lo que ya midió.
+ * Opciones → Tu equipo (`server/equipo.ts`): qué tiene esta computadora y cuánto tarda en lo que hace todo video. Debajo,
+ * lo que tarda cada estilo, de los videos ya terminados aquí.
  */
 export function TuEquipo() {
   const t = useTextos('opciones').equipo
@@ -104,89 +107,105 @@ export function TuEquipo() {
     : e.midiendo
       ? t.midiendo
       : e.voz
-        ? t.vozTarda(tiempo(t, e.voz.carga + e.voz.veces * 600))
+        ? `${t.vozTarda(tiempo(t, e.voz.carga + e.voz.veces * 600))} ${quienTranscribe(t, e)}`
         : e.error
           ? t.sinMedir(e.error)
           : t.vozSinMedir
+  const estilos = Object.values(e?.etapas ?? {})
 
   return (
-    <section className="grupo">
-      <div className="grupo-titulo">
-        <h2>{t.titulo}</h2>
-        {e?.motor?.startsWith('parakeet') && !e.midiendo && (
-          <button className="ghost small" onClick={medir}>
-            {t.medirOtraVez}
-          </button>
-        )}
-      </div>
-      <div className="panel">
-        {!e ? (
-          <div className="item fila muted small">{error || t.mirando}</div>
-        ) : (
-          <>
-            <Fila
-              icono="ajustar"
-              nombre={e.procesador || t.procesador}
-              detalle={[t.hilos(e.hilos), t.memoria(Math.round(e.memoria / 2 ** 30)), e.tarjeta]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-            <Fila icono="sonido" nombre={e.motor ? motor(t, e) : t.tuVoz} detalle={voz}>
-              {e.mejora &&
-                (e.mejora.estado ? (
-                  <span className="estado">{e.mejora.paso ?? t.acelerando}</span>
-                ) : (
-                  <button
-                    className="primary"
-                    title={t.porQue}
-                    onClick={() => mejorar().catch((x) => setError(x.message))}
-                  >
-                    {t.acelerar}
-                  </button>
-                ))}
-            </Fila>
-            {e.ingles && (
+    <>
+      <section className="grupo">
+        <div className="grupo-titulo">
+          <h2>{t.titulo}</h2>
+        </div>
+        <div className="panel">
+          {!e ? (
+            <div className="item fila muted small">{error || t.mirando}</div>
+          ) : (
+            <>
               <Fila
-                icono="microfono"
-                nombre={t.vozIngles}
-                detalle={(e.ingles.listo ? t.vozInglesLista : t.vozInglesSeBaja)(Math.round(e.ingles.bytes / 1e6))}
-              />
-            )}
-            <Fila
-              icono="video"
-              nombre={t.render}
-              detalle={[
-                e.tresD?.software && t.sinTarjeta,
-                e.render ? t.renderTarda(tiempo(t, 1800 / e.render.cuadros)) : t.renderSinMedir,
-                e.encode && exporta(t, e.encode)
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            />
-            {Object.values(e.etapas ?? {}).map((est) => (
-              <Fila
-                key={est.nombre}
-                icono="video"
-                nombre={est.nombre}
-                detalle={Object.entries(est.etapas)
-                  .map(([etapa, m]) => `${etapa} ${tiempo(t, m.seg)}`)
+                icono="monitor"
+                nombre={t.computadora}
+                detalle={[e.procesador, t.memoria(Math.round(e.memoria / 2 ** 30)), e.tarjeta]
+                  .filter(Boolean)
                   .join(' · ')}
               />
-            ))}
-            <Fila icono="claqueta" nombre={t.aLaVez(e.aLaVez)} detalle={t.aLaVezDetalle} />
-            {e.recursos && e.recursos.nivel !== 'ok' && (
+              <Fila icono="sonido" nombre={t.vozATexto} detalle={voz}>
+                {e.mejora &&
+                  (e.mejora.estado ? (
+                    <span className="estado">{e.mejora.paso ?? t.acelerando}</span>
+                  ) : (
+                    <button
+                      className="primary"
+                      title={t.porQue}
+                      onClick={() => mejorar().catch((x) => setError(x.message))}
+                    >
+                      {t.acelerar}
+                    </button>
+                  ))}
+                {!e.mejora && e.motor?.startsWith('parakeet') && !e.midiendo && (
+                  <button className="ghost small" onClick={medir}>
+                    {t.medirOtraVez}
+                  </button>
+                )}
+              </Fila>
+              {e.ingles && (
+                <Fila
+                  icono="microfono"
+                  nombre={t.vozIngles}
+                  detalle={(e.ingles.listo ? t.vozInglesLista : t.vozInglesSeBaja)(Math.round(e.ingles.bytes / 1e6))}
+                />
+              )}
               <Fila
-                icono="fuego"
-                nombre={e.recursos.nivel === 'critico' ? t.memoriaLimite : t.memoriaJusta}
-                detalle={memoria(t, e.recursos)}
+                icono="video"
+                nombre={t.render}
+                detalle={[
+                  e.tresD?.software && t.sinTarjeta,
+                  e.render ? t.renderTarda(tiempo(t, 1800 / e.render.cuadros)) : t.renderSinMedir,
+                  e.encode && exporta(t, e.encode)
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               />
-            )}
-          </>
-        )}
-      </div>
-      {e && error && <p className="bad small fila-extra">{error}</p>}
-      <p className="grupo-nota">{t.nota}</p>
-    </section>
+              <Fila icono="claqueta" nombre={t.aLaVez(e.aLaVez)} detalle={t.aLaVezDetalle} />
+              {e.recursos && e.recursos.nivel !== 'ok' && (
+                <Fila
+                  icono="fuego"
+                  nombre={e.recursos.nivel === 'critico' ? t.memoriaLimite : t.memoriaJusta}
+                  detalle={memoria(t, e.recursos)}
+                />
+              )}
+            </>
+          )}
+        </div>
+        {e && error && <p className="bad small fila-extra">{error}</p>}
+        <p className="grupo-nota">{t.nota}</p>
+      </section>
+      {estilos.length > 0 && (
+        <section className="grupo">
+          <div className="grupo-titulo">
+            <h2>{t.porEstilo}</h2>
+          </div>
+          <div className="panel">
+            {estilos.map((est) => (
+              <div className="item estilo-tiempos" key={est.nombre}>
+                <strong>{est.nombre}</strong>
+                <dl>
+                  {Object.entries(est.etapas).map(([etapa, m]) => (
+                    <div key={etapa}>
+                      <dt>{etapa}</dt>
+                      <dd>{tiempoCorto(m.seg)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+          <p className="grupo-nota">{t.porEstiloNota}</p>
+        </section>
+      )}
+    </>
   )
 }
 

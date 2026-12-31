@@ -109,8 +109,6 @@ test('en el marco y Opciones, uno va en singular', () => {
     [cabecera.creditos(1240), '1240<palabra> créditos</palabra>'],
     [cabecera.creditosNombre(1, 1), 'Google Flow: 1 crédito en 1 cuenta. Abrir opciones'],
     [cabecera.creditosNombre(20, 2), 'Google Flow: 20 créditos en 2 cuentas. Abrir opciones'],
-    [opciones.equipo.hilos(1), '1 hilo'],
-    [opciones.equipo.hilos(16), '16 hilos'],
     [opciones.equipo.horas(1), 'cerca de 1 h'],
     [opciones.equipo.horas(2), 'unas 2 h'],
     [opciones.equipo.horasYMinutos(1, 10), 'cerca de 1 h 10 min'],

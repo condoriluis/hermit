@@ -126,7 +126,7 @@ function Ajustes({
     { id: 'radar', nombre: t.secciones.radar, icono: 'radar' },
     { id: 'avisos', nombre: t.secciones.avisos, icono: 'campana' },
     { id: 'idioma', nombre: nombreIdioma, icono: 'globo' },
-    { id: 'equipo', nombre: t.secciones.equipo, icono: 'personas' },
+    { id: 'equipo', nombre: t.secciones.equipo, icono: 'monitor' },
     { id: 'herramientas', nombre: t.secciones.herramientas, icono: 'ajustes' },
     ...(VENTA ? [{ id: 'apoyo' as const, nombre: t.secciones.apoyo, icono: 'estrella' as const }] : []),
     { id: 'ayuda', nombre: t.secciones.ayuda, icono: 'pregunta' }

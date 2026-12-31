@@ -52,6 +52,12 @@
 .panel { display: flex; flex-direction: column; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radio); text-align: left; }
 .panel a { color: var(--accent); }
 .item + .item { border-top: 1px solid var(--line); }
+/* Lo que tarda cada estilo (Equipo.tsx): sus etapas en columnas parejas, cada una con su tiempo debajo. */
+.estilo-tiempos { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.estilo-tiempos strong { font-size: var(--texto-13); font-weight: 600; }
+.estilo-tiempos dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px 16px; margin: 0; }
+.estilo-tiempos dt { color: var(--muted); font-size: var(--texto-12); }
+.estilo-tiempos dd { margin: 2px 0 0; font-size: var(--texto-13); font-variant-numeric: tabular-nums; }
 /* El nombre pide 200px: lo que no quepa a su lado baja a la línea de abajo, a la derecha, en vez de aplastarlo. */
 .fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-height: 46px; padding: 8px 16px; }
 .fila-nombre { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -60,7 +66,7 @@
 .gratis { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: var(--texto-11); }
 /* Cada etiqueta, entera: si no cabe junto al nombre, baja ella. */
 :is(.beta, .gratis) { display: inline-block; line-height: normal; white-space: nowrap; }
-.fila-nombre > span { color: var(--muted); font-size: var(--texto-12); }
+.fila-nombre > span { color: var(--muted); font-size: var(--texto-12); overflow-wrap: anywhere; }
 .fila-nombre > span.falta { color: var(--warn); }
 .una-linea { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Una fila entera que se pulsa: la de las herramientas plegadas. */

@@ -116,17 +116,17 @@ export const es = {
     minutos: (n: number) => `unos ${n} min`,
     horas: (h: number) => `${plural(h, 'cerca de', 'unas')} ${h} h`,
     horasYMinutos: (h: number, min: number) => `${plural(h, 'cerca de', 'unas')} ${h} h ${min} min`,
-    /** Cada encoder de video en palabras, tras «El video se exporta por». */
+    /** Cada encoder de video en palabras, tras «Lo exporta». */
     codificadores: {
       h264_nvenc: 'tu tarjeta NVIDIA',
       h264_qsv: 'Intel Quick Sync',
       h264_videotoolbox: 'VideoToolbox de Apple',
       h264_mf: 'la aceleración de video de Windows'
     },
-    whisperTarjeta: 'Con Whisper, en tu tarjeta NVIDIA',
-    whisperProcesador: 'Con Whisper, en el procesador (lento)',
-    parakeet: 'Con Parakeet, en el procesador',
-    parakeetSolo: 'Con Parakeet, en el procesador (sin afinar los tiempos)',
+    /** Quién pasa la voz a texto. */
+    conTarjeta: 'Lo hace tu tarjeta NVIDIA.',
+    conProcesador: 'Lo hace el procesador.',
+    conProcesadorLento: 'Lo hace el procesador, y va lento.',
     porQue:
       'Tu computadora no tiene una tarjeta NVIDIA que aguante Whisper, así que hoy transcribe tu voz en el procesador, lento. Con Parakeet lo hace unas cinco veces más rápido, con el mismo tiempo para cada palabra. Se baja una vez (unos 670 MB) y puedes seguir trabajando mientras.',
     acelerandoEquipo: 'Acelerando tu equipo…',
@@ -138,26 +138,24 @@ export const es = {
     acelerando: 'Acelerando…',
     faltaPython: 'Falta el Python de Hermit: descárgalo en Herramientas de video.',
     midiendo: 'Midiendo cuánto tarda aquí… (unos 30 s)',
-    vozTarda: (cuanto: string) => `10 min de voz se transcriben en ${cuanto}.`,
+    vozTarda: (cuanto: string) => `10 minutos de voz tardan ${cuanto}.`,
     sinMedir: (error: string) => `No se pudo medir: ${error}`,
-    vozSinMedir: 'Se mide la primera vez que transcribas una voz.',
-    procesador: 'Procesador',
-    hilos: (n: number) => `${n} ${plural(n, 'hilo', 'hilos')}`,
+    vozSinMedir: 'Verás cuánto tarda cuando uses tu primera voz.',
+    computadora: 'Esta computadora',
     memoria: (gb: number) => `${gb} GB de memoria`,
-    tuVoz: 'Tu voz',
+    vozATexto: 'Pasar la voz a texto',
     vozIngles: 'Voz en inglés',
-    vozInglesLista: (mb: number) => `Lista para medir cada palabra en inglés (${mb} MB).`,
-    vozInglesSeBaja: (mb: number) => `Lo que mide cada palabra se baja solo con tu primer video en inglés (${mb} MB).`,
-    render: 'El render',
-    sinTarjeta: 'El 3D se dibuja sin tu tarjeta de video, por software, y va muy lento: actualiza su controlador.',
-    renderTarda: (cuanto: string) => `Un minuto de video sale en ${cuanto}.`,
-    renderSinMedir: 'Se mide en el primer video que termines.',
-    exportaProcesador: 'El video se exporta por el procesador.',
-    exportaPor: (quien: string) => `El video se exporta por ${quien}.`,
-    exportaMasRapido: (quien: string, veces: number) =>
-      `El video se exporta por ${quien}, ${veces}× más rápido que el procesador.`,
+    vozInglesLista: (mb: number) => `Lista para tus videos en inglés (${mb} MB).`,
+    vozInglesSeBaja: (mb: number) => `Se descarga sola con tu primer video en inglés (${mb} MB).`,
+    render: 'Armar el video',
+    sinTarjeta: 'El 3D va muy lento porque no usa tu tarjeta de video: actualiza su controlador.',
+    renderTarda: (cuanto: string) => `Un minuto de video tarda ${cuanto}.`,
+    renderSinMedir: 'Verás cuánto tarda cuando termines tu primer video.',
+    exportaProcesador: 'Lo exporta el procesador.',
+    exportaPor: (quien: string) => `Lo exporta ${quien}.`,
+    exportaMasRapido: (quien: string, veces: number) => `Lo exporta ${quien}, ${veces}× más rápido que el procesador.`,
     aLaVez: (n: number) => (n === 1 ? 'Un video a la vez' : `${n} videos a la vez`),
-    aLaVezDetalle: 'En un lote: uno por cada 3 hilos del procesador y cada 4 GB de memoria.',
+    aLaVezDetalle: 'Si pides más, los demás esperan su turno.',
     memoriaLimite: 'Memoria al límite',
     memoriaJusta: 'Memoria justa',
     limite: (mb: number) =>
@@ -165,7 +163,9 @@ export const es = {
     limiteConAgentes: (mb: number, gb: number) =>
       `Quedan unos ${mb} MB libres: los videos nuevos esperan en cola hasta que baje. Los que ya van no se interrumpen, y los agentes llevan unos ${gb} GB.`,
     justa: (mb: number) => `Quedan unos ${mb} MB libres: Hermit va con cuidado y no abre videos de más.`,
-    nota: 'Hermit elige solo cómo trabajar en esta computadora. Los tiempos salen de lo que ya hizo aquí, y los scripts los usan para decirte cuánto falta.'
+    nota: 'Hermit elige solo la mejor forma de trabajar aquí: no tienes que ajustar nada.',
+    porEstilo: 'Cuánto tarda cada estilo',
+    porEstiloNota: 'Promedio de los videos que ya terminaste aquí. Cuenta también lo que Hermit esperó tu respuesta.'
   },
   // Licencia.tsx: el recordatorio
   apoyo: {
