@@ -8,7 +8,7 @@ Hay tres videos resueltos en `server/pruebas-por-dentro/gigantes/`, uno por giga
 | `gigante` | Para contar | Su regla mide |
 |---|---|---|
 | `puente` | Un puente colgante: el viento, el peso, las juntas, la torsión | de 3 a 12 m, lo que se va de lado |
-| `ascensor` | Un ascensor: los cables, el contrapeso, el freno que muerde los rieles | de 0,3 a 2,4 m, lo que tarda en parar |
+| `ascensor` | Un ascensor: los cables, el contrapeso, el freno que muerde los rieles | de 0,3 a 2,4 m, lo que baja hasta parar |
 | `edificio` | Un edificio en un terremoto: el esqueleto, los aisladores, la bola que frena el vaivén | de 0,2 a 1,5 m, lo que se corre |
 
 Son diseños propios y no son ninguno de verdad: el video no dice «este es el puente tal», dice un hecho con su fuente.
