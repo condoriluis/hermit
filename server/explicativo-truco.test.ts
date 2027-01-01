@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { Arma, medidor } from '../skills/video-explicativo/truco/src/truco/arma.ts'
 import { COSAS } from '../skills/video-explicativo/truco/src/truco/cosas.ts'
-import { type Doc, PASOS, PLANTAS, Plan, QUE } from '../skills/video-explicativo/truco/src/truco/plan.ts'
-import { escritura, LARGO, type resumen } from '../skills/video-explicativo/truco/src/truco/revisa.ts'
+import { type Doc, PASOS, PLANTAS, Plan, proyecta, QUE } from '../skills/video-explicativo/truco/src/truco/plan.ts'
+import { aguanta, escritura, type resumen } from '../skills/video-explicativo/truco/src/truco/revisa.ts'
 import { type Datos, escribe, lee, python, SKILL } from './pruebas-explicativo/proyecto.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-explicativo-truco-'))
@@ -155,8 +155,36 @@ test('ningún paso se queda sin cambio más de lo que aguanta, y cada efecto exi
   )
   const hay: string[] = JSON.parse(r.dice)
   cadaUno((que, { doc, r }) => {
-    for (const p of doc.pasos.slice(0, -1)) assert.ok(p.z - p.a <= LARGO, `${que}: ${p.paso}`)
+    const plan = new Plan(doc, medidor())
+    for (const [i, p] of doc.pasos.slice(0, -1).entries()) assert.ok(p.z - p.a <= aguanta(plan, i), `${que}: ${p.paso}`)
     for (const [, s] of r.suena) assert.ok(hay.includes(s), `${que}: no hay «${s}»`)
+  })
+})
+
+test('la cámara cambia de tamaño y de altura, entra donde se ve por qué, y alguien chiquito acompaña', () => {
+  cadaUno((que, { doc }) => {
+    const plan = new Plan(doc, medidor())
+    const arma = new Arma(plan)
+    const de = plan.tomas.flatMap((t) => [t.de, ...t.medio.map(([, c]) => c), t.hasta])
+    const lejos = de.map((c) => c[3])
+    assert.ok(Math.max(...lejos) / Math.min(...lejos) > 3, `${que}: todas las tomas son del mismo tamaño`)
+    let veces = 0
+    for (let t = 0.5; t < doc.dura - 1.5; t += 0.5) if (arma.gesto(t, arma.aire(t))) veces++
+    assert.ok(veces > doc.dura * 0.9, `${que}: casi no sale nadie (${veces})`)
+  })
+})
+
+test('lo comparado que no vuelve a salir se va entero del cuadro', () => {
+  cadaUno((que, { doc }) => {
+    const plan = new Plan(doc, medidor())
+    for (const [i, p] of doc.pasos.entries()) {
+      const o = plan.ser(p.contra)
+      if (!o || doc.lugar.es !== 'cocina') continue
+      assert.ok(!doc.pasos.slice(i + 1).some((x) => JSON.stringify(x).includes(`"${o.id}"`)), que)
+      const q = plan.donde(o, doc.pasos[i + 1].a + 0.5)
+      const [x, y] = proyecta(plan.camara(doc.pasos[i + 1].a + 0.5), doc.ancho / doc.alto, q)
+      assert.ok(x < -0.2 || x > 1.2 || y < -0.2 || y > 1.2, `${que}: «${o.id}» se queda asomado`)
+    }
   })
 })
 

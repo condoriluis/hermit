@@ -60,8 +60,8 @@ olla, …»). Frases cortas, una cosa por frase. Al final, una pregunta o «guá
 | `riega` | Lluvia, o la regadera de `con`; el agua baja por la tierra | `cosa`, `con`, `hasta` |
 | `crece` | La planta crece hasta `hasta` (0 a 1); el frijol trepa por `con` | `cosa`, `hasta` |
 | `corte` | Lo que hay bajo tierra | `cosa`, `que`: `raices`, `humedad`, `abono`; `hasta` (crecen) |
-| `adentro` | Muy de cerca, lo que no se ve | `cosa`, `que`: `bacterias` (frijol), `poros` (olla de barro), `tallos`, `agua` |
-| `compara` | Lado a lado: a `contra` le va peor | `cosa`, `contra`, `que`: `mustia`, `seca`, `crece` |
+| `adentro` | La cámara entra a lo que no se ve: es lo que hace que el truco se entienda | `cosa`, `que`: `bacterias` (frijol), `poros` (olla de barro), `tallos` (un `ramo`: sube con el agua por sus tubos), `agua` |
+| `compara` | Lado a lado y de cerca a `contra`, que le va peor; si no vuelve a salir, se va | `cosa`, `contra`, `que`: `mustia`, `seca`, `crece` |
 | `peligro` | Lo que amenaza y, con `frena`, cómo se detiene | `cosa`, `que`: `maleza`, `sol`, `pulgones`, `moscas`; `frena` |
 | `pone` | Va a dar sobre o dentro de `en`, o al lado de `junto` | `cosa` |
 | `vierte` | Se llena `en`, desde `con` | `en`, `con`, `hasta` |
@@ -77,8 +77,11 @@ olla, …»). Frases cortas, una cosa por frase. Al final, una pregunta o «guá
 - **`rotulos`**: hasta tres, `{"texto": "raíces", "cosa": "tomate", "punto": "raiz"}`. El nombre se acomoda solo y su hilo sigue a la cosa.
   `punto`: `semilla`, `raiz`, `nodulo`, `suelo`, `hoja` en una planta; `agua`, `pared`, `boca`, `tapa`, `tallos`, `hojas` en lo demás. `desde`:
   segundos después de empezar el paso. Nombra solo lo que nadie reconocería o lo que cuenta: un video lleva de 4 a 8.
+- **La cámara** ya cambia sola de tamaño y altura en cada paso. Para que no sea toda igual, mezcla pasos distintos (`adentro`, `corta`,
+  `vierte`, `compara`) y dale a cada video su `adentro`: dura de 4 a 7 s. En la cocina, que la `pared` contraste con lo que se enseña
+  (algo verde, en `terracota` o `crema`).
 - **`camara`**: casi nunca. `zoom` (1 es lo normal; 0.8 aleja), `giro` y `alto` en radianes.
-- Arriba van también `portada_momento` (el número del que se ve mejor, para la portada), `"mascota": false` (sin la hormiga del huerto),
+- Arriba van también `portada_momento` (el número del que se ve mejor, para la portada), `"mascota": false` (sin quien acompaña: la hormiga en el huerto, la catarina en la cocina),
   `"musica": false` y `"sin_voz": true`: sin narración, los subtítulos al paso de quien lee y cada momento con sus `segundos`.
 
 ## Las cosas

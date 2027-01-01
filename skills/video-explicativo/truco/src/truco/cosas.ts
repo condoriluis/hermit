@@ -1,7 +1,7 @@
 /** Las cosas de la cocina, la casa y el huerto que no crecen: se hacen al torno o a mano en su propio lugar (la base en el
  *  origen) y `coloca` las lleva a donde están, giradas e inclinadas. Lo de vidrio, el agua y el hielo van en mallas aparte. */
 import { cebolla, frutoChile, ramita, tomate } from './especies.ts'
-import { ejes, type Malla, type Tinta } from './malla.ts'
+import { ejes, Malla, type Tinta } from './malla.ts'
 import type { Aire } from './plantas.ts'
 import { azar, col, cruz, entre, lim, mas, mez, paso, uni, type V } from './util.ts'
 
@@ -198,7 +198,77 @@ const OL_D = curva([
 ])
 /** El hueco de una olla de barro enterrada, para abrirle sitio en el corte del suelo: medio ancho a cada altura. */
 export const anchoOlla = (y: number) => radio(OL_F, y)
-function ollaBarro({ M, W, t }: Lienzos, c: Cosa) {
+/** La pared de la olla, de muy cerca: los granos del barro cocido y, entre ellos, los huecos por donde cruza el agua. `k` es cuánto
+ *  se dejan ver y `pasa`, hasta dónde llegó, de 0 a 1. */
+export const PARED = { y: 0.55, alto: 0.24 }
+function poros({ M, W, t }: Lienzos, k: number, pasa: number) {
+  const z = 0.006
+  const TONOS = ['#b5623a', '#d08a5c', '#8c4326', '#dfa678', '#a2512f'].map(col)
+  const n = 9
+  const canal = (i: number) => PARED.y - PARED.alto + ((i + 0.5) / n) * 2 * PARED.alto
+  const sube = (i: number, q: number) =>
+    canal(i) + 0.011 * Math.sin(q * 7 + i * 2.1) + 0.006 * Math.sin(q * 15 + i * 4.3) - 0.01 * q
+  for (let i = 0; i < 860; i++) {
+    const y = PARED.y + (azar(i, 221) * 2 - 1) * (PARED.alto + 0.17)
+    const [a, b] = [radio(OL_D, y), radio(OL_F, y)]
+    const q = azar(i, 222)
+    // hacia las puntas se pierden en la pared
+    const r =
+      (0.0035 + 0.0055 * azar(i, 223) ** 1.6) * k * (1 - paso(PARED.alto, PARED.alto + 0.17, Math.abs(y - PARED.y)))
+    if (r < 0.0012) continue
+    // los canales quedan libres de granos
+    const c = Math.round(((y - PARED.y + PARED.alto) / (2 * PARED.alto)) * n - 0.5)
+    if (c >= 0 && c < n && Math.abs(sube(c, q) - y) < 0.0062 + r * 0.5) continue
+    M.bulto(
+      [mez(a + 0.004, b - 0.004, q), y, z],
+      ejes(uni([Math.sin(i * 1.7), Math.cos(i * 2.3), 0.2]), r, r * (1 + 0.5 * azar(i, 224)), r * 0.7),
+      { t: 18, c: TONOS[i % 5], brillo: 0.2, s: 1 },
+      6,
+      8
+    )
+  }
+  for (let i = 0; i < n; i++) {
+    const p: V[] = Array.from({ length: 22 }, (_, j) => {
+      const q = j / 21
+      const y = sube(i, q)
+      return [mez(radio(OL_D, y) - 0.002, radio(OL_F, y) + 0.003, q), y, z]
+    })
+    const gr = (q: number) => 0.0052 + 0.0018 * Math.sin(q * 19 + i * 3)
+    M.tubo(p, (q) => gr(q) * 1.25 * k, 8, { t: 18, c: col('#4a2012'), brillo: 0.1, s: 1 })
+    const f = lim(pasa * 1.5 - 0.3 * azar(i, 225))
+    if (f <= 0.02) continue
+    const agua: V[] = p.map((_, j) => {
+      const u = (j / 21) * f * 21
+      const a = Math.floor(u)
+      return mas(entre(p[a], p[Math.min(21, a + 1)], u - a), [0, 0, 0.004])
+    })
+    M.tubo(
+      agua,
+      (q) => gr(q * f) * 0.95 * k,
+      9,
+      { t: 8, c: col('#1478c0'), c2: col('#6cc8f2'), brillo: 1, luz: 0.5 },
+      (j) => Math.max(0, Math.sin(j * 0.9 - t * 8 + i)) ** 3
+    )
+    M.bulto(agua[21], ejes([1, 0, 0], 0.006 * k, 0.005 * k), { t: 10, c: col('#bfeaff'), luz: 0.5 }, 6, 9)
+    // del otro lado asoma la gota, crece y la tierra se la lleva
+    if (f >= 1)
+      for (let j = 0; j < 2; j++) {
+        const q = (t * (0.5 + 0.2 * azar(i, 226)) + azar(i, 227) + j * 0.5) % 1
+        const r = 0.0135 * paso(0, 0.4, q) * (1 - paso(0.75, 1, q)) * k
+        if (r < 0.0006) continue
+        W.bulto(
+          mas(p[21], [0.006 + 0.075 * paso(0.35, 1, q), -0.045 * paso(0.35, 1, q) ** 2, 0.012]),
+          ejes([0, 1, 0], r, r * 1.15),
+          { t: 31, c: col('#6cc4ee'), brillo: 1 },
+          12,
+          16
+        )
+      }
+  }
+}
+function ollaBarro(l: Lienzos, c: Cosa) {
+  const { M, W, t } = l
+  if (c.abre > 0.02) poros(l, c.abre, c.corta)
   const q: Tinta = { t: 18, c: col(c.color ?? BARRO), c2: col('#7c3a24'), brillo: 0.12, s: c.moja }
   const ab = c.corte
   torno(M, OL_F, q, 56, ab, (i) => c.moja * 0.7 * paso(1.0, 0.75, OL_F[i][1]))
@@ -479,9 +549,26 @@ const DENTRO: Record<string, [Perfil, number, number]> = {
 function envase({ M, T, W, t }: Lienzos, c: Cosa, es: 'vaso' | 'frasco' | 'botella') {
   const [F, n] = es === 'vaso' ? [VA_F, 52] : es === 'frasco' ? [FR_F, 52] : [BO_F, 44]
   const [D, y0, y1] = DENTRO[es]
-  torno(T, F, VIDRIO(c.color), n)
-  torno(T, D, { ...VIDRIO(c.color), s: 1 }, n)
-  liquido(W, D, y0, mez(y0, y1, c.lleno), c.liquido, t, 0, n)
+  torno(T, F, VIDRIO(c.color), n, c.corte)
+  torno(T, D, { ...VIDRIO(c.color), s: 1 }, n, c.corte)
+  if (c.corte > 0.5) grueso(T, F, D, { ...VIDRIO(c.color), s: 3 })
+  liquido(W, D, y0, mez(y0, y1, c.lleno), c.liquido, t, c.corte, n)
+  // Recién metido al frío, el vidrio suda.
+  if (c.moja > 0.02 && c.corte <= 0)
+    for (let i = 0; i < 90; i++) {
+      const an = azar(i, 51) * 6.283
+      const y = mez(0.1, mez(y0, y1, c.lleno), azar(i, 52))
+      const r = (0.009 + 0.016 * azar(i, 53) ** 2) * lim(c.moja * 1.8 - azar(i, 54) * 0.8)
+      if (r < 0.002) continue
+      const R = radio(F, y)
+      T.bulto(
+        [Math.cos(an) * R, y - 0.05 * c.moja * azar(i, 55), Math.sin(an) * R],
+        ejes([0, 1, 0], r, r * 1.35),
+        { t: 30, c: col('#f4fdff'), brillo: 1, s: 2 },
+        6,
+        8
+      )
+    }
   const cu = 1 - c.tapa
   const yT = { vaso: 1.19, frasco: 1.16, botella: 1.72 }[es] + cu * 1.8
   if (c.tapa <= 0) return
@@ -796,8 +883,131 @@ function esponja({ M, T }: Lienzos, c: Cosa) {
     )
   }
 }
+/** Un tallo abierto a lo largo: la piel, las células y los tubos por donde sube el agua. `k` es cuánto se abrió y `sube`, hasta
+ *  dónde llegó el agua, de 0 a 1. */
+export const TALLO = { z: 0.175, r: 0.052, alto: 0.5 }
+function talloAbierto({ M, W, t }: Lienzos, k: number, sube: number, s: number) {
+  const R = mez(0.016, TALLO.r, k)
+  const z0 = mez(0.125, TALLO.z, k)
+  const H = TALLO.alto
+  const [m, w] = [M.nv, W.nv]
+  const verde: Tinta = { t: 4, c: col('#6fb04a'), c2: col('#cfe08c'), luz: 0.6, brillo: 0.6, s }
+  if (k < 0.05) {
+    M.tubo(
+      [
+        [0, 0, z0],
+        [0, H / 2, z0],
+        [0, H, z0]
+      ],
+      () => R,
+      9,
+      verde
+    )
+    return
+  }
+  const n = 24
+  const perfil = (r: number): Perfil => Array.from({ length: n }, (_, i) => [r, (H * i) / (n - 1)])
+  torno(M, perfil(R), verde, 30, 1, undefined, (_, a) => 1 + 0.03 * Math.cos(a * 9))
+  // la cara del corte: la orilla verde y las células
+  const cara = (x0: number, x1: number, z: number, q: Tinta) =>
+    M.tela(
+      n,
+      7,
+      (i, j, o) => {
+        o[0] = mez(x0, x1, j / 6)
+        o[1] = (H * i) / (n - 1)
+        o[2] = z
+        o[3] = j / 6
+        o[4] = i / n
+      },
+      q
+    )
+  // cada tubo, con su sitio y su ancho
+  const TUBOS = [
+    [-0.66, 0.075],
+    [-0.37, 0.12],
+    [0, 0.165],
+    [0.39, 0.13],
+    [0.68, 0.08]
+  ]
+  const pulpa: Tinta = { t: 26, c: col('#b4d07c'), brillo: 0.6, luz: 0.25 }
+  let x0 = -0.9 * R
+  for (const [q, r] of TUBOS) {
+    cara(x0, (q - r) * R, 0, pulpa)
+    x0 = (q + r) * R
+  }
+  cara(x0, 0.9 * R, 0, pulpa)
+  for (const l of [-1, 1]) cara(l * 0.9 * R, l * R, 0.0012, { t: 4, c: col('#5c9f3c'), brillo: 0.7, luz: 0.3 })
+  const lleno = sube * H * 1.06
+  for (const [b, [q, r0]] of TUBOS.entries()) {
+    const x = q * R
+    const rt = r0 * R
+    const media = (L: Malla, r: number, y0: number, y1: number, fondo: number, tinta: Tinta, f = 26) =>
+      L.tela(
+        f,
+        9,
+        (i, j, o) => {
+          const a = (j / 8) * Math.PI
+          o[0] = x + Math.cos(a) * r
+          o[1] = mez(y0, y1, i / (f - 1))
+          o[2] = fondo * Math.sin(a) * r
+          o[3] = j / 8
+          o[4] = (o[1] / r) * 0.1
+        },
+        tinta
+      )
+    media(M, rt, 0, H, -1, { t: 8, c: col('#5f7f38'), brillo: 0.6 })
+    // los anillos que mantienen abierto el tubo
+    for (let i = 0; i < 46; i++) {
+      const y = (H * (i + 0.5)) / 46
+      const p: V[] = []
+      for (let j = 0; j <= 8; j++) {
+        const a = (j / 8) * Math.PI
+        p.push([x + Math.cos(a) * rt, y + 0.0016 * Math.cos(a), -Math.sin(a) * rt])
+      }
+      M.tubo(p, () => rt * 0.16, 5, { t: 4, c: col('#f0e7a8'), brillo: 0.8, luz: 0.4 })
+    }
+    const y1 = Math.min(H, lleno - 0.045 * azar(b, 61) * (1 - sube))
+    if (y1 > 0.004) {
+      const agua: Tinta = { t: 8, c: col('#0f6fb8'), c2: col('#49b4ec'), brillo: 1, luz: 0.5 }
+      media(W, rt * 0.86, 0, y1, 0.42, { ...agua, t: 31, c: col('#3aa4e6'), s: 0 }, 40)
+      M.tela(
+        30,
+        3,
+        (i, j, o) => {
+          o[0] = x + (j - 1) * rt * 0.8
+          o[1] = (y1 * i) / 29
+          o[2] = -rt * 0.25
+          o[3] = j / 2
+          o[4] = i
+        },
+        agua,
+        false,
+        (i) => 0.5 + 0.5 * Math.sin(i * 1.1 - t * 9 + b)
+      )
+      // lo que va en el agua: se ve que corre hacia arriba
+      for (let i = 0; i < 16; i++) {
+        const v = (azar(i * 5 + b, 62) + t * (0.55 + 0.2 * azar(i, 63))) % 1
+        if (v * H > y1) continue
+        const r = rt * (0.14 + 0.16 * azar(i, 64))
+        M.bulto(
+          [x + rt * 0.5 * Math.sin(i * 2.4 + v * 9), v * H, rt * 0.34],
+          ejes([0, 1, 0], r, r * 1.5),
+          { t: 10, c: col('#d8f6ff'), luz: 0.9 },
+          5,
+          7
+        )
+      }
+      M.bulto([x, y1, 0], ejes([0, 1, 0], rt * 0.84, rt * 0.55), { t: 10, c: col('#bdeeff'), luz: 0.6 }, 6, 9)
+    }
+  }
+  for (let i = m; i < M.nv; i++) M.p[i * 3 + 2] += z0
+  for (let i = w; i < W.nv; i++) W.p[i * 3 + 2] += z0
+}
 /** Hierbas cortadas en ramo: tallos juntos y hojas abiertas. `corta` les quita la punta; `mustia` las dobla. La base es el corte. */
-function ramo({ M, a }: Lienzos, c: Cosa, ancha = false) {
+function ramo(l: Lienzos, c: Cosa, ancha = false) {
+  const { M, a } = l
+  talloAbierto(l, c.abre, c.tapa, c.s)
   const quieto: Aire = { ...a, fuerza: a.fuerza * 0.25 }
   for (let i = 0; i < 30; i++) {
     const az = i * 2.39996
@@ -811,6 +1021,7 @@ function ramo({ M, a }: Lienzos, c: Cosa, ancha = false) {
       { t: 4, c: col('#9fce78'), c2: col('#e8efc0'), luz: 0.6, brillo: 0.55, s: i },
       (k) => (k ? 0 : 0.9)
     )
+    M.bulto(b, ejes([0, 1, 0], 0.0155, 0.004), { t: 4, c: col('#dfe8b0'), luz: 0.5, brillo: 0.6 }, 5, 8)
     if (c.corta < 1) {
       const e = c.corta
       const f: V = [b[0] * (1 + e * 2.5) + e * 0.15, b[1] - 0.16 - e * 0.55, b[2] * (1 + e * 2.5)]
@@ -824,7 +1035,7 @@ function ramo({ M, a }: Lienzos, c: Cosa, ancha = false) {
     ramita(
       M,
       v,
-      [Math.cos(az) * 0.42 * q, 1, Math.sin(az) * 0.42 * q],
+      [Math.cos(az) * 0.5 * q, 1, Math.sin(az) * 0.5 * q],
       0.92 * (0.8 + 0.3 * azar(i, 5)),
       1,
       i + c.s * 40,
@@ -928,38 +1139,45 @@ function hielo({ T, W }: Lienzos, c: Cosa) {
     )
   }
 }
+/** Un cuchillo de cocinero: la hoja ancha con su filo claro, el mango con remaches. El filo mira abajo y la punta, a la izquierda. */
 function cuchillo({ M }: Lienzos, c: Cosa) {
-  M.tela(
+  const L = 1.75
+  const hoja = (z: number) =>
+    M.tela(
+      26,
+      9,
+      (i, j, o) => {
+        const v = i / 25
+        const u = j / 8
+        const lomo = 0.14 - 0.13 * paso(0.5, 1, v) ** 1.6
+        const filo = -0.27 + 0.26 * paso(0.42, 1, v) ** 2
+        o[0] = -v * L
+        o[1] = mez(lomo, filo, u)
+        o[2] = z * (1 - paso(0.72, 1, u)) * (1 - 0.6 * v)
+        o[3] = v
+        o[4] = u
+      },
+      { ...METAL('#8b979f'), c2: col('#ffffff'), luz: 0.16 },
+      false,
+      // el brillo de la ventana le cruza la hoja de lado, y el filo va claro
+      (i, j) => (j > 5 ? 1 : 0.15 + 0.85 * Math.exp(-(((i / 25 - 0.34 - j * 0.02) / 0.11) ** 2)) + 0.05 * j)
+    )
+  hoja(0.022)
+  hoja(-0.022)
+  caja(M, [-0.06, -0.26, -0.03], [0.05, 0.15, 0.03], METAL('#c9ced3'), 0.012)
+  const mango: V[] = Array.from({ length: 12 }, (_, i) => [0.04 + i * 0.078, 0.06 - 0.05 * Math.sin((i / 11) * 2.6), 0])
+  M.tubo(
+    mango,
+    (q) => 0.088 + 0.014 * Math.sin(q * 6.3) + 0.018 * q,
     16,
-    7,
-    (i, j, o) => {
-      const v = i / 15
-      const u = j / 6
-      const H = 0.2 * (1 - paso(0.55, 1, v) * 0.97)
-      o[0] = -v * 1.35
-      o[1] = 0.1 - u * H + 0
-      o[2] = 0.018 * (1 - u)
-      o[3] = v
-      o[4] = u
-    },
-    METAL('#d5d9dd')
+    { t: 19, c: col(c.color ?? '#4a2416'), brillo: 0.7, s: 0 },
+    undefined,
+    (_, a) => 1 - 0.3 * Math.abs(Math.sin(a))
   )
-  M.tela(
-    16,
-    7,
-    (i, j, o) => {
-      const v = i / 15
-      const u = j / 6
-      const H = 0.2 * (1 - paso(0.55, 1, v) * 0.97)
-      o[0] = -v * 1.35
-      o[1] = 0.1 - u * H
-      o[2] = -0.018 * (1 - u)
-      o[3] = v
-      o[4] = u
-    },
-    METAL('#d5d9dd')
-  )
-  caja(M, [0, -0.05, -0.05], [0.72, 0.11, 0.05], { t: 19, c: col(c.color ?? '#6b3a22'), brillo: 0.4 }, 0.04)
+  M.bulto(mango[11], ejes([1, 0, 0], 0.08, 0.05), { t: 19, c: col(c.color ?? '#4a2416'), brillo: 0.7 }, 8, 14)
+  for (const i of [2, 5, 8])
+    for (const z of [-1, 1])
+      M.bulto(mas(mango[i], [0, 0, z * 0.07]), ejes([0, 0, 1], 0.022, 0.02), METAL('#d9c48a'), 6, 10)
 }
 function tabla({ M }: Lienzos, c: Cosa) {
   caja(M, [-1.15, 0, -0.62], [1.15, 0.09, 0.62], { t: 19, c: col(c.color ?? '#c88f52'), brillo: 0.25 }, 0.03)
@@ -1140,71 +1358,142 @@ function zanahoriaSuelta({ M, a }: Lienzos, c: Cosa) {
       0.2 + c.mustia
     )
 }
-/** El refrigerador abierto: por dentro blanco, con luz y repisas de vidrio. La repisa del medio queda en y = 0. */
-function refri({ M, T }: Lienzos, c: Cosa) {
-  const b: Tinta = { t: 14, c: col('#eef3f4'), brillo: 0.45, s: 7 }
+/** Otra cosa del catálogo, puesta dentro de la que se dibuja. */
+function pon(l: Lienzos, es: string, p: V, o: Partial<Cosa> = {}) {
+  cosa(l, es, {
+    p,
+    k: 1,
+    giro: 0,
+    vuelca: 0,
+    lleno: 0,
+    corte: 0,
+    tapa: 0,
+    abre: 0,
+    mustia: 0,
+    corta: 0,
+    moja: 0,
+    hierve: 0,
+    s: 3,
+    liquido: '#9fd0e8',
+    ...o
+  })
+}
+/** El refrigerador abierto, con lo de una casa: repisas de vidrio, el cajón de las verduras, la luz de arriba y la puerta con sus
+ *  huevos y botellas. La repisa del medio queda en y = 0. */
+function refri(l: Lienzos, c: Cosa) {
+  const { M, T } = l
+  const b: Tinta = { t: 14, c: col('#dfe9ec'), brillo: 0.5, s: 7 }
+  const d: Tinta = { ...b, c: col('#a9c3cf'), brillo: 0.35 }
   const [w, y0, y1, zf, zb] = [1.5, -2.6, 3.6, 0.35, -1.7]
   const e = 0.16
-  caja(M, [-w - e, y0, zb - e], [w + e, y1, zb], b)
-  for (const s of [-1, 1]) caja(M, [s > 0 ? w : -w - e, y0, zb], [s > 0 ? w + e : -w, y1, zf], b, 0.05)
+  caja(M, [-w - e, y0, zb - e], [w + e, y1, zb], d)
+  for (const s of [-1, 1]) {
+    caja(M, [s > 0 ? w + 0.03 : -w - e, y0, zb], [s > 0 ? w + e : -w - 0.03, y1, zf], b, 0.05)
+    caja(M, [s > 0 ? w : -w - 0.04, y0, zb], [s > 0 ? w + 0.04 : -w, y1, zf - 0.06], d, 0.01)
+    for (let i = 0; i < 9; i++) {
+      const y = -2.1 + i * 0.66
+      caja(
+        M,
+        [s > 0 ? w - 0.05 : -w, y, zb],
+        [s > 0 ? w : -w + 0.05, y + 0.05, zf - 0.2],
+        { ...d, c: col('#c4d8e0') },
+        0.02
+      )
+    }
+  }
+  for (let i = 0; i < 9; i++)
+    caja(M, [-1.32 + i * 0.31, y0, zb - 0.01], [-1.16 + i * 0.31, y1, zb + 0.035], { ...d, c: col('#b9d0da') }, 0.02)
   caja(M, [-w - e, y1, zb - e], [w + e, y1 + 0.18, zf], b, 0.05)
-  caja(M, [-w, y0, zb], [w, y0 + 0.12, zf], b)
-  for (const y of [-0.06, -1.5, 2.4]) {
+  caja(M, [-w, y0, zb], [w, y0 + 0.12, zf], d)
+  for (const y of [-0.06, 2.3]) {
     caja(T, [-w, y, zb + 0.05], [w, y + 0.05, zf - 0.12], { t: 30, c: col('#d6efe9'), brillo: 1, s: 3 }, 0.01)
     caja(M, [-w, y - 0.03, zf - 0.13], [w, y + 0.07, zf - 0.07], { t: 15, c: col('#cfd6da'), brillo: 0.8 }, 0.02)
   }
-  caja(M, [-0.75, y1 - 0.1, -0.5], [0.75, y1 - 0.02, 0.05], { t: 23, c: col('#f4fbff'), luz: 1.4 }, 0.02)
-  // Lo de la casa, atrás: un refrigerador vacío no es de nadie.
-  const bote = (x: number, y: number, z: number, k: number, r: number, tono: string, cuello = 0.5) =>
+  // la luz, arriba y en los cantos
+  caja(M, [-0.85, y1 - 0.1, -0.7], [0.85, y1 - 0.02, 0.05], { t: 23, c: col('#eafaff'), luz: 1.5 }, 0.02)
+  for (const s of [-1, 1])
+    caja(
+      M,
+      [s * 1.43 - 0.02, 0.15, zb + 0.06],
+      [s * 1.43 + 0.02, 2.1, zb + 0.1],
+      { t: 23, c: col('#dff6ff'), luz: 0.9 },
+      0.01
+    )
+  // el cajón de las verduras
+  caja(T, [-1.42, -1.7, -1.5], [1.42, -0.42, 0.18], { t: 30, c: col('#cfeaf2'), brillo: 1, s: 3 }, 0.06)
+  caja(M, [-1.44, -0.44, 0.1], [1.44, -0.34, 0.24], { t: 14, c: col('#eef5f6'), brillo: 0.7 }, 0.03)
+  for (let i = 0; i < 4; i++)
+    pon(l, 'zanahoria', [-0.95 + 0.06 * i, -1.5 + 0.17 * i, -0.3 - 0.2 * (i % 2)], { giro: 0.2 * i, s: i })
+  for (let i = 0; i < 5; i++)
+    pon(l, 'tomate', [0.25 + 0.5 * (i % 3), -1.6 + 0.42 * Math.floor(i / 3), -0.35 - 0.3 * (i % 2)], { k: 0.9, s: i })
+  // las repisas
+  const bote = (x: number, y: number, z: number, k: number, r: number, tono: string, tapa: string) => {
     M.tubo(
-      Array.from({ length: 16 }, (_, i): V => [x, y + (k * i) / 15, z]),
-      (v) => r * (v < 0.05 ? 0.9 : v < 0.66 ? 1 : v < 0.84 ? mez(1, cuello, paso(0.66, 0.84, v)) : cuello),
+      Array.from({ length: 18 }, (_, i): V => [x, y + (k * i) / 17, z]),
+      (v) => r * (v < 0.04 ? 0.9 : v < 0.7 ? 1 : mez(1, 0.5, paso(0.7, 0.88, v))),
+      26,
+      { t: 14, c: col(tono), brillo: 0.75 }
+    )
+    M.tubo(
+      [0, 0.5, 0.98, 1].map((q): V => [x, y + k + 0.13 * q, z]),
+      (q) => (q > 0.99 ? 0.001 : r * 0.56),
       22,
-      { t: 14, c: col(tono), brillo: 0.6 }
+      { t: 14, c: col(tapa), brillo: 0.6 }
     )
-  const bola = (x: number, y: number, z: number, r: number, tono: string) =>
-    M.bulto(
-      [x, y + r * 0.95, z],
-      [
-        [r, 0, 0],
-        [0, r * 0.95, 0],
-        [0, 0, r]
-      ],
-      { t: 22, c: col(tono), brillo: 0.35 },
-      14,
-      20
+  }
+  const caja_ = (x: number, y: number, z: number, an: number, al: number, tono: string, tapa: string) => {
+    caja(M, [x - an, y, z - an * 0.7], [x + an, y + al, z + an * 0.7], { t: 14, c: col(tono), brillo: 0.6 }, 0.05)
+    caja(
+      M,
+      [x - an - 0.03, y + al - 0.02, z - an * 0.7 - 0.03],
+      [x + an + 0.03, y + al + 0.07, z + an * 0.7 + 0.03],
+      { t: 14, c: col(tapa), brillo: 0.6 },
+      0.03
     )
-  bote(1.12, 0, -1.25, 1.35, 0.23, '#f4efe2', 0.55)
-  bote(-1.2, 0, -1.3, 0.78, 0.22, '#c9523a', 0.9)
-  bote(-0.98, 0, -1.05, 0.56, 0.17, '#d9a441', 0.9)
-  for (const [x, y, z] of [
-    [0.5, 0, -1.35],
-    [0.78, 0, -1.2],
-    [0.64, 0.3, -1.3]
-  ])
-    bola(x, y, z, 0.17, '#ef8f2c')
-  bote(-0.9, 2.45, -1.1, 0.62, 0.26, '#6f9a58', 0.92)
-  bote(0.95, 2.45, -1.15, 0.5, 0.3, '#e8d9b0', 0.96)
-  for (let i = 0; i < 4; i++) bola(-1.1 + i * 0.37, -1.45, -1.15 + 0.12 * (i % 2), 0.18, i % 2 ? '#d8402c' : '#e2573a')
-  bote(1.05, -1.45, -1.1, 0.85, 0.24, '#7fa39a', 0.6)
+  }
+  bote(1.18, 0, -1.2, 1.3, 0.24, '#f6efdf', '#3f8fc4')
+  bote(-1.14, 0, -1.15, 0.72, 0.25, '#a8321e', '#d9b458')
+  bote(-0.66, 0, -1.42, 0.56, 0.2, '#d9a02a', '#f2ead8')
+  caja_(0.62, 0, -1.42, 0.3, 0.34, '#5f9fb8', '#e9f3f5')
+  caja_(0.6, 0.41, -1.42, 0.27, 0.26, '#d98a4a', '#f6ead6')
+  pon(l, 'limon', [0.88, 0, -0.62], { k: 0.62, s: 4 })
+  pon(l, 'limon', [1.24, 0, -0.5], { k: 0.6, giro: 1.2, s: 6 })
+  caja_(-0.85, 2.36, -1.0, 0.45, 0.4, '#c9523a', '#f6ead6')
+  bote(0.05, 2.36, -1.2, 0.8, 0.2, '#7fa84a', '#2f5f3a')
+  for (let i = 0; i < 3; i++) pon(l, 'naranja', [0.62 + 0.34 * i, 2.36, -0.9 - 0.2 * (i % 2)], { k: 0.55, s: i })
   const an = mez(0.02, 1.95, c.abre)
   const P = (x: number, y: number, z: number): V => [
     w + e + x * -Math.cos(an) + z * Math.sin(an),
     y,
     zf + 0.02 + x * Math.sin(an) + z * Math.cos(an)
   ]
-  const v0 = M.nv
-  caja(M, [0, y0, 0], [2 * (w + e), y1 + 0.18, 0.18], { ...b, c: col(c.color ?? '#d9ece6') }, 0.06)
-  for (const y of [-1.7, -0.2, 1.3])
-    caja(M, [0.2, y, -0.42], [2 * (w + e) - 0.2, y + 0.3, -0.02], { ...b, c: col('#e2edf0') }, 0.04)
-  for (let i = v0; i < M.nv; i++) {
-    const q = P(M.p[i * 3], M.p[i * 3 + 1], M.p[i * 3 + 2])
-    const nx = M.n[i * 3]
-    const nz = M.n[i * 3 + 2]
-    M.p.set(q, i * 3)
-    M.n[i * 3] = -nx * Math.cos(an) + nz * Math.sin(an)
-    M.n[i * 3 + 2] = nx * Math.sin(an) + nz * Math.cos(an)
+  const v0 = [M.nv, T.nv, l.W.nv]
+  const A = 2 * (w + e)
+  caja(M, [0, y0, 0], [A, y1 + 0.18, 0.18], { ...b, c: col(c.color ?? '#c9ded9') }, 0.06)
+  caja(M, [0.12, y0 + 0.15, -0.07], [A - 0.12, y1, 0.01], d, 0.04)
+  for (const y of [-1.7, -0.2, 1.3]) {
+    caja(M, [0.2, y, -0.5], [A - 0.2, y + 0.06, -0.02], { ...d, c: col('#c4d8e0') }, 0.02)
+    caja(T, [0.2, y + 0.05, -0.5], [A - 0.2, y + 0.34, -0.46], { t: 30, c: col('#d6efe9'), brillo: 1, s: 3 }, 0.02)
   }
+  for (let i = 0; i < 6; i++) pon(l, 'huevo', [0.5 + 0.4 * i, 1.36, -0.26], { k: 0.72, s: i })
+  bote(0.55, -0.14, -0.26, 0.95, 0.17, '#8a2f1e', '#f2ead8')
+  bote(1.0, -0.14, -0.26, 0.75, 0.17, '#e2b23a', '#c9402c')
+  bote(1.5, -0.14, -0.26, 1.05, 0.19, '#5f8f4a', '#f2ead8')
+  pon(l, 'botella', [2.15, -0.14, -0.26], { k: 0.66, lleno: 0.9, liquido: '#e08a2a', tapa: 1 })
+  bote(0.7, -1.64, -0.26, 1.15, 0.2, '#f6efdf', '#c9402c')
+  bote(1.3, -1.64, -0.26, 1.1, 0.19, '#3f7f9a', '#e9f3f5')
+  for (const [L, n] of [
+    [M, v0[0]],
+    [T, v0[1]],
+    [l.W, v0[2]]
+  ] as [Malla, number][])
+    for (let i = n; i < L.nv; i++) {
+      L.p.set(P(L.p[i * 3], L.p[i * 3 + 1], L.p[i * 3 + 2]), i * 3)
+      const nx = L.n[i * 3]
+      const nz = L.n[i * 3 + 2]
+      L.n[i * 3] = -nx * Math.cos(an) + nz * Math.sin(an)
+      L.n[i * 3 + 2] = nx * Math.sin(an) + nz * Math.cos(an)
+    }
 }
 /** El fregadero partido por la mitad: la tina, el desagüe y el tubo con su curva, donde se queda agua. */
 function desague({ M, W, t }: Lienzos, c: Cosa) {
@@ -1514,9 +1803,9 @@ export function cuarto(M: Malla, pared: string, mesa: string, liso: boolean) {
   ] as [V, V][])
     caja(M, a, b, ma, 0.02)
   const mes: Tinta = {
-    t: mesa === 'madera' ? 19 : 22,
-    c: col(mesa === 'madera' ? '#b5773f' : mesa === 'oscura' ? '#4a4643' : '#b8a88f'),
-    brillo: 0.55,
+    t: mesa === 'madera' ? 28 : 27,
+    c: col(mesa === 'madera' ? '#a8642f' : mesa === 'oscura' ? '#3a3633' : '#8d7a66'),
+    brillo: mesa === 'madera' ? 0.5 : 0.85,
     s: 5
   }
   M.tela(
@@ -1556,7 +1845,7 @@ export function cuarto(M: Malla, pared: string, mesa: string, liso: boolean) {
     },
     mes
   )
-  const mu: Tinta = { t: 19, c: col('#3f6f68'), brillo: 0.35, s: 4 }
+  const mu: Tinta = { t: 19, c: col('#2f5750'), brillo: 0.35, s: 4 }
   for (let i = 0; i < 6; i++) {
     caja(M, [-3.6 + i * 1.47, -3.4, 1.1], [-2.17 + i * 1.47, -0.2, 1.3], mu, 0.03)
     M.tubo(
@@ -1633,4 +1922,68 @@ export function cuarto(M: Malla, pared: string, mesa: string, liso: boolean) {
       14
     )
   }
+  fondo(M, z)
+}
+/** Lo que hay al fondo de la mesa: nadie cocina en una mesa vacía. Casi siempre se ve borroso. */
+function fondo(M: Malla, z: number) {
+  const nada = new Malla(9000)
+  const l: Lienzos = { M, T: nada, W: nada, a: { t: 0, fuerza: 0, seco: 0 }, t: 0 }
+  const tablon = (x: number, an: number, al: number, tono: string, g: number) => {
+    const v0 = M.nv
+    caja(M, [-an, 0, 0], [an, al, 0.07], { t: 19, c: col(tono), brillo: 0.35, s: 3 }, 0.1)
+    M.tubo(
+      [
+        [0, al - 0.02, 0.035],
+        [0, al + 0.2, 0.035],
+        [0, al + 0.36, 0.035]
+      ],
+      (q) => 0.09 + 0.03 * q,
+      14,
+      { t: 19, c: col(tono), brillo: 0.35 }
+    )
+    for (let i = v0; i < M.nv; i++) {
+      const [X, Y, Z] = [M.p[i * 3], M.p[i * 3 + 1], M.p[i * 3 + 2]]
+      M.p.set([x + X + Y * g, Y, z + 0.42 - Y * 0.17 + Z], i * 3)
+    }
+  }
+  tablon(1.5, 0.55, 1.35, '#a86a38', 0.03)
+  tablon(1.95, 0.42, 1.0, '#c98f54', -0.04)
+  // el bote de las cucharas
+  const P: Perfil = curva(
+    [
+      [0.001, 0],
+      [0.26, 0.01],
+      [0.3, 0.3],
+      [0.27, 0.62],
+      [0.3, 0.72],
+      [0.26, 0.7],
+      [0.24, 0.5]
+    ],
+    4
+  )
+  const v0 = M.nv
+  torno(M, P, { t: 14, c: col('#e6dcc6'), brillo: 0.8 }, 30)
+  for (const [i, tono] of ['#b9793f', '#d0a063', '#8a4f2a', '#c2c6c9'].entries()) {
+    const a = i * 1.7 + 0.4
+    const p: V = [Math.cos(a) * 0.34, 1.35 + 0.16 * (i % 2), Math.sin(a) * 0.2]
+    M.tubo([[Math.cos(a) * 0.05, 0.2, 0], entre([0, 0.2, 0], p, 0.6), p], () => 0.03, 7, {
+      t: 19,
+      c: col(tono),
+      brillo: 0.3
+    })
+    M.bulto(p, ejes(uni([p[0], 1.2, p[2]]), 0.12, 0.19, 0.04), { t: 19, c: col(tono), brillo: 0.4 }, 9, 14)
+  }
+  for (let i = v0; i < M.nv; i++) {
+    M.p[i * 3] -= 0.55
+    M.p[i * 3 + 2] += z + 0.5
+  }
+  // el frutero y una maceta en la ventana
+  pon(l, 'bol', [3.3, 0, z + 0.85], { k: 1.1, color: '#c9532f' })
+  for (const [i, es] of ['naranja', 'limon', 'manzana', 'naranja'].entries())
+    pon(l, es, [3.3 + [-0.28, 0.27, 0.02, 0.1][i], [0.26, 0.28, 0.5, 0.24][i], z + 0.85 + [0, 0.05, 0, 0.3][i]], {
+      k: 0.72,
+      s: i + 2
+    })
+  pon(l, 'maceta', [-2.75, 0.9, z + 0.22], { k: 0.5 })
+  pon(l, 'ramo_albahaca', [-2.75, 1.15, z + 0.22], { k: 0.85 })
 }

@@ -388,49 +388,76 @@ export function ramita(
   const c = seca(tono, a, s)
   const cl = seca(entre(col('#8cc765'), col('#a3a668'), mustia), a, s)
   M.tubo(q, (u) => 0.0135 * (1 - 0.5 * u), 6, { t: 4, c: cl, luz: 0.5, brillo: 0.5, s })
+  const oscuro = seca(entre(col('#256b2a'), col('#8d9046'), mustia * 0.75), a, s)
   const hoja = (b: V, az: number, tam: number, sube: number, gg: number, k: number) => {
     const f = uni([Math.cos(az), sube - mustia * 1.1, Math.sin(az)] as V)
     const la = uni(cruz(f, [0, 1, 0.01]))
     const ar = uni(cruz(la, f))
-    const nr = 6
-    const nt = 15
-    // tres lóbulos con dientes: una hoja plana que se abre en abanico
+    const nr = ancha ? 6 : 4
+    const nt = ancha ? 15 : 21
+    // en abanico: la albahaca, entera; el cilantro, en tres lóbulos hondos y cada uno con sus dientes
     M.tela(
       nr,
       nt,
       (i, j, o) => {
         const r = i / (nr - 1)
-        const th = ((j / (nt - 1)) * 2 - 1) * (ancha ? 1.0 : 1.5)
+        const th = ((j / (nt - 1)) * 2 - 1) * (ancha ? 1.0 : 1.55)
         const lo = ancha
           ? Math.cos(th * 1.2)
-          : (0.55 + 0.45 * Math.abs(Math.cos(th * 2.1))) * (1 + 0.16 * Math.cos(th * 11))
+          : (0.5 + 0.5 * Math.abs(Math.cos(th * 1.9)) ** 0.8) * (0.9 + 0.13 * Math.cos(th * 11.4))
         const R = tam * r * lo * mez(0.35, 1, gg)
         const x = R * Math.cos(th)
-        const y = R * Math.sin(th) * mez(0.3, 1, gg) * (1 - 0.5 * mustia)
-        const z = -0.35 * r * r * tam * (0.4 + mustia * 1.8) + 0.06 * tam * Math.sin(th * 5 + s + k) * r
+        const y = R * Math.sin(th) * mez(0.3, 1, gg) * (1 - (ancha ? 0.5 : 0.25) * mustia)
+        // mustia, cada lóbulo cuelga y se enrolla por su lado
+        const z =
+          -0.35 * r * r * tam * (0.4 + mustia * (ancha ? 1.8 : 0.5)) +
+          (0.09 + (ancha ? 0 : 0.2 * mustia)) * tam * Math.sin(th * (5 - 2 * mustia) + s + k) * r
         for (let n = 0; n < 3; n++) o[n] = b[n] + f[n] * x + la[n] * y + ar[n] * z
         o[3] = (j / (nt - 1)) * 2 - 1
         o[4] = r
       },
-      { t: 2, c, c2: seca(col('#b9dc6c'), a, s), luz: 0.95, brillo: 0.3, s: azar(s + k, 5) },
+      {
+        t: 2,
+        c: ancha ? c : entre(oscuro, c, azar(s * 3 + k, 8) ** 0.7),
+        c2: seca(col('#b9dc6c'), a, s),
+        luz: 0.95,
+        brillo: 0.35,
+        s: azar(s + k, 5)
+      },
       false,
-      (i) => 0.3 * (1 - i / 5)
+      (i) => 0.3 * (1 - i / (nr - 1))
     )
   }
   const az = Math.atan2(d[2], d[0]) + s
-  hoja(q[n - 1], az, 0.17 * mez(0.5, 1, g) * (ancha ? 1.3 : 1), 0.65, g, 0)
+  // Cada rama acaba en tres hojitas; una sola, grande, en la albahaca.
+  const brote = (b: V, dir: V, A: number, tam: number, gg: number, k: number) => {
+    if (ancha) return hoja(b, A, tam, 0.55, gg, k)
+    for (const [n, l] of [0, 1, -1].entries()) {
+      const e = mas(b, uni([Math.cos(A + l * 1.15), dir[1], Math.sin(A + l * 1.15)] as V), tam * (l ? 0.42 : 0.75) * gg)
+      M.tubo([b, e], () => 0.005, 4, { t: 4, c: cl, luz: 0.5 })
+      hoja(
+        e,
+        A + l * (0.95 + 0.3 * azar(s + n, k)),
+        tam * (l ? 0.72 : 0.86),
+        0.45 + 0.5 * azar(s + n, k + 3),
+        gg,
+        k * 3 + n
+      )
+    }
+  }
+  brote(q[n - 1], [0, 0.9 - mustia, 0], az, 0.15 * mez(0.5, 1, g) * (ancha ? 1.45 : 1), g, 0)
   for (const [k, l] of [
     [7, 1],
-    [7, -1],
+    [6, -1],
     [5, 1],
-    [5, -1]
+    [4, -1]
   ] as const) {
     const gg = lim(g * 1.3 - (8 - k) * 0.1)
     if (gg <= 0) continue
     const A = az + l * (1.2 + 0.5 * azar(s, k))
-    const e = mas(q[k], uni([Math.cos(A), 0.7 - mustia, Math.sin(A)] as V), 0.13 * gg)
+    const e = mas(q[k], uni([Math.cos(A), 0.7 - mustia, Math.sin(A)] as V), 0.15 * gg)
     M.tubo([q[k], e], () => 0.007, 4, { t: 4, c: cl })
-    hoja(e, A, 0.14 * (ancha ? 1.3 : 1) * mez(0.6, 1, azar(s, k + 7)), 0.5, gg, k)
+    brote(e, [0, 0.5 - mustia, 0], A, 0.125 * (ancha ? 1.45 : 1) * mez(0.7, 1, azar(s, k + 7)), gg, k)
   }
 }
 /** Una mata de hierbas: cilantro, perejil, o albahaca con `ancha`. */

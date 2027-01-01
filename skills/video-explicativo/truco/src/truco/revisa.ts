@@ -14,6 +14,8 @@ const PUNTOS = ['nodulo', 'raiz', 'semilla', 'suelo', 'hoja', 'agua', 'pared', '
 const DE_COSA = ['es', 'x', 'z', 'talla', 'color', 'giro', 'sobre', 'liquido', 'lleno', 'etapa', 'mustia']
 /** Lo más que una misma toma aguanta quieta, en segundos. */
 export const LARGO = 5.6
+/** Un paso que lleva varias tomas por dentro aguanta un poco más. */
+export const aguanta = (plan: Plan, i: number) => LARGO * (plan.tomas[i].medio.length > 1 ? 1.25 : 1)
 const lista = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : x === undefined ? [] : [String(x)])
 
 /** Las faltas de escritura: claves, nombres y lo que cada paso pide. No hace falta saber los segundos. */
@@ -104,8 +106,10 @@ export function vista(doc: Doc): { fallos: string[]; avisos: string[]; plan: Pla
       fallos.push(
         `${nombre(p, i)} dura ${D.toFixed(1)} s y no se alcanza a ver: necesita ${min} s (más palabras o otro paso)`
       )
-    if (D > LARGO * (1 + ho) + (i === doc.pasos.length - 1 ? 1.5 : 0))
-      fallos.push(`${nombre(p, i)} dura ${D.toFixed(1)} s sin que cambie nada: pártelo en dos pasos (tope ${LARGO} s)`)
+    if (D > aguanta(plan, i) * (1 + ho) + (i === doc.pasos.length - 1 ? 1.5 : 0))
+      fallos.push(
+        `${nombre(p, i)} dura ${D.toFixed(1)} s sin que cambie nada: pártelo en dos pasos (tope ${aguanta(plan, i)} s)`
+      )
     const a = doc.pasos[i - 1]
     if (a && a.paso === p.paso && a.cosa === p.cosa && a.que === p.que && p.paso !== 'crece')
       fallos.push(`${nombre(p, i)} repite el paso de antes: cambia qué se ve`)
@@ -173,7 +177,9 @@ export function vista(doc: Doc): { fallos: string[]; avisos: string[]; plan: Pla
   doc.pasos.forEach((p, i) => {
     const t = Math.min(p.z - 0.1, doc.dura - 1.4)
     const s = plan.ser(p.cosa ?? p.en)
-    if (!s || t < p.a || s.desde > t || p.paso === 'adentro' || p.paso === 'corte') return
+    // un paso de varias tomas termina de cerca a propósito: ahí la cosa entera no cabe
+    if (!s || t < p.a || s.desde > t || p.paso === 'adentro' || p.paso === 'corte' || plan.tomas[i].medio.length > 1)
+      return
     const q = plan.donde(s, t)
     const alto = s.planta ? PLANTAS[s.c.es].alto * s.g.en(t) * 0.4 : (COSAS[s.c.es]?.alto ?? 1) * s.k * 0.5
     const [x, y] = proyecta(plan.camara(t), asp, [q[0], q[1] + alto, q[2]])

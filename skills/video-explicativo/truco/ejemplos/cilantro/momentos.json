@@ -2,7 +2,7 @@
   "aspecto": "truco",
   "portada_titulo": "Cilantro fresco",
   "portada_momento": 4,
-  "lugar": {"es": "cocina", "pared": "azulejo", "mesa": "piedra"},
+  "lugar": {"es": "cocina", "pared": "terracota", "mesa": "oscura"},
   "cosas": {
     "vaso": {"es": "vaso", "x": 0, "lleno": 0.5},
     "ramo": {"es": "ramo", "x": 0},
@@ -13,13 +13,13 @@
   },
   "momentos": [
     {"palabra": "Mete", "paso": "gancho", "cosa": "ramo", "accion": "chapuzon", "en": "vaso", "clave": "en agua", "segundos": 3},
-    {"palabra": "Suelto", "paso": "compara", "cosa": "ramo", "contra": "suelto", "que": "mustia", "hecho": "pierde", "clave": ["marchita", "pierde agua"], "segundos": 3.2, "rotulos": [{"texto": "en agua", "cosa": "ramo", "punto": "hojas"}, {"texto": "suelto", "cosa": "suelto"}]},
+    {"palabra": "Suelto", "paso": "compara", "cosa": "ramo", "contra": "suelto", "que": "mustia", "hecho": "pierde", "clave": ["marchita", "pierde agua"], "segundos": 3.6, "rotulos": [{"texto": "en agua", "cosa": "ramo", "punto": "hojas"}, {"texto": "suelto", "cosa": "suelto"}]},
     {"palabra": "Córtale", "paso": "corta", "cosa": "ramo", "con": "cuchillo", "clave": "la punta", "segundos": 2},
     {"palabra": "Ponlo", "paso": "pone", "cosa": "ramo", "en": "vaso", "clave": "vaso con agua", "segundos": 2.2},
-    {"palabra": "Por ahí", "paso": "adentro", "cosa": "ramo", "que": "tallos", "hecho": "sube", "clave": "sube", "segundos": 2.2, "rotulos": [{"texto": "agua", "punto": "tallos"}]},
+    {"palabra": "Por dentro", "paso": "adentro", "cosa": "ramo", "que": "tallos", "hecho": "sube", "clave": ["tubos finísimos", "sube"], "segundos": 4.6, "rotulos": [{"texto": "agua", "punto": "tallos", "desde": 1.1}]},
     {"palabra": "Cúbrelo", "paso": "tapa", "cosa": "vaso", "con": "bolsa", "clave": "bolsa floja", "segundos": 1.9},
     {"palabra": "y llévalo", "paso": "pone", "cosa": "vaso", "en": "refri", "clave": "refri", "segundos": 1.8},
-    {"palabra": "Así aguanta", "paso": "espera", "cosa": "vaso", "dias": 4, "hecho": "dos", "clave": "dos semanas", "segundos": 2.4},
+    {"palabra": "Así aguanta", "paso": "espera", "cosa": "vaso", "dias": 4, "hecho": "guarda", "clave": "más días", "segundos": 2},
     {"palabra": "¿Tú cómo", "paso": "cierre", "cosa": "vaso", "clave": "lo guardas", "segundos": 2, "camara": {"zoom": 1.3, "giro": -0.3}}
   ]
 }

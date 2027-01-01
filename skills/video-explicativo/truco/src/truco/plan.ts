@@ -1,7 +1,7 @@
 /** El plan del video: convierte los pasos de `momentos.json` (ya con sus segundos) en lo que hay, dónde está y cómo va en cada
  *  instante: las cosas, la cámara, la luz, los golpes, los rótulos y lo que suena. Aquí no hay nada de three ni del navegador:
  *  `arma.ts` lo vuelve malla, `escena.ts` lo pinta, y `--revisa` y las pruebas miran las mismas cuentas. */
-import { COSAS, nivel } from './cosas.ts'
+import { anchoOlla, COSAS, nivel, PARED, TALLO } from './cosas.ts'
 import { nodulos } from './plantas.ts'
 import { alto, azar, entre, lim, mas, mez, paso, pista, ponLlano, Va, type V } from './util.ts'
 
@@ -181,12 +181,15 @@ export class Ser {
 export type Golpe = { t: number; p: V; f: number; en: 'tierra' | 'mesa' | 'agua' | 'hondo' }
 export type Cue = [number, string, number]
 export type Ancla = { id: string; paso: number; texto: string; a: number; z: number; punto: (t: number) => V }
-type Toma = { a: number; z: number; de: number[]; hasta: number[] }
+type Toma = { a: number; z: number; de: number[]; hasta: number[]; medio: [number, number[]][] }
+/** Otra toma dentro del mismo paso: en la parte `f` de lo que dura, la cámara llega a mirar `mira` desde `dist`. Sin
+ *  `mira`, sigue en la primera. */
+type Plano = { f: number; mira?: (t: number) => V; dist?: number; giro?: number; alto?: number }
 /** La mascota del huerto en un paso. */
 export type Andar = {
   a: number
   z: number
-  modo: 'suelo' | 'trepa' | 'galeria' | 'no'
+  modo: 'suelo' | 'trepa' | 'galeria' | 'tallo' | 'pared' | 'no'
   x: number
   id?: string
   animo: string
@@ -416,17 +419,18 @@ export class Plan {
           this.arriba.set(id, de)
           if (agua) {
             this.lleva(id, 0.05, t1 + 0.12, { id: agua.id, off: [0, 0.1, 0] }, 0, true, de)
-            this.pega(t1 + 0.06, mas(this.donde(agua, 0), [0, nivel(agua.c.es, 0.6), 0]), 1, 'agua')
+            this.pega(t1 + 0.06, mas(this.donde(agua, 0), [0, nivel(agua.c.es, 0.9), 0]), 1.7, 'agua')
             return
           }
           const hasta: V = o.planta ? [x, y0 + 0.02, 0.07] : [x, y0 + this.hundido(o), o.z]
           this.lleva(id, 0.04, t1, { off: hasta }, 0, true, de)
           this.pega(t1, [x, y0, 0], o.planta ? 0.75 : 1.25)
           if (o.planta) o.semilla = true
-          else if (o.c.es === 'olla_barro') o.corte.a(t1 - 0.05, t1 + 0.35, 1)
+          else if (o.c.es === 'olla_barro') o.corte.a(t1 - 0.02, t1 + 0.14, 1)
         })
         this.va(p, ids.length ? ids : agua ? [agua.id] : [], 'todo', { alto: 0.1 })
-        if (agua) this.va(p, [agua.id, ...ids], 'todo', { alto: 0.12 })
+        if (agua) this.va(p, [agua.id, ...ids], 'todo', { alto: -0.03, giro: 0.24, zoom: 1.15 })
+        else if (!ids.some((x) => this.ser(x)?.planta)) this.va(p, ids, 'todo', { alto: -0.01, giro: 0.2, zoom: 1.3 })
         this.guia(p, 'suelo', ids[0], 'asombro')
         break
       }
@@ -578,10 +582,24 @@ export class Plan {
           cu(a + 0.5, 'burbujas', 0.35)
         } else if (p.que === 'poros') {
           this.suda(s, a - 0.3, z)
+          s.abre.a(a - 0.1, a + 0.3, 1).a(z + 0.2, z + 0.6, 0)
+          s.corta.a(a + D * 0.2, a + D * 0.6, 1).a(z + 0.7, z + 0.71, 0)
           cu(a + 0.3, 'gotas', 0.5)
         } else cu(a + 0.3, 'sube', 0.4)
-        this.va(p, [s.id], `dentro ${p.que}`, { alto: 0.02 })
-        this.guia(p, p.que === 'bacterias' ? 'galeria' : 'no', s.id, 'toca')
+        if (p.que === 'tallos' && s.c.es.startsWith('ramo')) this.porElTallo(p, s)
+        else if (p.que === 'poros') {
+          const en = (x: number, y: number) => (t: number) =>
+            mas(this.enSuLugar(s, t), [(anchoOlla(PARED.y) + x) * s.k, (PARED.y + y) * s.k, 0])
+          this.va(p, [s.id], 'dentro poros', { alto: 0.02 }, {}, [
+            { f: 0.26, mira: en(-0.03, -0.02), dist: 0.66, giro: -0.22, alto: 0.06 },
+            { f: 0.74, mira: en(0.015, 0.05), dist: 0.58, giro: 0.2, alto: -0.02 },
+            { f: 1, mira: en(0.07, 0.06), dist: 1.5, giro: 0.1, alto: 0.04 }
+          ])
+          this.guia(p, 'pared', s.id, 'toca')
+        } else {
+          this.va(p, [s.id], `dentro ${p.que}`, { alto: 0.02 })
+          this.guia(p, p.que === 'bacterias' ? 'galeria' : 'no', s.id, 'toca')
+        }
         break
       }
       case 'compara': {
@@ -601,7 +619,27 @@ export class Plan {
           if (p.que === 'seca') this.plagas.push({ que: 'sol', a: a + 0.1, frena: z + 0.5, z: z + 0.8, id: o.id })
         }
         cu(a + 0.35, 'mustia', 0.45)
-        this.va(p, [s.id, o.id], this.llano ? 'todo' : 'arriba')
+        const cerca = this.llano && !o.planta
+        this.va(
+          p,
+          [s.id, o.id],
+          this.llano ? 'todo' : 'arriba',
+          {},
+          {},
+          cerca
+            ? [
+                { f: lim(1.3 / D, 0.42, 0.62) },
+                { f: 0.72, mira: (t) => this.punto(o, 'caidas', t), dist: 2.1, giro: 0.34, alto: 0.02 },
+                { f: 1, mira: (t) => this.punto(o, 'caidas', t), dist: 1.8, giro: 0.2, alto: 0.08 }
+              ]
+            : []
+        )
+        // Ya comparado, se va entero: no se queda asomado a medias en las tomas que siguen.
+        const sigue = this.doc.pasos.slice(i + 1).some((x) => JSON.stringify(x).includes(`"${o.id}"`))
+        if (cerca && !sigue) {
+          this.lleva(o.id, z, z + 0.4, { off: mas(this.enSuLugar(o, z), [3, 9, 0.3]) }, 0)
+          cu(z, 'aire', 0.3)
+        }
         this.guia(p, 'suelo', o.id, 'pena')
         break
       }
@@ -695,7 +733,14 @@ export class Plan {
         } else this.pega(fp, pf, 0.45)
         if (s.c.es.startsWith('ramo') && agua) s.mustia.a(fp + 0.2, z + 0.6, 0)
         s.vuelca.a(a, a + 0.02, 0)
-        this.va(p, m && !lejos ? [s.id, m.id] : [s.id], 'todo', lejos ? { zoom: 0.8 } : {})
+        if (lejos) s.moja.a(a + 0.5, z + 1.4, 1)
+        this.va(
+          p,
+          m && !lejos ? [s.id, m.id] : [s.id],
+          'todo',
+          lejos ? { zoom: 0.84, giro: 0.16, alto: 0.06 } : agua ? { giro: 0.3, alto: 0.12 } : {},
+          agua ? { alto: 1.08, giro: -0.5, zoom: 0.95 } : {}
+        )
         this.guia(p, 'suelo', s.id, 'mira')
         break
       }
@@ -748,7 +793,7 @@ export class Plan {
         m.lleno.a(t0 + 0.12, z - 0.2, h)
         m.moja.a(t0, z + 1, m.c.es === 'olla_barro' ? 0.8 : 0)
         cu(t0, 'vierte', 0.5)
-        this.va(p, [m.id], 'boca', { alto: 0.12 })
+        this.va(p, [m.id], 'boca', { alto: 0.16 }, { alto: 0.8, zoom: 1.15 })
         this.guia(p, 'suelo', m.id, 'mira')
         break
       }
@@ -769,7 +814,7 @@ export class Plan {
         } else s.tapa.a(a + 0.05, t1, 1)
         this.cues.push([t1, con?.c.es === 'bolsa' ? 'bolsa' : 'tapa', 0.5])
         if (!con) this.golpes.push({ t: t1, p: this.arribaDe(s, t1), f: 0.15, en: 'hondo' })
-        this.va(p, con ? [s.id, con.id] : [s.id], 'boca', { alto: 0.1 })
+        this.va(p, con ? [s.id, con.id] : [s.id], con?.c.es === 'bolsa' ? 'todo' : 'boca', { alto: 0.1 }, { alto: 0.3 })
         this.guia(p, 'suelo', s.id, 'mira')
         break
       }
@@ -794,11 +839,11 @@ export class Plan {
         const q = this.enSuLugar(s, t1)
         if (ramo) {
           s.vuelca.a(a - 0.1, a + 0.3, 1.45)
-          this.lleva(s.id, a - 0.1, a + 0.3, { off: [q[0] + 0.55, alto(0, 0) + 0.2, q[2]] }, 0.5)
+          this.lleva(s.id, a - 0.1, a + 0.3, { off: [q[0] + 0.55, alto(0, 0) + 0.15, q[2] + 0.75] }, 0.5)
           s.vuelca.a(z - 0.25, z + 0.05, 0)
           this.lleva(s.id, z - 0.25, z + 0.1, { off: mas(q, [0, 0.02, 0]) }, 0.5)
         }
-        const c: V = ramo ? [q[0] + 0.66, 0.5, q[2] + 0.02] : [q[0] + 0.55, q[1] + 0.6, q[2] + 0.05]
+        const c: V = ramo ? [q[0] + 0.66, 0.5, q[2] + 0.77] : [q[0] + 0.55, q[1] + 0.6, q[2] + 0.05]
         if (con) {
           this.lleva(
             con.id,
@@ -817,7 +862,25 @@ export class Plan {
         s.corta.a(t1 - 0.01, t1 + (ramo ? 0.5 : 0.03), 1)
         cu(t1, 'corta', 0.6)
         this.golpes.push({ t: t1, p: c, f: 0.3, en: 'mesa' })
-        this.va(p, [s.id], 'todo', { zoom: ramo ? 0.92 : 1.1, alto: 0.2 })
+        this.va(
+          p,
+          [s.id],
+          'todo',
+          { zoom: ramo ? 0.95 : 1.1, alto: 0.2 },
+          {},
+          ramo
+            ? [
+                {
+                  f: lim((t1 - 0.12 - a) / D, 0.2, 0.6),
+                  mira: () => [c[0], 0.24, c[2]],
+                  dist: 3.1,
+                  giro: 0.42,
+                  alto: 0.24
+                },
+                { f: 1, mira: () => [c[0] + 0.05, 0.2, c[2]], dist: 2.2, giro: 0.7, alto: 0.15 }
+              ]
+            : []
+        )
         this.guia(p, 'suelo', s.id, 'asombro')
         break
       }
@@ -907,6 +970,26 @@ export class Plan {
     }
     if (p.sonido) cu(a + 0.1, p.sonido, 0.6)
   }
+  /** La cámara entra por el corte de un tallo, sube con el agua por sus tubos y sale a las hojas. */
+  private porElTallo(p: Paso, s: Ser) {
+    const { a, z } = p
+    const D = z - a
+    const m = this.ser(s.hechos.filter((h) => h.a <= a).at(-1)?.pega)
+    for (const v of [s.abre, m?.corte]) v?.a(a - 0.25, a + 0.3, 1).a(z - 0.05, z + 0.4, 0)
+    s.tapa.a(a + D * 0.14, a + D * 0.78, 1).a(z + 0.5, z + 0.51, 0)
+    const en =
+      (y: number, x = 0) =>
+      (t: number) =>
+        mas(this.enSuLugar(s, t), [x * s.k, y * s.k, TALLO.z * s.k])
+    this.va(p, [s.id], 'dentro tallos', {}, {}, [
+      { f: 0.2, mira: en(0.05, -0.016), dist: 0.56, giro: 0.3, alto: 0.1 },
+      { f: 0.62, mira: en(0.33, -0.022), dist: 0.52, giro: -0.16, alto: 0.02 },
+      { f: 0.78, mira: en(0.5), dist: 0.75, giro: -0.1, alto: -0.08 },
+      { f: 1, mira: en(1.12), dist: 2.3, giro: 0.14, alto: -0.06 }
+    ])
+    this.cues.push([a + D * 0.15, 'burbujas', 0.35])
+    this.guia(p, 'tallo', s.id, 'toca')
+  }
   private vivos(t: number) {
     const v = [...this.seres.values()].filter(
       (s) =>
@@ -964,10 +1047,11 @@ export class Plan {
   }
 
   // ── La cámara ──
-  private pide: { p: Paso; ids: string[]; parte: string; o: Camara }[] = []
-  private va(p: Paso, ids: string[], parte: string, o: Camara = {}) {
+  private pide: { p: Paso; ids: string[]; parte: string; o: Camara; de: Camara; planos: Plano[] }[] = []
+  /** Qué se encuadra en un paso. `de`: por dónde entra la cámara, si no es por donde se queda. */
+  private va(p: Paso, ids: string[], parte: string, o: Camara = {}, de: Camara = {}, planos: Plano[] = []) {
     const k = this.pide.findIndex((q) => q.p === p)
-    const x = { p, ids, parte, o }
+    const x = { p, ids, parte, o, de, planos }
     if (k >= 0) this.pide[k] = x
     else this.pide.push(x)
   }
@@ -1015,7 +1099,7 @@ export class Plan {
       const abre = (): [V, V] => {
         const [m, n] = caja(0)
         const [u, v] = caja(0.6)
-        const w = this.llano || this.doc.mascota === false ? 0 : 0.42
+        const w = this.doc.mascota === false ? 0 : this.llano ? 0.1 : 0.42
         return [
           [Math.min(m[0], u[0]) - w, Math.min(m[1], u[1]), m[2]],
           [Math.max(n[0], v[0]), Math.max(n[1], v[1]) + 0.05, n[2]]
@@ -1027,7 +1111,8 @@ export class Plan {
         b1[0][0] = Math.min(b1[0][0], b0[0][0])
       }
       const crece = p.paso === 'crece'
-      let k0 = this.encuadra(crece ? b1 : b0, g, al, zo)
+      const e = p.camara ? {} : (q?.de ?? {})
+      let k0 = this.encuadra(crece ? b1 : b0, e.giro ?? g, e.alto ?? al, zo * (e.zoom ?? 1))
       let k1 = this.encuadra(b1, g + (g > 0 ? -0.14 : 0.14), al + 0.02, zo * (crece ? 1 : 1.07))
       if (crece) {
         const s = this.encuadra(caja(mez(a, z, 0.25)), g, al, zo)
@@ -1038,7 +1123,15 @@ export class Plan {
           if (c.mira) [k[0], k[1], k[2]] = c.mira
           if (c.dist) k[3] = c.dist * (k === k1 ? 0.95 : 1)
         }
-      this.tomas.push({ a, z, de: k0, hasta: k1 })
+      const medio = (q?.planos ?? []).map(({ f, mira, dist = 3, giro = g, alto = al }): [number, number[]] => {
+        if (!mira) return [f, this.encuadra(b0, g, al + 0.01, zo * 1.04)]
+        const m = mira(mez(a, z, f))
+        const d = dist / (c.zoom && p.camara ? c.zoom : 1)
+        const centro = (this.banda[3] + (this.vertical ? 0.84 : 0.95)) / 2 - 0.5
+        return [f, [m[0], m[1] + centro * ABERTURA * d, m[2], d, giro, alto]]
+      })
+      if (medio.length && medio[medio.length - 1][0] >= 1) k1 = (medio.pop() as [number, number[]])[1]
+      this.tomas.push({ a, z, de: k0, hasta: k1, medio })
     })
   }
   private claves(): [number, ...number[]][] {
@@ -1046,7 +1139,9 @@ export class Plan {
     const k: [number, ...number[]][] = []
     T.forEach((t, i) => {
       const D = t.z - t.a
-      k.push([i ? t.a + Math.min(0.6, D * 0.3) : 0, ...t.de] as [number, ...number[]])
+      const k0 = i ? t.a + Math.min(t.medio.length ? 0.35 : 0.6, D * (t.medio.length ? 0.12 : 0.3)) : 0
+      k.push([k0, ...t.de] as [number, ...number[]])
+      for (const [f, c] of t.medio) k.push([Math.max(k0 + 0.2, t.a + D * f), ...c] as [number, ...number[]])
       k.push([t.z - Math.min(0.16, D * 0.1), ...t.hasta] as [number, ...number[]])
     })
     if (this.lazo) {
@@ -1145,9 +1240,12 @@ export class Plan {
     }
     if (cual === 'agua')
       return mas(p, [0, nivel(es, s.lleno.en(t)) * s.k * 0.7, es === 'olla_barro' ? 0.02 : 0.25 * s.k])
+    if (cual === 'pared' && es === 'olla_barro')
+      return mas(p, [(anchoOlla(PARED.y) - 0.02) * s.k, (PARED.y + 0.03) * s.k, 0.01])
     if (cual === 'pared') return mas(p, [0.5 * s.k, 0.5 * s.k, 0.02])
     if (cual === 'boca' || cual === 'tapa') return mas(p, [0, H, 0.1])
-    if (cual === 'tallos') return mas(p, [0.05, 0.3 * s.k, 0.12])
+    if (cual === 'tallos') return mas(p, [0.018, 0.02 + 0.44 * s.k * s.tapa.en(t), TALLO.z * s.k])
+    if (cual === 'caidas') return mas(p, [-0.2, (1.35 - 0.3 * s.mustia.en(t)) * s.k, 0.3])
     if (cual === 'hojas') return mas(p, [0.1, 1.15 * s.k * (1 - 0.6 * s.mustia.en(t)), 0.2])
     return mas(p, [0, H * 0.5, 0.2 * s.k])
   }
@@ -1158,7 +1256,12 @@ export class Plan {
         const s = this.ser(r.cosa ?? p.cosa ?? p.en)
         if (!s) return
         const a = i || (r.desde ?? 0) > 0 ? p.a + (r.desde ?? Math.min(0.45, D * 0.28) + k * 0.28) : 0
-        const z = Math.max(a + 0.8, p.z - 0.06)
+        // Si el paso cambia de toma, el nombre se va con la suya.
+        const corte = this.tomas[i].medio.find(([f]) => p.a + D * f > a + 0.7)?.[0] ?? 1
+        const z = Math.max(
+          a + 0.8,
+          p.paso === 'adentro' ? p.a + D * (corte < 1 ? 0.74 : 1) - 0.06 : p.a + D * corte - 0.06
+        )
         this.rotulos.push({
           id: `rotulo-${i + 1}-${k + 1}`,
           paso: i,

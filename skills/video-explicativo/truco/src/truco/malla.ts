@@ -4,7 +4,7 @@ import { cruz, lim, uni, type V } from './util.ts'
 
 /** Con qué se pinta (`t`): 0 liso, 1 hoja de maíz, 2 hojita, 3 hoja de calabaza, 4 tallo, 5 raíz, 6 grano, 7 flor, 8 quitina,
  *  9 ojo, 10 lo que brilla solo, 11 a 13 semillas, 14 loza y plástico, 15 metal, 16 tela, 17 esponja, 18 barro, 19 madera,
- *  21 azulejo, 22 piedra de mesa, 23 luz, 24 piel de fruta. En la malla de lo transparente: 20 ala, 30 vidrio, 31 agua,
+ *  21 azulejo, 22 piedra de mesa, 23 luz, 24 piel de fruta, 26 células, 27 granito, 28 tablones. En la malla de lo transparente: 20 ala, 30 vidrio, 31 agua,
  *  32 hielo, 33 bolsa. */
 export type Tinta = { t: number; c: V; luz?: number; brillo?: number; s?: number; c2?: V }
 

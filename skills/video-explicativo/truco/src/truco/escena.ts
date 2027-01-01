@@ -203,12 +203,12 @@ function suelo() {
   return g
 }
 const PAREDES: Record<string, [string, boolean]> = {
-  azulejo: ['#6f9f8b', false],
-  blanca: ['#d9cdb8', false],
-  terracota: ['#c9815a', true],
-  verde: ['#7f9f7a', true],
-  crema: ['#ead9b8', true],
-  azul: ['#6f9db0', false]
+  azulejo: ['#4f8f80', false],
+  blanca: ['#d2c3a8', false],
+  terracota: ['#a8644a', true],
+  verde: ['#5f8560', true],
+  crema: ['#dcc08c', true],
+  azul: ['#3f7592', false]
 }
 export const PARED = Object.keys(PAREDES)
 const CAMPOS = [
@@ -282,7 +282,7 @@ export class Escena {
     ponLlano(ll)
     this.arma = new Arma(plan)
     this.vivas = [this.arma.M, this.arma.T, this.arma.W].map((m) => new Viva(m))
-    this.cam = new THREE.PerspectiveCamera(30, w / h, 0.4, 120)
+    this.cam = new THREE.PerspectiveCamera(30, w / h, 0.15, 120)
     const r = (this.r = new THREE.WebGLRenderer({ canvas: c, antialias: false, preserveDrawingBuffer: true }))
     r.setSize(w, h, false)
     r.autoClear = false
@@ -364,7 +364,7 @@ export class Escena {
     const oscuro = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
     pon(this.so, gv, oscuro)
     if (ll) {
-      const M = new Malla(26000)
+      const M = new Malla(140000)
       const [pa, liso] = PAREDES[plan.doc.lugar.pared ?? 'azulejo'] ?? PAREDES.azulejo
       cuarto(M, pa, plan.doc.lugar.mesa ?? 'piedra', liso)
       pon(this.s, quieta(M), mv, 1)
@@ -405,10 +405,11 @@ export class Escena {
         uF: { value: 5 },
         uAp: { value: 0.02 },
         uT: this.u.uT,
-        uCerca: { value: 0.4 },
+        uCerca: { value: 0.15 },
         uLejos: { value: 120 },
         uVin: { value: 0.55 },
         uTinte: { value: new THREE.Vector3(1, 1, 1) },
+        uColor: { value: ll ? new THREE.Vector2(1.13, 0.4) : new THREE.Vector2(1.2, 0.22) },
         uLetra: {
           value: new THREE.Vector4((B[0] + B[2]) / 2, 1 - (B[1] + B[3]) / 2, (B[2] - B[0]) / 2, (B[3] - B[1]) / 2)
         },
@@ -507,7 +508,7 @@ export class Escena {
       Math.cos(az) * Math.cos(al) * 0.75 + 0.1
     ).normalize()
     u.uSol.value.copy(S)
-    u.uSolC.value.set(r1, g1, b1).multiplyScalar(fu * (P.llano ? 0.56 : 0.82))
+    u.uSolC.value.set(r1, g1, b1).multiplyScalar(fu * (P.llano ? 1.02 : 0.82))
     u.uAz.value = Math.sin(az) * 0.55
     const k = Math.min(2.999, Math.max(0, tono))
     const n = Math.floor(k)
@@ -523,17 +524,23 @@ export class Escena {
     ] as const)
       u[q].value.set(...mc(j)).multiplyScalar(m)
     if (P.llano) {
-      u.uCielo.value.lerp(new THREE.Vector3(0.4, 0.37, 0.32).multiplyScalar(0.35 + 0.22 * fu), 0.6)
-      u.uRebote.value.set(0.34, 0.27, 0.2).multiplyScalar(0.35 + 0.2 * fu)
+      u.uCielo.value.lerp(new THREE.Vector3(0.3, 0.29, 0.27).multiplyScalar(0.3 + 0.2 * fu), 0.6)
+      u.uRebote.value.set(0.34, 0.24, 0.16).multiplyScalar(0.3 + 0.18 * fu)
     }
     const ba = P.llano ? 0 : paso(0.5, -0.5, y)
     if (P.llano) {
-      const ce = paso(3, 1, Math.abs(x - w.lampara[0])) * w.fuerza
-      u.uFoco.value.set(...(ce > 0 ? w.lampara : ([x + 2, y + 3, 3] as V)))
-      u.uFocoC.value.set(0.95, 1, 1).multiplyScalar(2.1 * ce)
+      // Dentro del refrigerador manda su luz, fría; muy de cerca, una lámpara junto a la cámara.
+      const ce = paso(3.6, 1.4, Math.abs(x - w.lampara[0])) * w.fuerza
+      const cerca = paso(2.2, 0.8, d)
+      u.uSolC.value.multiplyScalar(1 - 0.82 * ce)
+      u.uCielo.value.lerp(new THREE.Vector3(0.13, 0.2, 0.27), ce)
+      u.uRebote.value.lerp(new THREE.Vector3(0.1, 0.12, 0.15), ce)
+      u.uFoco.value.set(...(ce > 0 ? w.lampara : ([x - d * 0.5, y + d * 0.6, z + d * 0.7] as V)))
+      if (ce > 0) u.uFocoC.value.set(0.86, 1, 1.1).multiplyScalar(1.5 * ce)
+      else u.uFocoC.value.set(1, 0.9, 0.74).multiplyScalar(0.5 * cerca)
     } else {
       u.uFoco.value.set(x - d * 0.28, y + d * 0.22, d * 0.5)
-      u.uFocoC.value.set(1, 0.8, 0.58).multiplyScalar(mez(0.75, 2.3, ba))
+      u.uFocoC.value.set(1, 0.8, 0.58).multiplyScalar(mez(0.75, 2.3, ba) * (1 - 0.35 * paso(1.3, 0.7, d)))
     }
     u.uFrente.value.set(w.frente, 0, 0.22, w.hayFrente)
     u.uMojado.value = w.mojado
@@ -569,7 +576,7 @@ export class Escena {
     const R = this.mR.uniforms
     R.uF.value = d - 0.05
     R.uAp.value = mez(0.021, 0.0125, paso(6, 15, d)) * (P.llano ? 1.25 : 1)
-    R.uVin.value = mez(P.llano ? 0.34 : 0.26, 0.6, ba)
+    R.uVin.value = mez(P.llano ? 0.3 : 0.26, 0.6, ba)
     R.uLetraK.value.x = letra
     this.revela()
   }

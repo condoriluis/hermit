@@ -1,7 +1,7 @@
 /** Lo que hay en el segundo `t`, hecho malla: las cosas del plan, sus raíces, los bichos, la tierra que salta y las motas de
  *  luz, agua y vapor. Sin three ni navegador: lo usan el pintor (`escena.ts`), el encuadre del plan y `--revisa`. */
 import { abeja, hormiga, lombriz, mariquita, mosca, type Gesto } from './bichos.ts'
-import { anchoOlla, cosa, COSAS, estaca, nivel, type Cosa } from './cosas.ts'
+import { anchoOlla, cosa, COSAS, estaca, nivel, PARED, TALLO, type Cosa } from './cosas.ts'
 import { cebollin, deRaiz, florAlta, hierbas, lechuga, raices, tomatera, type Planta } from './especies.ts'
 import { ejes, Malla } from './malla.ts'
 import { PLANTAS, type Plan, type Ser } from './plan.ts'
@@ -328,6 +328,25 @@ export class Arma {
     if (s.c.es === 'refri') {
       w.lampara = [c.p[0], 2.9, 0.6]
       w.fuerza = s.abre.en(t)
+      // El aire frío que se derrama al abrir.
+      const t0 = s.abre.tramos[0]?.[0] ?? Infinity
+      for (let i = 0; i < 60; i++) {
+        const q = (azar(i, 191) + (t - t0) * 0.3) % 1
+        if (t < t0) break
+        const f = 0.35 + 0.65 * Math.exp(-(t - t0) * 0.7)
+        this.mota(
+          [
+            c.p[0] + (azar(i, 192) - 0.5) * 2.7 + 0.1 * Math.sin(t + i),
+            0.06 + 0.5 * azar(i, 193) - q * 0.5,
+            c.p[2] - 0.9 + 1.7 * q
+          ],
+          [0.75, 0.9, 1],
+          0.1 * f * w.fuerza * Math.sin(q * 3.14),
+          0.55 + 0.5 * q,
+          0.3,
+          0
+        )
+      }
     }
     if (c.hierve > 0) {
       const H = nivel(s.c.es, c.lleno) * c.k
@@ -406,7 +425,8 @@ export class Arma {
         this.W.tubo(pts, (q) => (0.05 - 0.02 * q) * (1 + 0.12 * Math.sin(q * 26 - t * 30)) * s.k ** 0.5, 12, {
           t: 31,
           c: col(c.color),
-          brillo: 1
+          brillo: 1,
+          s: 2
         })
       if (k0 >= 1 && k1 <= 0)
         for (let i = 0; i < 16; i++) {
@@ -508,7 +528,8 @@ export class Arma {
           }
       } else if (d.que === 'poros') {
         const p = this.plan.donde(s, t)
-        const ab = suave(d.a - 0.2, d.a + 0.5, t) * (1 - suave(d.z + 0.5, d.z + 1.5, t))
+        const D = d.z - d.a
+        const ab = suave(d.a + D * 0.7, d.z, t) * (1 - suave(d.z + 0.5, d.z + 1.5, t))
         for (let i = 0; i < 90; i++) {
           const q = (azar(i, 171) + t * (0.22 + 0.12 * azar(i, 172))) % 1
           const l = azar(i, 173) > 0.5 ? 1 : -1
@@ -529,6 +550,8 @@ export class Arma {
         const p = this.plan.donde(s, t)
         const ab = suave(d.a, d.a + 0.5, t) * (1 - suave(d.z, d.z + 0.5, t))
         const L = (COSAS[s.c.es]?.alto ?? 1.4) * s.k
+        const abierto = d.que === 'tallos' && s.c.es.startsWith('ramo')
+        if (abierto) continue
         for (let i = 0; i < 70; i++) {
           const q = (azar(i, 181) + t * (0.3 + 0.15 * azar(i, 182))) % 1
           const az = i * 2.39996
@@ -596,8 +619,33 @@ export class Arma {
       }
     }
   }
+  /** El agua que se va por las hojas de lo que se marchita. */
+  private seSeca(t: number) {
+    for (const p of this.plan.doc.pasos) {
+      if (p.paso !== 'compara' || p.que !== 'mustia' || t < p.a + 0.3 || t > p.z + 0.2) continue
+      const s = this.plan.ser(p.contra) as Ser
+      if (s.planta) continue
+      const o = this.plan.donde(s, t)
+      const ab = suave(p.a + 0.3, p.a + 0.8, t) * (1 - suave(p.z - 0.2, p.z + 0.2, t))
+      for (let i = 0; i < 46; i++) {
+        const q = (azar(i, 201) + (t - p.a) * (0.32 + 0.2 * azar(i, 202))) % 1
+        const an = azar(i, 203) * 6.283
+        const R = (0.2 + 0.45 * azar(i, 204)) * s.k
+        const r = (0.014 + 0.018 * azar(i, 205)) * ab * Math.sin(Math.PI * q) ** 0.6
+        const y = (1.15 - 0.35 * s.mustia.en(t) - 0.3 * azar(i, 206) + 0.62 * q) * s.k
+        const c: V = [
+          o[0] + Math.cos(an) * R + 0.04 * Math.sin(q * 9 + i),
+          o[1] + y,
+          o[2] + 0.25 + Math.sin(an) * R * 0.8
+        ]
+        this.mota(c, [0.35, 0.85, 1.25], 0.9, r, r * 1.35, 3)
+        this.mota(c, [0.8, 0.95, 1.05], 0.07 * ab * Math.sin(Math.PI * q), 0.16, 0.2, 0)
+      }
+    }
+  }
   private plagas(t: number, a: Aire) {
     const M = this.M
+    this.seSeca(t)
     for (const q of this.plan.plagas) {
       if (t < q.a - 0.3 || t > q.z + 0.6) continue
       const s = this.plan.ser(q.id) as Ser
@@ -726,16 +774,22 @@ export class Arma {
             0
           )
       } else if (en === 'agua') {
-        for (let i = 0; i < 46 * f; i++) {
+        for (let i = 0; i < 58 * f; i++) {
           const s = i + t0 * 17
           const an = azar(s, 111) * 6.283
           const v = 0.4 + 0.9 * azar(s, 112)
           const vy = (1.6 + 2.2 * azar(s, 113)) * f ** 0.5
           const y = p[1] + vy * q - 3.9 * q * q
           if (y < -0.02) continue
-          const r = (0.018 + 0.03 * azar(s, 114) ** 2) * (1 - q / dura)
+          const r = (0.018 + 0.036 * azar(s, 114) ** 2) * (1 - q / dura)
+          // unas cuantas vienen hacia la cámara
+          const ven = f > 1.2 && i % 7 === 0 ? 2.4 : 1
           this.W.bulto(
-            [p[0] + Math.cos(an) * (0.2 + v * q * 0.8), y, p[2] + Math.sin(an) * (0.2 + v * q * 0.6)],
+            [
+              p[0] + Math.cos(an) * (0.2 + v * q * 0.8),
+              y,
+              p[2] + Math.sin(an) * (0.2 + v * q * 0.6) * (ven > 1 ? 0.3 : 1) + (ven - 1) * v * q
+            ],
             ejes([Math.cos(an) * v, vy - 7.8 * q, 0.1], r, r * 1.5),
             { t: 31, c: col('#bfe4f4'), brillo: 1 },
             7,
@@ -745,22 +799,43 @@ export class Arma {
         const k = q / 0.5
         if (k < 1)
           this.W.tela(
-            5,
-            34,
+            9,
+            108,
             (i, j, o) => {
-              const a = (j / 34) * 6.2832
-              const v = i / 4
-              const h = f * 0.55 * Math.sin(k * 3.14) * (0.75 + 0.5 * azar(j, 9))
-              const R = 0.3 + 0.16 * k + 0.13 * v * v
+              const a = (j / 108) * 6.2832
+              const v = i / 8
+              const h = f ** 0.8 * 0.17 * Math.sin(k * 3.14) * (1 + 0.35 * Math.sin(a * 9) + 0.2 * Math.sin(a * 5 + 1))
+              const R = 0.3 + 0.16 * k + 0.15 * v * v * f
               o[0] = p[0] + Math.cos(a) * R
               o[1] = p[1] + h * v
               o[2] = p[2] + Math.sin(a) * R
-              o[3] = j / 34
+              o[3] = j / 108
               o[4] = v
             },
             { t: 31, c: col('#bfe4f4'), brillo: 1 },
             true
           )
+        // los chorritos que salen de la corona, con su gota en la punta
+        if (q < 0.7)
+          for (let i = 0; i < 17 * f; i++) {
+            const a = ((i + 0.6 * azar(i, 211)) / (17 * f)) * 6.2832
+            const v0 = (1.5 + 1.7 * azar(i, 212)) * f ** 0.5
+            const sal = 0.35 + 0.5 * azar(i, 213)
+            const pts: V[] = []
+            for (let n = 0; n < 9; n++) {
+              const u = Math.max(0, q - 0.011 * n - 0.03 * (q / 0.7) * n * azar(i, 214))
+              const y = v0 * u - 3.9 * u * u
+              pts.push([
+                p[0] + Math.cos(a) * (0.3 + sal * u),
+                p[1] + Math.max(-0.02, y),
+                p[2] + Math.sin(a) * (0.3 + sal * u)
+              ])
+            }
+            const r = (0.019 + 0.014 * azar(i, 215)) * (1 - q / 0.7) ** 0.6
+            const agua = { t: 31, c: col('#bfe4f4'), brillo: 1 }
+            this.W.tubo(pts, (x) => r * (1 - 0.75 * x), 8, agua)
+            this.W.bulto(pts[0], ejes([0, 1, 0], r * 1.5, r * 1.7), agua, 8, 11)
+          }
       } else if (en === 'mesa' && f > 0.2)
         for (let i = 0; i < 12; i++) {
           const an = (i / 12) * 6.283
@@ -847,7 +922,7 @@ export class Arma {
   }
   private mascota(t: number, a: Aire) {
     const g = this.gesto(t, a)
-    if (g) hormiga(this.M, g, t)
+    if (g) hormiga(this.M, g, t, this.plan.llano ? this.T : undefined)
     if (g?.sudor) {
       const q = (t * 1.4) % 1
       this.mota(
@@ -863,7 +938,8 @@ export class Arma {
   /** Dónde está la hormiga y qué hace: camina de un paso al otro, salta con los golpes, trepa lo que crece y baja a su túnel. */
   gesto(t: number, a: Aire): Gesto | null {
     const P = this.plan
-    if (P.llano || P.doc.mascota === false) return null
+    if (P.doc.mascota === false) return null
+    if (P.llano) return this.enLaMesa(t)
     const A = P.andar
     let i = A.findIndex((x) => t < x.z)
     if (i < 0) i = A.length - 1
@@ -947,6 +1023,24 @@ export class Arma {
         abre: 0.4
       }
     }
+    if (m.modo === 'pared') {
+      const s = P.ser(m.id) as Ser
+      const c = P.donde(s, t)
+      const y = PARED.y - 0.1 + 0.12 * paso(0.2, 1, q / (m.z - m.a))
+      const k = 0.05 * paso(0.1, 0.45, q) * (1 - paso(m.z - 0.7, m.z - 0.3, t))
+      if (k < 0.004) return null
+      return {
+        p: [c[0] + (anchoOlla(y) + 0.002) * s.k, c[1] + y * s.k, c[2] + 0.02],
+        d: uni([-0.12, 1, 0.2]),
+        arriba: uni([0.9, 0.1, 0.45]),
+        k,
+        anda: y * 30,
+        cabeza: 0.1 + 0.15 * Math.sin(t * 2),
+        gira: -0.4 - 0.25 * Math.sin(t * 1.7),
+        abre: 0.7,
+        brazos: 0.6 * paso(1, 1.4, q)
+      }
+    }
     const g = this.tunel(m, t)
     const pr = A[i - 1]?.modo === 'galeria' && A[i - 1].id === m.id
     const sg = A[i + 1]?.modo === 'galeria' && A[i + 1].id === m.id
@@ -960,6 +1054,78 @@ export class Arma {
       gira: 0.1 + 0.25 * Math.sin(t * 1.1),
       abre: an === 'toca' ? 0.8 : 0.3,
       brazos: an === 'toca' ? 0.7 * paso(0.9, 1.3, q) * (1 - paso(m.z - 0.5, m.z, t)) : 0
+    }
+  }
+  /** Dónde va la catarina en la cocina en un paso: junto a lo que se mira, del lado que no estorba. */
+  private puesto(m: Andar2): V {
+    const P = this.plan
+    const s = P.ser(m.id)
+    const paso_ = P.doc.pasos.find((p) => p.a === m.a)
+    if (!s) return [-0.5, 0, 0.6]
+    const t = Math.min(m.z - 0.05, P.dura - 1.3)
+    const o = P.ser(paso_?.en)
+    const p = P.donde(o && !o.fijo ? o : s, t)
+    const es = (o && !o.fijo ? o : s).c.es
+    if (paso_?.paso === 'compara') return [p[0] - 0.72, 0, 0.62]
+    if (paso_?.paso === 'corta' && s.c.es.startsWith('ramo')) return [p[0] + 1.2, 0, 0.3]
+    if (es === 'refri' || Math.abs(p[0]) > 5) return [p[0] + 0.56, p[1], p[2] + 0.42]
+    const r = (COSAS[es]?.ancho ?? 0.8) * 0.5 * s.k
+    return [p[0] - Math.min(0.72, r * 0.62 + 0.18), 0, p[2] + Math.min(1.05, r * 0.7 + 0.36)]
+  }
+  private enLaMesa(t: number): Gesto | null {
+    const P = this.plan
+    const A = P.andar
+    if (!A.length) return null
+    const D = P.dura
+    const vuelta = P.lazo && t > D - 0.75
+    const u = vuelta ? t - D : t
+    let i = vuelta ? 0 : A.findIndex((x) => t < x.z)
+    if (i < 0) i = A.length - 1
+    const m = A[i]
+    if (m.modo === 'no') return null
+    const q = u - m.a
+    if (m.modo === 'tallo') {
+      const s = P.ser(m.id) as Ser
+      const c = P.donde(s, t)
+      const y = Math.min(0.42, 0.44 * s.tapa.en(t) + 0.03)
+      const k = 0.05 * paso(0.1, 0.45, q) * (1 - paso(m.z - 0.3, m.z, t))
+      if (k < 0.004) return null
+      return {
+        p: [c[0] - (TALLO.r + 0.004) * s.k, c[1] + y * s.k, c[2] + (TALLO.z + 0.004) * s.k],
+        d: uni([0.1, 1, 0.25]),
+        arriba: uni([-0.9, 0, 0.5]),
+        k,
+        anda: y * 26,
+        cabeza: 0.1 + 0.14 * Math.sin(t * 2),
+        gira: 0.45 + 0.25 * Math.sin(t * 1.7),
+        abre: 0.7,
+        ojos: 1
+      }
+    }
+    const p1 = this.puesto(m)
+    const ant = A[i - 1]
+    const p0 = ant && ant.modo !== 'no' ? this.puesto(ant) : ant ? mas(p1, [-1.4, 0.7, 0.2]) : p1
+    const e = i ? paso(0.05, 0.75, q) : 1
+    const lejos = Math.hypot(p1[0] - p0[0], p1[2] - p0[2])
+    const vuelo = lejos > 0.9 ? Math.sin(e * Math.PI) : 0
+    const c = entre(p0, p1, e)
+    const g = P.golpes.find((x) => u >= x.t && u < x.t + 0.55 && x.f > 0.28 && Math.abs(x.p[0] - c[0]) < 2.5)
+    const salto = g ? Math.sin(((u - g.t) / 0.55) * Math.PI) * Math.min(1, g.f) : 0
+    const frio = Math.abs(c[0]) > 5 ? paso(0.6, 1.1, q + (i && Math.abs(p0[0]) > 5 ? 2 : 0)) : 0
+    const tiembla = frio * 0.008 * Math.sin(t * 58)
+    const an = m.animo
+    const va = e > 0.02 && e < 0.98 && lejos > 0.1
+    return {
+      p: [c[0] + tiembla, c[1] + 0.36 * salto + vuelo * Math.min(1.1, 0.3 + lejos * 0.25), c[2]],
+      d: uni([an === 'pena' ? 0.75 : 0.42 + 0.15 * Math.sin(t * 0.9), 0, 0.85]),
+      k: 0.27,
+      anda: c[0] * 5,
+      cabeza: (an === 'mira' ? 0.3 : an === 'pena' ? 0.05 : 0.18) + 0.07 * Math.sin(t * 2.1) - 0.12 * frio,
+      gira: 0.16 + 0.2 * Math.sin(t * 1.6) * (va ? 0.3 : 1),
+      ojos: mez(1, 0.5, frio),
+      abre: salto > 0.05 ? 1 : an === 'asombro' ? 0.6 : 0.2,
+      brazos: Math.max(salto > 0.05 ? 0.9 : 0, frio * 0.55),
+      vuela: Math.max(lim(vuelo * 3), 0.5 * salto)
     }
   }
   /** La galería por donde se asoma al corte, junto a lo que se mira. */
