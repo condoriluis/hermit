@@ -1327,6 +1327,7 @@ def correr(*orden, cwd=None, **_):
 def dibujar(raiz, salida, composicion, cuadros=None):
     partes.append(composicion); Path(salida).write_bytes(b"x")
 remate.correr, remate.dibujar, remate.comprobar_disco = correr, dibujar, lambda _: None
+remate.pegar = lambda mudo, sonido, salida: Path(salida).write_bytes(b"x")
 remate.subprocess = types.SimpleNamespace(run=lambda *_, **__: types.SimpleNamespace(returncode=0, stdout="", stderr=""))
 with contextlib.redirect_stdout(io.StringIO()):
     remate.rematar(dir, "Crimen", "crimen-")

@@ -57,6 +57,7 @@ from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
@@ -399,9 +400,7 @@ def main() -> None:
                     "--pixel-format=yuv420p", "--color-space=bt709",
                     f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}",
                     '--props={"cuadros":true}'], cwd=PROYECTO, check=True)
-    ffmpeg("-i", str(sin_sonido), "-i", str(sonido), "-map", "0:v", "-map", "1:a",
-           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-           "-movflags", "+faststart", str(final))
+    pegar(sin_sonido, sonido, final)
     sin_sonido.unlink()
 
     # 8. La portada de primer fotograma en vertical (PORTADA.md de video-base). Si el agente no dejó

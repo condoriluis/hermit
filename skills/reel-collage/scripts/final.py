@@ -37,8 +37,9 @@ if (Path.cwd() / "escenas.json").exists():
     sys.exit(0)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import CONCURRENCIA, PROYECTO, base, ffmpeg, formato, tamano  # noqa: E402
+from comun import CONCURRENCIA, PROYECTO, base, formato, tamano  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402  de video-base, que comun.py pone en sys.path
+from pico_audio import pegar  # noqa: E402  de video-base
 import candado  # noqa: E402  de video-base: un solo render por episodio a la vez
 from declarar import declarar  # noqa: E402  la línea de tiempo del Editor
 
@@ -67,8 +68,7 @@ def main() -> None:
         else:
             sys.exit("El render falló tres veces.")
         base("masterizar.mjs", str(crudo), str(audio))
-        ffmpeg("-i", str(crudo), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k",
-               "-ar", "48000", "-ac", "2", "-shortest", "-movflags", "+faststart", str(final))
+        pegar(crudo, audio, final, "320k", "-ac", "2", "-shortest", crudo=crudo)
         crudo.unlink()
         audio.unlink()
         base("comprobar.mjs", str(final), "--tamano", tamano())
