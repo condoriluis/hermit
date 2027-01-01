@@ -114,8 +114,11 @@ const Capas = memo(({ clips }: { clips: Clip[] }) => (
 export const Escena = datos.mundo ? lazy(() => import("./mundo/Lienzo").then((m) => ({ default: m.Escena }))) : null;
 /** El cuadro espera a que el código de la escena haya llegado. */
 export const Espera: FC = () => {
-  const [espera] = useState(() => delayRender("El código de la escena en 3D"));
-  useLayoutEffect(() => () => continueRender(espera), [espera]);
+  // Ya montado, como la de la escena: la de un intento que React deja a medias no la soltaría nadie.
+  useLayoutEffect(() => {
+    const espera = delayRender("El código de la escena en 3D");
+    return () => continueRender(espera);
+  }, []);
   return null;
 };
 

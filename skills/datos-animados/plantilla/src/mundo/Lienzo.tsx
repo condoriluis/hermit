@@ -27,7 +27,14 @@ export const Escena: FC<Props> = ({ doc, ancho, alto, duracion, fps, f, rotulo }
   const lienzo = useRef<HTMLCanvasElement>(null);
   const plan = useMemo(() => new Plan(doc, ancho, alto, duracion), [doc, ancho, alto, duracion]);
   const [elenco, setElenco] = useState<Elenco | null>(null);
-  const [espera] = useState(() => delayRender("La escena en 3D", { timeoutInMilliseconds: PACIENCIA }));
+  // La espera se pide ya montado: detrás de un Suspense, React puede empezar este componente, dejarlo y empezar otro, y la
+  // espera del que dejó no la soltaba nadie.
+  const espera = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const h = delayRender("La escena en 3D", { timeoutInMilliseconds: PACIENCIA });
+    espera.current = h;
+    return () => continueRender(h);
+  }, []);
   const pintado = useRef("");
   // En el monitor en vivo, a media medida: se mueve sin esperar.
   const escala = getRemotionEnvironment().isRendering ? 1 : 0.5;
@@ -56,8 +63,8 @@ export const Escena: FC<Props> = ({ doc, ancho, alto, duracion, fps, f, rotulo }
     const cual = toma.velo ? `velo ${toma.f0}` : String(f);
     if (pintado.current !== cual) elenco.pinta(f, fps);
     pintado.current = cual;
-    continueRender(espera);
-  }, [elenco, f, fps, toma, espera]);
+    if (espera.current !== null) continueRender(espera.current);
+  }, [elenco, f, fps, toma]);
 
   const capa = toma.rotulos ?? "";
   return (

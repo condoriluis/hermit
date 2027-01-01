@@ -7,9 +7,8 @@ import * as THREE from "three";
 import { azar, lerp, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { bola, caja, cilindro, Pieza, tubo, type P3, type Pinta } from "./motor.ts";
-import type { Gesto, Quien } from "./plan.ts";
+import type { Cara, Gesto, Quien } from "./plan.ts";
 
-type Cara = "normal" | "feliz" | "sorpresa" | "preocupa" | "calor" | "cierra";
 
 const ROPA: Pinta = { c: "#ffffff", z: 1, r: 0.82 };
 const PAN: Pinta = { c: "#ffffff", z: 2, r: 0.86 };
@@ -195,6 +194,11 @@ function posa(q: Quien, t: number): Pose {
     celebra: () => ({ manos: [[-0.31, 1.52 + 0.03 * s(9), 0.06], [0.31, 1.52 + 0.03 * s(9, 0.7), 0.06]], codos: [[-1, -0.2, -0.2], [1, -0.2, -0.2]], como: ["abierta", "abierta"], cara: "feliz", cabeza: [-0.12, 0.08 * s(3), 0.06 * s(4.5)], tronco: [-0.03, 0, 0.03 * s(4.5)], salta: 0.07 * Math.abs(s(6.5)) }),
     preocupa: () => ({ manos: [[-0.215, 1.5, 0.075], [0.215, 1.5, 0.075]], codos: [[-1, 0.1, 0.35], [1, 0.1, 0.35]], como: ["abierta", "abierta"], cara: "preocupa", cabeza: [0.06, 0.09 * s(2.4), 0], tronco: [0.05, 0, 0] }),
   };
+  Object.assign(van, {
+    maneja: () => ({ manos: [[-0.17, 1.06 + 0.012 * s(8), 0.34], [0.17, 1.06 + 0.012 * s(8, 1), 0.34]], codos: [[-1, -0.8, 0], [1, -0.8, 0]], cara: "sorpresa", cabeza: [-0.04 + 0.03 * s(5), hx * 0.4 + 0.1 * s(2.3), 0.05 * s(3)], tronco: [0.05, 0, 0.05 * s(2.6)] }),
+    equilibra: () => ({ manos: [[-0.52, 1.2 + 0.09 * s(5), 0.1], [0.52, 1.2 - 0.09 * s(5), 0.1]], codos: [[-0.3, -1, -0.3], [0.3, -1, -0.3]], como: ["abierta", "abierta"], cara: "sorpresa", cabeza: [0.06, hx * 0.3, -0.1 * s(5)], tronco: [0.05, 0, 0.13 * s(5)] }),
+    descansa: () => ({ manos: [[-0.17, 1.5, -0.1], [0.17, 1.5, -0.1]], codos: [[-1, 0.3, 0], [1, 0.3, 0]], cara: "feliz", cabeza: [0.1, 0.1 * s(0.7), 0], tronco: [0, 0, 0] }),
+  } satisfies Partial<Record<Gesto, () => Partial<Pose>>>);
   if (q.gesto === "prende") {
     // La mano va en la palanca y la baja (o la sube, si apaga): `desde` es cuando hace clic.
     const baja = suave(-0.14, 0.02, t - (q.desde ?? 0));
@@ -202,7 +206,7 @@ function posa(q: Quien, t: number): Pose {
     const mano: P3 = [hx * PALANCA.x, y, PALANCA.z];
     return { ...base, manos: hx < 0 ? [mano, suelto(1)] : [suelto(-1), mano], codos: [[-1, -0.7, 0], [1, -0.7, 0]], cara: t > (q.desde ?? 0) ? (hy ? "normal" : "feliz") : "normal", cabeza: [-0.12 - 0.18 * suave(0.05, 0.4, t - (q.desde ?? 0)), hx * 0.3, 0], tronco: [0.04, hx * 0.16, 0] };
   }
-  const p = { ...base, ...van[q.gesto]?.() };
+  const p = { ...base, ...van[q.gesto]?.(), ...(q.cara ? { cara: q.cara } : {}) };
   if (q.gesto === "anda") {
     const a = Math.sin((t * 1.9 + q.i) * Math.PI);
     return { ...base, manos: [[-0.23, 0.74, 0.05 - a * 0.19], [0.23, 0.74, 0.05 + a * 0.19]], cara: "feliz" };
@@ -220,6 +224,7 @@ export function ponPersonaje(m: Elenco, q: Quien, t: number) {
   const e = (l: string[], k: number) => l[Math.floor(azar(q.i, k) * l.length) % l.length];
   const tintes = [ROPAS[q.i % ROPAS.length], e(PANTALONES, 51), e(PIELES, 52), e(PELOS, 53)];
   const raiz = new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y + p.salta * q.s, q.z), new THREE.Quaternion().setFromAxisAngle(Y, q.ry), new THREE.Vector3(q.s, q.s, q.s));
+  if (q.en) raiz.premultiply(new THREE.Matrix4().fromArray(q.en.elements));
   const pon = (id: string, local: THREE.Matrix4) => { const g = m.g[`p_${id}`]; const i = g.cuantos; if (i >= g.max) return; g.pinta(i, ...(tintes as [string, string, string, string]), 0.5); g.pon(i, raiz.clone().multiply(local)); };
   const respira = 1 + 0.006 * Math.sin(t * 2.1 + q.i);
   const T = new THREE.Matrix4().makeTranslation(0, 0.74, 0).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...p.tronco))).multiply(new THREE.Matrix4().makeScale(respira, 1, respira)).multiply(new THREE.Matrix4().makeTranslation(0, -0.74, 0));
@@ -230,6 +235,7 @@ export function ponPersonaje(m: Elenco, q: Quien, t: number) {
     pon("brazo", T.clone().multiply(tiende(v3([l * HOMBRO[0], HOMBRO[1], HOMBRO[2]]), codo)));
     pon(`mano_${p.como[k]}`, T.clone().multiply(tiende(codo, mano, l < 0 ? Math.PI : 0)));
     if (q.gesto === "abanica" && !k) pon("abanico", T.clone().multiply(new THREE.Matrix4().compose(mano.clone().add(new THREE.Vector3(0.02, 0.05, 0.02)), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.15, 0.5, -0.45 + 0.3 * Math.sin(t * 9 + q.i * 1.7))), new THREE.Vector3(0.95, 0.95, 0.95))));
+    if (q.sin?.includes("piernas")) continue;
     // las piernas: al andar, cada pie va y viene y se levanta al adelantarse
     const a = q.gesto === "anda" ? (t * 1.9 + q.i) * Math.PI + (k ? Math.PI : 0) : 0;
     const pie: P3 = q.gesto === "anda" ? [l * 0.08, 0.055 + Math.max(0, Math.cos(a)) * 0.09, Math.sin(a) * 0.2] : [l * (0.1 + (q.gesto === "celebra" ? 0.03 : 0)), 0.055, k ? 0.02 : -0.01];
@@ -237,6 +243,7 @@ export function ponPersonaje(m: Elenco, q: Quien, t: number) {
     pon("muslo", tiende(v3([l * CADERA[0], CADERA[1], CADERA[2]]), rodilla));
     pon("pierna", tiende(rodilla, tobillo, l * 0.16));
   }
+  if (q.sin?.includes("cabeza")) return;
   const C = T.clone().multiply(new THREE.Matrix4().makeTranslation(...CUELLO)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(p.cabeza[0], p.cabeza[1], p.cabeza[2], "YXZ"))).multiply(new THREE.Matrix4().makeTranslation(0, 0.262, 0.014)).multiply(new THREE.Matrix4().makeScale(1.12, 1.12, 1.12));
   pon("cabeza", C);
   pon(`pelo${Math.floor(azar(q.i, 54) * PEINADOS.length) % PEINADOS.length}`, C);

@@ -25,14 +25,14 @@ export interface Sitio {
 }
 
 const I = new THREE.Matrix4();
-const VERDES = ["#4c7a35", "#3f6b30", "#5f8a3a", "#6f9444", "#39602f", "#7f9a48"];
-const MUROS = ["#f6e7c8", "#f0c05e", "#e58a5c", "#f7f1e2", "#d9735a", "#8fb9c4", "#f2d3b0", "#e9b0a0", "#fbf3df", "#c9d2a8", "#6fa3b8"];
-const TEJAS = ["#b5552f", "#a8492a", "#c26a3c", "#9c4a30"];
-const POSTIGOS = ["#2f6f6a", "#31506b", "#7a3b2c", "#4f7a4a", "#f3ead8"];
-const de = <T>(l: T[], a: number) => l[Math.floor(a * l.length) % l.length];
+export const VERDES = ["#4c7a35", "#3f6b30", "#5f8a3a", "#6f9444", "#39602f", "#7f9a48"];
+export const MUROS = ["#f6e7c8", "#f0c05e", "#e58a5c", "#f7f1e2", "#d9735a", "#8fb9c4", "#f2d3b0", "#e9b0a0", "#fbf3df", "#c9d2a8", "#6fa3b8"];
+export const TEJAS = ["#b5552f", "#a8492a", "#c26a3c", "#9c4a30"];
+export const POSTIGOS = ["#2f6f6a", "#31506b", "#7a3b2c", "#4f7a4a", "#f3ead8"];
+export const de = <T>(l: T[], a: number) => l[Math.floor(a * l.length) % l.length];
 
 /** La tierra en una malla más fina cerca: `malla` dice dónde cae cada punto. */
-function tierra(m: Elenco, [nx, nz]: [number, number], malla: (u: number, v: number) => [number, number], altura: (x: number, z: number) => number, pinta: (c: THREE.Color, x: number, z: number, h: number, pendiente: number) => void) {
+export function tierra(m: Elenco, [nx, nz]: [number, number], malla: (u: number, v: number) => [number, number], altura: (x: number, z: number) => number, pinta: (c: THREE.Color, x: number, z: number, h: number, pendiente: number) => void) {
   const pos: number[] = [];
   const col: number[] = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -55,33 +55,33 @@ function tierra(m: Elenco, [nx, nz]: [number, number], malla: (u: number, v: num
   m.grupo("tierra", g, 1, { sombra: lejos, orden: 4, clase: "tierra" }).pon(0, I);
 }
 const PASTO = ["#4b7a46", "#74904e", "#857a6b"].map((c) => new THREE.Color(c));
-function pasto(c: THREE.Color, x: number, z: number, _h: number, pendiente: number) {
+export function pasto(c: THREE.Color, x: number, z: number, _h: number, pendiente: number) {
   c.copy(PASTO[0]).lerp(PASTO[1], lim(fbm(x / 60 + 3, z / 60) * 1.7 - 0.45));
   c.multiplyScalar(0.7 + 0.6 * fbm(x / 14, z / 14, 3));
   c.lerp(PASTO[2], suave(0.55, 1.05, pendiente + 0.35 * (ruido(x / 9, z / 9) - 0.5)));
 }
 
 /** Los árboles: los de cerca, con su tronco, y los de lejos, que son copa. */
-const arboles = (m: Elenco, cerca: number, lejos: number) => ({
+export const arboles = (m: Elenco, cerca: number, lejos: number) => ({
   cerca: [0, 1].map((k) => m.grupo(`arbol${k}`, [{ geo: X.arbol(k + 5, true), desde: 40 }, { geo: X.arbol(k + 5, true, 2), desde: 14 }, { geo: X.arbol(k + 5, true, 1), desde: 0 }], cerca, { orden: 3 })),
   lejos: [0, 1, 2].map((k) => m.grupo(`bosque${k}`, [{ geo: X.arbol(k, false), desde: 3.6 }, { geo: X.arbol(k, false, 0), desde: 0 }], lejos, { orden: 3 })),
 });
-const casas = (m: Elenco, max: number) => [0, 1, 2].map((t) => m.grupo(`casa${t}`, [{ geo: conDetalle(0.6, () => X.casa(t)), desde: 6.5 }, { geo: conDetalle(0.6, () => X.casa(t, true)), desde: 0 }], max, { sombra: X.casa(t, false, true), orden: 2 }));
+export const casas = (m: Elenco, max: number) => [0, 1, 2].map((t) => m.grupo(`casa${t}`, [{ geo: conDetalle(0.6, () => X.casa(t)), desde: 6.5 }, { geo: conDetalle(0.6, () => X.casa(t, true)), desde: 0 }], max, { sombra: X.casa(t, false, true), orden: 2 }));
 /** Pone el siguiente de un grupo, si le cabe. */
-const suma = (g: Grupo, q: THREE.Matrix4, ...tintes: (string | undefined)[]) => {
+export const suma = (g: Grupo, q: THREE.Matrix4, ...tintes: (string | undefined)[]) => {
   if (g.cuantos >= g.max) return;
   const i = g.cuantos;
   g.pinta(i, tintes[0], tintes[1], tintes[2]);
   g.pon(i, q);
 };
-const bandada = (m: Elenco) => {
+export const bandada = (m: Elenco) => {
   const a = new Pieza();
   for (const l of [-1, 1]) a.pon(new THREE.PlaneGeometry(1, 0.28, 4, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0), { c: "#fbfbf7", r: 0.8 }, [0, 0, 0], [0, l * 0.25, 0.25], [l * 0.75, 1, 1]);
   a.pon(new THREE.SphereGeometry(1, 10, 8), { c: "#ffffff" }, [0, 0, 0], [0, 0, 0], [0.09, 0.08, 0.36]);
   m.grupo("aves", a.junta(), 12, { sombra: false });
 };
 /** Unas aves que dan vueltas sobre un punto. De noche no vuelan. */
-function vuelan(m: Elenco, e: Estado, t: number, [x, y, z]: [number, number, number], r: number, n = 7) {
+export function vuelan(m: Elenco, e: Estado, t: number, [x, y, z]: [number, number, number], r: number, n = 7) {
   const g = m.g.aves;
   g.vacia();
   if (e.hora > 2.3) return;
@@ -175,7 +175,7 @@ const puerto: Sitio = {
 };
 
 /* ---------- la ciudad ---------- */
-const FACHADAS = ["#efe3cd", "#e9c79a", "#d98f6c", "#f4efe3", "#c9d3d6", "#e3b6a0", "#b9c8c0", "#f0d9a8", "#a9bac6"];
+export const FACHADAS = ["#efe3cd", "#e9c79a", "#d98f6c", "#f4efe3", "#c9d3d6", "#e3b6a0", "#b9c8c0", "#f0d9a8", "#a9bac6"];
 /** Los cerros del fondo. La ciudad, plana. */
 const cerros = (x: number, z: number) => {
   const d = Math.hypot(x, z + 60);
