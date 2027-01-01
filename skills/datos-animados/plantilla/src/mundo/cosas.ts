@@ -236,7 +236,7 @@ export function telefono(): THREE.BufferGeometry {
 export function foco(): THREE.BufferGeometry {
   const p = new Pieza();
   const perfil = [[0.3, 0.72], [0.34, 0.84], [0.44, 1.02], [0.58, 1.24], [0.64, 1.46], [0.61, 1.7], [0.48, 1.93], [0.27, 2.08], [0.001, 2.13]].map(([r, y]) => new THREE.Vector2(r, y));
-  p.pon(new THREE.LatheGeometry(new THREE.SplineCurve(perfil).getPoints(22), 26), { c: "#ffd689", emi: 11.25, r: 0.12, ao: (_, y) => lerp(0.75, 1.1, suave(0.7, 1.6, y)) });
+  p.pon(new THREE.LatheGeometry(new THREE.SplineCurve(perfil).getPoints(22), 26), { c: "#ffb640", emi: 11.1, r: 0.12, ao: (_, y) => lerp(0.75, 1.1, suave(0.7, 1.6, y)) });
   for (let i = 0; i < 5; i++) p.pon(new THREE.TorusGeometry(0.3 - i * 0.006, 0.05, 6, 22), CROMO, [0, 0.66 - i * 0.1, 0], [Math.PI / 2 + 0.06, 0, 0]);
   p.pon(cilindro(0.28, 0.3, 0.52, 20), CROMO, [0, 0.46, 0]);
   p.pon(cilindro(0.12, 0.26, 0.14, 16), { c: "#1f2024", r: 0.5 }, [0, 0.16, 0]);
@@ -308,5 +308,36 @@ export function cerca(): THREE.BufferGeometry {
 export function paca(): THREE.BufferGeometry {
   const p = new Pieza();
   p.pon(cilindro(0.75, 0.75, 1.3, 22), { c: "#d9b661", r: 1, ao: (x, y) => 0.82 + 0.25 * Math.sin(Math.atan2(y, x) * 11) }, [0, 0.72, 0], [0, 0, Math.PI / 2]);
+  return p.junta();
+}
+
+/** Un molino de los que dan luz, de los chicos: la torre, y aparte sus aspas, que giran. El eje está en `EJE_MOLINO`. */
+export const EJE_MOLINO: P3 = [0, 23.5, 1.7];
+export function molino(): THREE.BufferGeometry {
+  const p = new Pieza();
+  const c: Pinta = { c: "#f4f3ee", r: 0.4 };
+  p.pon(cilindro(0.85, 0.42, 23, 18), c, [0, 11.5, 0]);
+  p.pon(cilindro(1.9, 1.9, 0.3, 18), { c: "#c9c3b4", r: 0.95 }, [0, 0.15, 0]);
+  p.pon(caja(0.7, 1.5, 0.08, 0.03), { c: "#5b6570", r: 0.6 }, [0, 1.1, 0.84]);
+  p.pon(caja(1.3, 1.3, 3.1, 0.4), c, [0, 23.5, -0.3]);
+  p.pon(bola(0.13, 8, 6), { c: "#ff3b2a", emi: 12 }, [0, 24.3, -1.3]);
+  return p.junta();
+}
+export function aspas(): THREE.BufferGeometry {
+  const p = new Pieza();
+  const c: Pinta = { c: "#fbfaf6", r: 0.35 };
+  p.pon(bola(0.62, 14, 10), c, [0, 0, 0.1], [0, 0, 0], [1, 1, 1.25]);
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3;
+    const [s, q] = [Math.sin(a), Math.cos(a)];
+    const punto = (x: number, y: number, z: number): P3 => [x * q - y * s, x * s + y * q, z];
+    // De la raíz redonda a la punta fina, algo torcida, como las de verdad.
+    const aro = (y: number, ancho: number, grueso: number, tuerce: number): P3[] => Array.from({ length: 9 }, (_, i) => {
+      const u = (i / 8) * Math.PI * 2;
+      const [x, z] = [Math.cos(u) * ancho * 0.5 + ancho * 0.18, Math.sin(u) * grueso * 0.5];
+      return punto(x * Math.cos(tuerce) - z * Math.sin(tuerce), y, x * Math.sin(tuerce) + z * Math.cos(tuerce) + 0.15);
+    });
+    p.pon(piel([aro(0.3, 0.42, 0.42, 0), aro(1.3, 0.6, 0.36, 0.3), aro(2.6, 1.12, 0.28, 0.28), aro(5, 0.86, 0.18, 0.16), aro(7.6, 0.56, 0.11, 0.07), aro(9.3, 0.2, 0.05, 0)], false, true), c);
+  }
   return p.junta();
 }

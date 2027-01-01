@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { azar, lerp } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { bola, caja, cilindro, conDetalle, mat, piel, Pieza, tubo, type P3, type Pinta } from "./motor.ts";
-import { MEDIDAS, type Con, type Estado, type Tarima } from "./plan.ts";
+import { MEDIDAS, type Con, type Estado, type Letrero, type Lugar, type Tarima } from "./plan.ts";
 
 const BLANCO: Pinta = { c: "#f6f2e8", r: 0.45 };
 const ACERO: Pinta = { c: "#4a525c", r: 0.4, m: 0.5 };
@@ -153,11 +153,32 @@ function mata(): THREE.BufferGeometry {
   p.pon(cilindro(0.05, 0.01, 0.3, 5), { c: "#cfae62", r: 1 }, [0, 2, 0]);
   return p.junta();
 }
+/** Un girasol; en chico, cualquier flor. El color de los pétalos, el de cada uno. */
+function flor(): THREE.BufferGeometry {
+  const p = new Pieza();
+  const V: Pinta = { c: "#5f9a35", r: 0.9 };
+  p.pon(cilindro(0.022, 0.03, 1.28, 5), V, [0, 0.64, 0]);
+  for (let i = 0; i < 5; i++) {
+    const [a, y, L] = [i * 2.4, 0.18 + i * 0.19, 0.44 - i * 0.045];
+    const q = (u: number, h: number, g: number): P3[] => [[Math.cos(a) * u - Math.sin(a) * g, h, Math.sin(a) * u + Math.cos(a) * g], [Math.cos(a) * u + Math.sin(a) * g, h, Math.sin(a) * u - Math.cos(a) * g]];
+    p.pon(piel([q(0.02, y, 0.02), q(L * 0.5, y + 0.14, 0.13), q(L, y + 0.02, 0.01)], false, false), { ...V, ao: (x, _, z) => lerp(0.7, 1.15, Math.min(1, Math.hypot(x, z) * 2)) });
+  }
+  const cara = [0.3, 0, 0] as P3;
+  for (const [n, r, z] of [[13, 0.25, 0], [13, 0.215, 0.02]]) for (let i = 0; i < n; i++) {
+    const a = ((i + (z ? 0.5 : 0)) / n) * Math.PI * 2;
+    const q = (u: number, g: number, h: number): P3[] => [-1, 1].map((s): P3 => { const [x, y] = [Math.cos(a) * u - Math.sin(a) * g * s, Math.sin(a) * u + Math.cos(a) * g * s]; return [x, 1.32 + y * 0.97 - h * 0.25, 0.06 + z + h - y * 0.25]; });
+    p.pon(piel([q(0.08, 0.02, 0.01), q(r * 0.65, 0.042, 0.03), q(r, 0.006, 0)], false, false), { c: "#ffffff", z: 1, r: 0.75, ao: (x, y) => lerp(0.8, 1.1, Math.min(1, Math.hypot(x, y - 1.32) * 4)) });
+  }
+  p.pon(cilindro(0.1, 0.115, 0.05, 12), { c: "#5a3216", r: 1 }, [0, 1.32, 0.09], [Math.PI / 2 - cara[0], 0, 0]);
+  return p.junta();
+}
 /** Lo ancho del sembrado de delante y las rayas de un paso de cebra, para el lugar. */
 export const FRUTAS = ["#e0452b", "#ff9d1f", "#8fbf3a", "#ffcb3d", "#7a2f6b", "#d8402c", "#4f9a3c"];
 
 /** Lo que se hace una vez: la tarima de cada toma que la lleva y lo que la acompaña. */
 export function montaTramoya(m: Elenco, tarimas: (Tarima | undefined)[]) {
+  m.grupo("flor", [{ geo: flor(), desde: 30 }, { geo: conDetalle(0.5, flor), desde: 0 }], 880, { orden: 2 });
+  m.grupo("senda", new Pieza().pon(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), { c: "#ffffff", z: 1, r: 0.92 }).junta(), 2, { sombra: false, orden: 3, clase: "tierra" });
   tarimas.forEach((t, k) => { if (t) m.grupo(`tarima${k}`, HACE[t.con](t).junta(), 1); });
   const hay = new Set(tarimas.flatMap((t) => (t ? [t.con] : [])));
   if (hay.has("mercado") || hay.has("cosecha")) m.grupo("huacal", [{ geo: huacal(), desde: 40 }, { geo: conDetalle(0.6, huacal), desde: 0 }], 90);
@@ -165,6 +186,100 @@ export function montaTramoya(m: Elenco, tarimas: (Tarima | undefined)[]) {
     m.grupo("mata", mata(), 860, { orden: 2 });
     m.grupo("surco", new Pieza().pon(cilindro(0.5, 0.5, 1, 10), { c: "#ffffff", z: 1, r: 1, ao: (x, _, z) => 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - 4 * x * x)) + 0 * z }, [0, 0, 0], [Math.PI / 2, 0, 0]).junta(), 40, { orden: 2 });
   }
+}
+
+/** De qué color va cada renglón del letrero: el de la ciudad se enciende; el del campo va pintado en la madera. */
+export const TINTAS = (lugar: Lugar, color: string): Record<"grande" | "chico", string> =>
+  lugar === "campo" ? { grande: "#14315c", chico: "#b3261a" } : lugar === "ciudad" ? { grande: color, chico: "#ffffff" } : { grande: "#ffffff", chico: color };
+
+/** El letrero de un plano de calle, cada uno de lo que hay en su lugar: una cartelera con focos en la ciudad, un tablón pintado en
+ *  el campo y un contenedor colgado de la grúa en el puerto. Con el centro en el origen; lo que no gira, aparte. */
+function letrero(lugar: Lugar, { w, h, y, suelo }: Letrero): { tabla: Pieza; patas: Pieza } {
+  const [p, o] = [new Pieza(), new Pieza()];
+  const g = h / 3.4;
+  if (lugar === "campo") {
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const t = 0.95 + azar(i, 61) * 0.07;
+      const veta = (x: number, v: number) => t * (0.965 + 0.045 * Math.sin(v * 31 + Math.sin(x * 0.9 + i) * 2.2));
+      p.pon(caja(w * (0.985 + azar(i, 62) * 0.015), h / n - 0.05 * g, 0.26, 0.05), { c: "#fbf1d8", r: 0.9, ao: veta }, [(azar(i, 63) - 0.5) * 0.12 * g, (i + 0.5 - n / 2) * (h / n), 0]);
+      for (const s of [-1, 1]) p.pon(cilindro(0.07 * g, 0.07 * g, 0.06, 8), ACERO, [s * w * 0.455, (i + 0.5 - n / 2) * (h / n), 0.15], [Math.PI / 2, 0, 0]);
+    }
+    for (const s of [-1, 1]) p.pon(caja(0.34 * g, h * 1.02, 0.16, 0.04), MADERA, [s * w * 0.455, 0, -0.2]);
+    for (const s of [-1, 1]) {
+      o.pon(cilindro(0.24 * g, 0.2 * g, y + h / 2 + 0.7 * g - suelo, 10), { c: "#8a6238", r: 0.95 }, [s * w * 0.4, (y + h / 2 + 0.7 * g - suelo) / 2 + suelo - y, -0.5]);
+      o.pon(tubo([[s * w * 0.4, h / 2 + 0.5 * g, -0.5], [s * w * 0.4, h / 2 + 0.72 * g, 0.5 * g], [s * w * 0.38, h / 2 + 0.55 * g, 1 * g]], [[0.05 * g, 0.05 * g], [0.05 * g, 0.05 * g], [0.05 * g, 0.05 * g]], 7, 6), ACERO);
+      o.pon(cilindro(0.3 * g, 0.12 * g, 0.26 * g, 14), { c: "#c9402b", r: 0.5 }, [s * w * 0.38, h / 2 + 0.5 * g, 1.02 * g]);
+      o.pon(bola(0.15 * g, 12, 8), { c: "#ffe2a8", emi: 12.2 }, [s * w * 0.38, h / 2 + 0.36 * g, 1.02 * g]);
+    }
+  } else if (lugar === "ciudad") {
+    p.pon(caja(w, h, 0.4, 0.18), { c: "#12203c", r: 0.45 }, [0, 0, -0.06]);
+    p.pon(caja(w * 0.972, h * 0.9, 0.06, 0.1), { c: "#1a2d52", r: 0.55 }, [0, 0, 0.15]);
+    const d = 0.62 * g;
+    const [nx, ny] = [Math.round(w / d), Math.round(h / d)];
+    const foquito = (x: number, v: number) => p.pon(bola(0.105 * g, 9, 6), { c: "#ffe9b8", emi: 11.9 }, [x, v, 0.17]);
+    for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) foquito((i / nx - 0.5) * (w - 0.3 * g), s * (h / 2 - 0.15 * g));
+    for (let i = 1; i < ny; i++) for (const s of [-1, 1]) foquito(s * (w / 2 - 0.15 * g), (i / ny - 0.5) * (h - 0.3 * g));
+    const L = y - h / 2 - suelo + 0.2;
+    for (const s of [-1, 1]) {
+      const X = s * w * 0.41;
+      for (const a of [-0.34, 0.34]) for (const b of [-0.26, 0.26]) o.pon(caja(0.11, L, 0.11, 0.03), { c: "#c8452f", r: 0.5 }, [X + a, -h / 2 - L / 2 + 0.2, -0.1 + b]);
+      for (let k = 0; k < L / 0.75; k++) for (const b of [-0.26, 0.26]) o.pon(tubo([[X - 0.34, -h / 2 - k * 0.75, b - 0.1], [X + 0.34, -h / 2 - Math.min(L, k * 0.75 + 0.75), b - 0.1]], [[0.035, 0.035], [0.035, 0.035]], 5, 1, false), { c: "#c8452f", r: 0.5 });
+      o.pon(caja(1.3, 0.3, 1.1, 0.06), { c: "#b9b3a6", r: 0.95 }, [X, suelo - y + 0.15, -0.1]);
+    }
+  } else {
+    const c: Pinta = { c: "#15489e", r: 0.5, m: 0.15 };
+    p.pon(caja(w, h, 2.4, 0.06), c, [0, 0, -1.2]);
+    const n = Math.round(w / (0.42 * g));
+    for (let i = 0; i < n; i++) p.pon(caja(0.2 * g, h * 0.9, 0.09, 0.02), { ...c, ao: () => 1.06 }, [((i + 0.5) / n - 0.5) * w * 0.97, 0, 0.02]);
+    for (const s of [-1, 1]) {
+      p.pon(caja(w * 1.004, 0.16 * g, 2.5, 0.03), { c: "#0e2f6b", r: 0.5 }, [0, s * (h / 2 - 0.05 * g), -1.2]);
+      p.pon(caja(0.18 * g, h, 2.5, 0.03), { c: "#0e2f6b", r: 0.5 }, [s * (w / 2 - 0.07 * g), 0, -1.2]);
+      for (const z of [-0.2, -2.2]) o.pon(tubo([[s * w * 0.47, h / 2, z], [0, h / 2 + w * 0.3, -1.2]], [[0.06, 0.06], [0.06, 0.06]], 6, 1, false), ACERO);
+    }
+    o.pon(caja(0.9, 1.1, 0.7, 0.1), { c: "#ffc21f", r: 0.5 }, [0, h / 2 + w * 0.3 + 0.3, -1.2]);
+    for (const s of [-0.2, 0.2]) o.pon(cilindro(0.05, 0.05, 60, 6), ACERO, [s, h / 2 + w * 0.3 + 30, -1.2]);
+  }
+  return { tabla: p, patas: o };
+}
+export function montaLetreros(m: Elenco, lugar: Lugar, cuales: { id: string; q: Letrero }[]) {
+  for (const { id, q } of cuales) {
+    const { tabla, patas } = letrero(lugar, q);
+    m.grupo(`cartel${id}`, tabla.junta(), 1);
+    m.grupo(`patas${id}`, patas.junta(), 1);
+  }
+}
+const PETALOS = ["#ffc51f", "#ff5a3c", "#ffffff", "#ff8fb0", "#ffab1f"];
+/** Lo que llena el suelo entre quien mira y lo que se cuenta: un camino entre girasoles en el campo, una calle con autos en la
+ *  ciudad y, delante de una cifra, un sembrado de flores bajas. */
+export function ponFrente(m: Elenco, e: Estado, lugar: Lugar, t: number) {
+  for (const k of ["flor", "senda"]) m.g[k]?.vacia();
+  const { frente: q, tarima: c } = e;
+  const senda = (x: number, z0: number, z1: number, w: number, color: string) => { const g = m.g.senda; g.pinta(g.cuantos, color, undefined, undefined, undefined, 0); g.pon(g.cuantos, mat(x, 0.07 + g.cuantos * 0.015, (z0 + z1) / 2, 0, [w, 1, Math.abs(z1 - z0)])); };
+  const planta = (x: number, z: number, k: number, color: string) => { const g = m.g.flor; if (g.cuantos >= g.max) return; const a = azar(Math.round(x * 13), Math.round(z * 11)); g.pinta(g.cuantos, color); g.pon(g.cuantos, mat(x + (a - 0.5) * 0.3, 0.04, z, (a - 0.5) * 0.9, k * (0.88 + a * 0.24), Math.sin(t * 1.5 + x * 0.5 + z * 0.3) * 0.045, Math.sin(t * 1.1 + x) * 0.03)); };
+  if (q && lugar === "campo") {
+    senda(q.x, q.z0 - 1, q.z1 + 3, 3.4, "#c79a62");
+    const z0 = Math.max(q.z0, q.z1 - 44);
+    for (let z = q.z1 + 0.5; z > z0; z -= 1) for (let i = 0; i < 10; i++) for (const s of [-1, 1]) if (i * 1.05 + 2.3 < 4 + (q.z1 - z) * 0.5) planta(q.x + s * (2.3 + i * 1.05), z, 1, i % 4 === 3 ? PETALOS[4] : PETALOS[0]);
+  } else if (q && lugar === "ciudad") {
+    senda(q.x, q.z0 - 1, q.z1 + 6, 9.4, "#5f6268");
+    const largo = q.z1 - q.z0 + 30;
+    for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1; const z = q.z0 + 3 + ((((i * 17 + t * 6 * -s) % largo) + largo) % largo); if (z < q.z1 - 2 && z > q.z0 + 4) m.pon("auto", 8340 + i, mat(q.x + s * 2.7, 0.08, z, s > 0 ? Math.PI : 0)); }
+    for (let i = 0; i < 10; i++) { const s = i % 2 ? 1 : -1; const z = q.z0 + ((((i * 7.3 + t * 1.2 * (i % 4 < 2 ? 1 : -1)) % largo) + largo) % largo); m.pon("persona", 8240 + i, mat(q.x + s * (6 + azar(i, 65) * 1.6), 0.18, z, i % 4 < 2 ? 0 : Math.PI), { pasos: (t * 1.2) / 0.72 + i }); }
+  } else if (c && !c.poca && lugar === "campo" && c.con !== "cosecha") {
+    const z0 = c.z + c.l / 2;
+    senda(c.x, z0 - 1, z0 + 5.6, 60, "#cdb187");
+    for (let j = 0; j < 30; j++) for (let i = -13; i <= 13; i++) planta(c.x + i * (0.95 + j * 0.01), z0 + 6.3 + j * 0.85, 0.46, PETALOS[Math.floor(j / 3) % 4]);
+  }
+}
+export function ponLetrero(m: Elenco, e: Estado, lugar: Lugar) {
+  for (const k of Object.keys(m.g)) if (/^(cartel|patas)/.test(k)) m.g[k].vacia();
+  const q = e.letrero;
+  if (!q) return;
+  const id = `${e.k}_${e.toma.planos.indexOf(e.plano)}`;
+  m.g[`cartel${id}`].pon(0, mat(q.x, q.y, q.z, 0, 1, q.rx));
+  // Los postes no caen con la tabla: ya estaban. El gancho, sí.
+  m.g[`patas${id}`].pon(0, mat(q.x, lugar === "puerto" ? q.y : q.fijo, q.z));
 }
 
 /** Hasta dónde llega el piso de la tarima hacia quien mira; después va la calle, si cabe. */

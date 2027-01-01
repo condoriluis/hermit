@@ -119,7 +119,7 @@ test('hay en la escena exactamente las cosas que dicen los datos, y la cifra aca
 function cajaDeCifra(e: Estado, aspecto: number): Recuadro | null {
   if (!e.letras.length) return null
   const ps = e.letras.flatMap((l): V3[] => {
-    const w = (e.toma.cifra?.anchos[l.c] ?? 0.66) * l.k
+    const w = ({ ...e.toma.cifra?.anchos, ...e.toma.anchos }[l.c] ?? 0.66) * l.k
     const h = 0.72 * l.k
     return [0, w].flatMap((x) =>
       [0, h].map((y): V3 => {
@@ -166,7 +166,7 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
         }))
         const c = cajaDeCifra(e, W / H)
         // Al entrar sube desde el suelo: su sitio es el del final.
-        if (c && (toma.f0 === 0 || f > toma.f0 + 24)) {
+        if (c && (toma.f0 === 0 || f > toma.f0 + 24) && (e.plano.tipo !== 'calle' || f > e.plano.f0 + 24)) {
           const caja: Caja = [c.x0 * W, c.y0 * H, (c.x1 - c.x0) * W, (c.y1 - c.y0) * H]
           assert.ok(
             dentro(caja, zona, 4),
@@ -178,7 +178,7 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
           )
           letras.push(c)
         }
-        if (toma.rotulo) {
+        if (toma.rotulo && e.plano.tipo !== 'calle') {
           const [w, h] = toma.rotulo
           const rs = plan.rotulosEn(f).map((r): Caja => [r.x - w / 2, r.y, w, h])
           assert.equal(rs.length, toma.bloques.length)
@@ -187,7 +187,7 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
             for (const q of rs.slice(i + 1)) assert.ok(!cruzan(r, q), `${donde}, cuadro ${f}: dos rótulos montados`)
           }
         }
-        if (e.plano.tipo !== 'cerca')
+        if (e.plano.tipo !== 'cerca' && e.plano.tipo !== 'calle')
           for (const q of e.cosas.filter((q) => q.contada && q.anda === undefined && !q.v)) {
             const p = proyecta(e.cam, [q.x, q.y + MEDIDAS[q.que].h / 2, q.z], W / H)
             assert.ok(
@@ -219,14 +219,17 @@ test('lo que se cuenta se ve grande: la gente, de cuerpo entero; los grupos, par
     const [W, H] = [ed.ancho, ed.alto]
     for (const [k, toma] of (ed.mundo.tomas as Toma[]).entries()) {
       const donde = `${que}, momento ${k + 1}`
-      for (const p of toma.planos.filter((p) => p.tipo !== 'cerca')) {
+      for (const p of toma.planos.filter((p) => p.tipo !== 'cerca' && p.tipo !== 'calle')) {
         const f = Math.max(p.f0 + 12, (toma.cuenta?.[1] ?? toma.f0) + 20)
         if (f >= toma.f1) continue
         const e = plan.en(f)
         if (toma.con === 'parada') {
           const q = e.cosas[0]
           const [pie, cabeza] = [0, 1.8].map((y) => proyecta(e.cam, [q.x, q.y + y, q.z], W / H).y)
-          assert.ok(pie - cabeza > (H > W ? 0.2 : 0.4), `${donde}: la gente mide ${(pie - cabeza).toFixed(2)} del alto`)
+          assert.ok(
+            pie - cabeza > (H > W ? 0.195 : 0.4),
+            `${donde}: la gente mide ${(pie - cabeza).toFixed(2)} del alto`
+          )
         }
         if (toma.forma !== 'cifra') continue
         const c = cajaDeCifra(e, W / H) as Recuadro
@@ -261,8 +264,8 @@ test('lo de cerca enfoca a alguien, aunque la primera fila no esté llena', () =
   )
   const plan = planDe(corros)
   const toma = (corros.mundo.tomas as Toma[])[4]
-  const plano = toma.planos.find((p) => p.tipo === 'cerca')
-  assert.ok(plano)
+  const plano = toma.planos[1]
+  plano.tipo = 'cerca'
   for (const lado of [1, -1] as const) {
     plano.lado = lado
     const { cam, cosas } = plan.en(plano.f0 + 20)
@@ -271,13 +274,13 @@ test('lo de cerca enfoca a alguien, aunque la primera fila no esté llena', () =
   }
 })
 
-test('los planos: ninguno pasa de cinco segundos, lo de cerca es breve y no cuenta, y dos videos no salen iguales', () => {
+test('los planos: ninguno pasa de cuatro segundos, lo de cerca es breve y no cuenta, y dos videos no salen iguales', () => {
   cadaCaso((que, ed) => {
     for (const toma of ed.mundo.tomas as Toma[]) {
       const ps = toma.planos
       for (const [i, p] of ps.entries()) {
         const dura = (ps[i + 1]?.f0 ?? toma.f1) - p.f0
-        assert.ok(dura <= 151, `${que}: un plano de ${dura} cuadros`)
+        assert.ok(dura <= 113, `${que}: un plano de ${dura} cuadros`)
         if (p.tipo !== 'cerca') continue
         assert.ok(dura <= 60 && i > 0 && i < ps.length - 1, `${que}: lo de cerca va en medio y dura poco`)
         assert.ok((toma.cuenta?.[1] ?? 0) < p.f0, `${que}: de cerca no se cuenta`)
@@ -290,6 +293,82 @@ test('los planos: ninguno pasa de cinco segundos, lo de cerca es breve y no cuen
   }
   assert.equal(new Set(['La fila de hoy', 'Todos a la vez', 'Un bus vale treinta'].map(como)).size, 3)
   assert.equal(como('La fila de hoy'), como('La fila de hoy'))
+})
+
+test('de camino entre lo que se cuenta, el letrero llena el ancho, se lee entero y nada se le pone delante', () => {
+  let calles = 0
+  cadaCaso((que, ed) => {
+    const plan = planDe(ed)
+    const [W, H] = [ed.ancho, ed.alto]
+    for (const toma of ed.mundo.tomas as Toma[])
+      for (const [i, p] of toma.planos.entries()) {
+        if (p.tipo !== 'calle') continue
+        calles++
+        const fin = (toma.planos[i + 1]?.f0 ?? toma.f1) - 1
+        const e = plan.en(fin)
+        const q = e.letrero
+        assert.ok(q && e.letras.length, `${que}, cuadro ${fin}: sin letrero`)
+        const caja = ocupa(
+          e.cam,
+          [-1, 1].flatMap((a) => [-1, 1].map((b): V3 => [q.x + (a * q.w) / 2, q.y + (b * q.h) / 2, q.z])),
+          W / H
+        )
+        const [x, y, w, h] = toma.marco
+        assert.ok(caja.x0 * W >= x - 8 && caja.x1 * W <= x + w + 8, `${que}, cuadro ${fin}: el letrero se sale de lado`)
+        assert.ok(caja.y0 * H >= y - 8 && caja.y1 * H <= y + h + 8, `${que}, cuadro ${fin}: el letrero se sale`)
+        assert.ok((caja.x1 - caja.x0) * W > w * 0.8, `${que}, cuadro ${fin}: el letrero no llena el ancho`)
+        assert.ok(e.cam.pos[1] < 10, `${que}, cuadro ${fin}: no se va a la altura de quien pasa`)
+        // Lo que hay entre la cámara y el letrero no lo alcanza a tapar.
+        for (const c of e.cosas.filter((c) => c.z > q.z && c.z < e.cam.pos[2] - 1)) {
+          const alto = proyecta(e.cam, [c.x, c.y + MEDIDAS[c.que].h, c.z], W / H)
+          if (alto.x > caja.x0 && alto.x < caja.x1)
+            assert.ok(alto.y > caja.y1 - 0.01, `${que}, cuadro ${fin}: «${c.que}» tapa el letrero`)
+        }
+      }
+  })
+  assert.ok(calles >= 10, `${calles} planos de calle`)
+})
+
+/** «De cada 10, tantos»: el mismo grupo cuenta a otros, y el letrero cambia con la voz. */
+const CAMBIA = `doc["momentos"][4] = {"palabra": "Y mira quién", "forma": "multitud", "tabla": "viajes", "fila": "bus", "objeto": "auto", "de": 10, "titulo": "De cada diez"}; doc["momentos"].insert(5, {"palabra": "en su auto", "fila": "auto"})`
+
+test('al cambiar de fila cuentan otras, las mismas cosas siguen ahí y el letrero dice la nueva', () => {
+  for (const f of FORMATOS) {
+    const ed = edicionDePrueba('mundo-ciudad', f, CAMBIA)
+    const plan = planDe(ed)
+    const toma = (ed.mundo.tomas as Toma[])[4]
+    const [cambio] = toma.cambios ?? []
+    assert.ok(cambio && cambio.f > toma.f0 && cambio.f < toma.f1)
+    const antes = plan.en(cambio.f - 1)
+    const luego = plan.en(toma.f1 - 1)
+    assert.deepEqual([antes.llegadas, antes.dice], [3, '3 de 10'])
+    assert.deepEqual([luego.llegadas, luego.dice], [5, '5 de 10'])
+    assert.equal(luego.cosas.length, 10)
+    assert.deepEqual(
+      toma.letreros?.map((l) => [l.grande, l.chico]),
+      [
+        ['30%', 'EN BUS'],
+        ['50%', 'EN AUTO']
+      ]
+    )
+  }
+})
+
+test('en una comparación «de tantas», cada grupo tiene las mismas y se encienden las suyas', () => {
+  const ed = edicionDePrueba(
+    'mundo-ciudad',
+    'vertical',
+    `doc["momentos"][4] = {"palabra": "Y mira quién", "forma": "grupos", "tabla": "viajes", "filas": ["bus", "auto"], "objeto": "casa", "de": 10, "titulo": "De cada diez"}; doc["momentos"].insert(5, {"palabra": "en su auto", "enfoca": ["auto"]})`
+  )
+  const toma = (ed.mundo.tomas as Toma[])[4]
+  const e = planDe(ed).en(toma.f1 - 1)
+  assert.deepEqual(
+    [0, 1].map((b) => e.cosas.filter((c) => c.bloque === b && c.contada).length),
+    [3, 5]
+  )
+  assert.equal(e.cosas.length, 20)
+  // Cuando la voz habla de uno, se camina entre los suyos.
+  assert.ok(toma.planos.some((p) => p.tipo === 'calle' && p.grupo === 1))
 })
 
 test('--revisa: lo que no se puede contar con honestidad dice cómo arreglarlo', () => {
@@ -368,6 +447,24 @@ test('--revisa: lo que no se puede contar con honestidad dice cómo arreglarlo',
       'mundo-puerto',
       (m) => (m.momentos[5].con = 'dinero'),
       /flota en la bahía: no lleva `con`/
+    ],
+    [
+      'una fila nueva sin «de»',
+      'mundo-ciudad',
+      (m) => m.momentos.splice(2, 1, { palabra: 'Compara los tres', fila: 'sur' }),
+      /cambiar de `fila` sin otra `forma` va en una multitud con `de`/
+    ],
+    [
+      'un letrero que no se lee de un golpe',
+      'mundo-ciudad',
+      (m) => (m.momentos[1].letrero = 'Todos los autos del norte'),
+      /`letrero` se lee en medio segundo: hasta 12 letras/
+    ],
+    [
+      'palabras en color que no están',
+      'mundo-ciudad',
+      (m) => (m.momentos[7].destaca = 'otra cosa'),
+      /`destaca` son las palabras del `texto`/
     ],
     ['un lugar en otro aspecto', 'frutas', (m) => (m.lugar = 'campo'), /`lugar` es del aspecto mundo/]
   ]

@@ -8,8 +8,8 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import * as C from "./cosas.ts";
 import { azar } from "./cuentas.ts";
 import { inclina, Mundo, ola } from "./escena.ts";
-import { LUGARES, type Sitio } from "./lugares.ts";
-import { montaTramoya, ponTramoya } from "./tramoya.ts";
+import { LUGARES, lomas, type Sitio } from "./lugares.ts";
+import { montaLetreros, montaTramoya, ponFrente, ponLetrero, ponTramoya, TINTAS } from "./tramoya.ts";
 import * as X from "./modelos.ts";
 import { conDetalle, mat, Pieza, type Nivel } from "./motor.ts";
 import { flotan, LETRA, ruedan, type Cosa, type Estado, type Objeto, type Plan } from "./plan.ts";
@@ -24,6 +24,8 @@ const MUROS = ["#f0c05e", "#e58a5c", "#f7f1e2", "#d9735a", "#8fb9c4", "#f2d3b0"]
 const VERDES = ["#4c7a35", "#3f6b30", "#5f8a3a", "#6f9444", "#39602f", "#7f9a48"];
 /** Los colores de cada grupo cuando hay varios, en el orden de los rótulos (`--c0`… de tokens.css), y el de lo que no cuenta. */
 export const GRUPOS = ["#ffc21f", "#1f8fff", "#ff5a3c"];
+/** Dónde van los molinos de las lomas: x, z y su tamaño. */
+const LOMAS = [[-96, -196, 1.5], [-52, -214, 1.5], [58, -205, 1.5], [104, -190, 1.5], [150, -214, 1.5], [-148, -206, 1.5], [-200, -170, 1.5], [196, -168, 1.5]];
 const GRIS = "#8f949b";
 
 const POSES: X.Pose[] = ["pie", "vestido", "mochila", "cruza", "maleta"];
@@ -32,7 +34,8 @@ const dos = (f: () => THREE.BufferGeometry, desde: number): Variante => ({ nivel
 const pose = (q: X.Pose): Variante => ({ niveles: () => [{ geo: X.persona(q, true), desde: 130 }, { geo: X.persona(q, false), desde: 40 }, { geo: conDetalle(0.6, () => X.persona(q, false, [7, 2])), desde: 0 }], sombra: () => X.persona(q, false) });
 const torre = (t: number, alto: number): Variante => ({ niveles: () => [{ geo: conDetalle(0.6, () => C.edificio(t, alto)), desde: 5.5 }, { geo: conDetalle(0.6, () => C.edificio(t, alto, true)), desde: 0 }], sombra: () => conDetalle(0.6, () => C.edificio(t, alto, true, true)) });
 const casa = (t: number): Variante => ({ niveles: () => [{ geo: X.casa(t), desde: 22 }, { geo: conDetalle(0.6, () => X.casa(t)), desde: 6.5 }, { geo: conDetalle(0.6, () => X.casa(t, true)), desde: 0 }], sombra: () => X.casa(t, false, true) });
-const MODELOS: Record<Objeto | "sentada", Variante[]> = {
+type Modelo = Objeto | "sentada" | "aspas";
+const MODELOS: Record<Modelo, Variante[]> = {
   persona: POSES.map(pose),
   sentada: [{ niveles: () => [{ geo: X.persona("sentada", false), desde: 40 }, { geo: conDetalle(0.6, () => X.persona("sentada", false, [7, 2])), desde: 0 }] }],
   auto: [dos(() => C.auto(0), 22), dos(() => C.auto(1), 22)],
@@ -49,6 +52,8 @@ const MODELOS: Record<Objeto | "sentada", Variante[]> = {
   foco: [dos(C.foco, 24)],
   refrigerador: [dos(C.refrigerador, 30)],
   antena: [dos(C.antena, 8)],
+  molino: [dos(C.molino, 8)],
+  aspas: [dos(C.aspas, 8)],
 };
 /** Cuántos de más caben de cada cosa, para lo que ambienta. */
 const DE_MAS = 60;
@@ -56,7 +61,7 @@ const DE_MAS = 60;
 const EM = 0.72;
 
 /** Los colores de una cosa: los suyos, los de su grupo o gris. */
-function colores(que: Objeto | "sentada", i: number, grupo?: string): string[] {
+function colores(que: Modelo, i: number, grupo?: string): string[] {
   const e = (l: string[], k: number) => l[Math.floor(azar(i, k) * l.length)];
   const g = (l: string[], k = 21) => grupo ?? e(l, k);
   const gris = grupo === GRIS;
@@ -84,7 +89,8 @@ export class Elenco extends Mundo {
     this.cielo = this.sitio.cielo ?? 1;
     this.sitio.monta(this);
     montaTramoya(this, plan.tarimas());
-    this.letras(letra, new Set(plan.doc.tomas.flatMap((t) => [...(t.cifra?.texto ?? ""), ...(t.cifra?.valor === undefined ? "" : "0123456789,.")])));
+    montaLetreros(this, plan.doc.lugar, plan.letreros());
+    this.letras(letra, new Set(plan.doc.tomas.flatMap((t) => [...(t.cifra?.texto ?? ""), ...(t.cifra?.valor === undefined ? "" : "0123456789,."), ...(t.cambios ?? []).flatMap((c) => [...c.texto]), ...(t.letreros ?? []).flatMap((l) => [...(l.grande ?? ""), ...l.chico])])));
     const raya = (w: number, l: number) => new Pieza().pon(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), { c: "#ffffff", z: 1, r: 0.9 }).junta();
     this.grupo("raya", raya(0.16, 3.2), 1400, { sombra: false, orden: 2 });
     this.grupo("banda", raya(1, 1), 3, { sombra: false, orden: 2 });
@@ -116,30 +122,35 @@ export class Elenco extends Mundo {
         const saca = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => new THREE.Float32BufferAttribute(l.flatMap((i) => [a.getX(i), a.getY(i), a.getZ(i)]), 3);
         q.setAttribute("position", saca(po));
         q.setAttribute("normal", saca(no));
-        p.pon(q, k ? { c: "#ffffff", z: 2, r: 0.4, emi: 10.3 } : { c: "#ffffff", z: 1, r: 0.85, emi: 10.52 });
+        p.pon(q, k ? { c: "#ffffff", z: 2, r: 0.4, emi: 10.3 } : { c: "#ffffff", z: 1, r: 0.85, emi: 10.66 });
       });
-      this.grupo(`letra_${ch}`, p.junta(), 8);
+      this.grupo(`letra_${ch}`, p.junta(), 20);
     }
   }
 
   /** Una cosa más en el cuadro. `i`, su número: de él salen su modelo y sus colores. */
-  pon(que: Objeto | "sentada", i: number, m: THREE.Matrix4, { grupo, pasos, brazos, junta }: { grupo?: string; pasos?: number; brazos?: boolean; junta?: boolean } = {}) {
+  pon(que: Modelo, i: number, m: THREE.Matrix4, { grupo, pasos, brazos, junta, luz }: { grupo?: string; pasos?: number; brazos?: boolean; junta?: boolean; luz?: boolean } = {}) {
     const vs = MODELOS[que];
     const cual = que === "persona" && pasos !== undefined && brazos !== false ? [0, 1, 0, 1, 2][Math.floor(azar(i, 38) * 5)] : junta ? i % 4 : Math.floor(azar(i, 38) * vs.length);
     const id = `e_${que}${cual}`;
     if (!this.hay.has(id)) {
-      const tope = Math.max(0, ...this.plan.doc.tomas.map((t) => t.bloques.reduce((s, b) => s + (b.objeto === que ? (b.de ?? b.n) : que === "sentada" ? b.n * (b.lleva ?? 0) : 0), 0)));
+      const tope = Math.max(0, ...this.plan.doc.tomas.map((t) => t.bloques.reduce((s, b) => s + (b.objeto === (que === "aspas" ? "molino" : que) ? (b.de ?? b.n) : que === "sentada" ? b.n * (b.lleva ?? 0) : 0), 0)));
       this.grupo(id, vs[cual].niveles(), tope + (que === "moneda" || que === "billete" ? 110 : DE_MAS), { sombra: vs[cual].sombra?.() ?? true, clase: que === "persona" ? "gente" : "pieza" });
       this.hay.add(id);
     }
     const g = this.g[id];
     const k = g.cuantos;
     const c = colores(que, i, grupo);
-    g.pinta(k, c[0], c[1], c[2], c[3], azar(i, 25));
+    g.pinta(k, c[0], c[1], c[2], c[3], luz === undefined ? azar(i, 25) : luz ? 2 + azar(i, 25) : -1);
     g.camina(k, pasos ?? 0, pasos === undefined ? 0 : 1, cual < 2 ? 1 : 0);
     g.pon(k, m);
   }
 
+  /** Gira a una vuelta cada cinco segundos, cada uno por su lado. */
+  private molino(i: number, m: THREE.Matrix4, t: number, grupo?: string) {
+    this.pon("molino", i, m, { grupo });
+    this.pon("aspas", i, m.clone().multiply(mat(...C.EJE_MOLINO, 0, 1, 0, -t * (1.1 + azar(i, 71) * 0.35) + azar(i, 72) * 6.3)), { grupo });
+  }
   private pone(c: Cosa, e: Estado, t: number) {
     const varios = e.toma.bloques.length > 1;
     const grupo = c.gris ? GRIS : varios ? GRUPOS[(e.toma.bloques[c.bloque ?? 0].color ?? c.bloque ?? 0) % GRUPOS.length] : e.toma.bloques[c.bloque ?? 0]?.de ? GRUPOS[0] : undefined;
@@ -164,8 +175,10 @@ export class Elenco extends Mundo {
       this.pon("persona", c.i, m, { grupo, pasos: c.anda, brazos: false, junta: c.junta });
       return;
     }
+    if (c.que === "molino") return this.molino(c.i, mat(c.x, c.y, c.z, c.ry, c.s), t, grupo);
     const salta = ruedan(c.que) && c.v ? Math.sin(t * 9 + c.i) * 0.006 * c.v : 0;
-    this.pon(c.que, c.i, mat(c.x, c.y, c.z, c.ry, c.s, -0.02 * (c.v ?? 0) + salta), { grupo });
+    // Cuando se dice «de tantas», las que cuentan están encendidas y las demás no.
+    this.pon(c.que, c.i, mat(c.x, c.y, c.z, c.ry, c.s, -0.02 * (c.v ?? 0) + salta), { grupo, ...(e.toma.bloques[c.bloque ?? 0]?.de ? { luz: !c.gris } : {}) });
   }
 
   private numera(e: Estado, t: number) {
@@ -175,6 +188,12 @@ export class Elenco extends Mundo {
     const viva = `#${new THREE.Color().setHSL(q.h, 1, q.l * 0.86).getHexString()}`;
     for (const l of e.letras) {
       const g = this.g[`letra_${l.c}`];
+      if (l.tinta) {
+        const tintas = TINTAS(this.plan.doc.lugar, color);
+        g.pinta(g.cuantos, tintas[l.tinta], tintas[l.tinta]);
+        g.pon(g.cuantos, mat(l.x, l.y, l.z, l.ry, [l.k, l.k, l.k * (l.hondo ?? 1)], l.rx));
+        continue;
+      }
       let m = mat(l.x, l.y, l.z, l.ry, l.k, l.rx);
       if (this.sitio.mar) {
         // Flota como una boya, con el pie en el agua.
@@ -219,6 +238,11 @@ export class Elenco extends Mundo {
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
     ponTramoya(this, e, t);
+    ponFrente(this, e, this.plan.doc.lugar, t);
+    ponLetrero(this, e, this.plan.doc.lugar);
+    // Un video que cuenta molinos los tiene también en sus lomas.
+    if (this.plan.doc.lugar === "campo" && !cuenta.has("molino") && this.plan.doc.tomas.some((q) => q.bloques.some((b) => b.objeto === "molino")))
+      LOMAS.forEach(([x, z, k], i) => { this.molino(7000 + i, mat(x, lomas(x, z) - 0.4, z, azar(i, 73) * 0.3, k), t); });
     this.dibuja(e, t);
     return e;
   }

@@ -310,7 +310,7 @@ const ciudad: Sitio = {
 };
 
 /* ---------- el campo ---------- */
-const lomas = (x: number, z: number) => {
+export const lomas = (x: number, z: number) => {
   // Llano hasta donde llegan las siembras, que van planas encima.
   const d = Math.max(Math.abs(x) - 178, -z - 178, 0);
   const cresta = 1 - Math.abs(fbm(x / 620 + 3, z / 620 + 8, 3) * 2 - 1);
@@ -334,7 +334,7 @@ const campo: Sitio = {
     for (const k of Object.keys(m.g)) if (/^(siembra|pasto|carretera|casa\d|arbol|bosque|cerca|paca)/.test(k)) m.g[k].vacia();
     const camino = e.suelo.filter((s) => s.tipo === "asfalto");
     const medio = c.vacia ? 9 : Math.max(Math.abs(c.x0), Math.abs(c.x1)) + 3;
-    if (!camino.length) { m.g.pasto.pinta(0, "#5d8f4a"); m.g.pasto.pon(0, mat(0, 0.04, -20, 0, [medio * 2, 1, 640])); }
+    if (!camino.length) { m.g.pasto.pinta(0, "#659a4b", undefined, undefined, undefined, 2); m.g.pasto.pon(0, mat(0, 0.04, -20, 0, [medio * 2, 1, 640])); }
     else { m.g.carretera.pinta(0, "#b39a72"); m.g.carretera.pon(0, mat(0, 0.03, -40, 0, [medio * 2 + 3, 1, 1000])); camino.forEach((s, i) => { m.g.carretera.pinta(i + 1, "#77797c"); m.g.carretera.pon(i + 1, mat(s.x, 0.06, -40, 0, [s.carriles * s.dx + 1.4, 1, 1000])); }); }
     const verde = !cuenta.has("arbol");
     const arbol = (x: number, z: number, s: number, k: number) => {
@@ -342,7 +342,7 @@ const campo: Sitio = {
       const cerca = Math.hypot(x, z) < 170 && z > -140;
       suma(m.g[cerca ? `arbol${k % 2}` : `bosque${k % 3}`], mat(x, lomas(x, z) - 0.3, z, k, [s, s * (0.9 + azar(k, 17) * 0.3), s]), de(VERDES, azar(k, 15)));
     };
-    if (e.tarima && !e.tarima.poca) { m.g.carretera.pinta(0, "#6b4a2a"); m.g.carretera.pon(0, mat(0, 0.06, e.tarima.z + e.tarima.l / 2 + 20, 0, [32, 1, 35])); }
+    if (e.tarima?.con === "cosecha" && !e.tarima.poca) { m.g.carretera.pinta(0, "#6b4a2a"); m.g.carretera.pon(0, mat(0, 0.06, e.tarima.z + e.tarima.l / 2 + 20, 0, [32, 1, 35])); }
     // las siembras, en cuadros, con árboles y cercas en sus lindes
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) for (let j = 0; j < 9; j++) {
       const [w, l] = [44, 62];
