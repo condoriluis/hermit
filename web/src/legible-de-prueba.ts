@@ -231,6 +231,7 @@ const PRESENTACION = {
 
 /** Lo que hay en la carpeta de un video de cada card. Cada etapa enseña de aquí lo que coincide con su glob. */
 export const EJEMPLOS: Record<string, Archivos[]> = {
+  'video-explicativo': [proyecto('..', 'skills', 'video-explicativo', 'truco', 'ejemplos', 'cilantro')],
   'video-el-diff': [{ 'fuentes/fichas/citas.json': json(CITAS), 'guion.json': json(EL_DIFF) }],
   'reel-collage': [proyecto('collage', 'cucaracha'), proyecto('collage', 'despertador')],
   'video-documental': [{ 'momentos.json': json(DOCUMENTAL) }],

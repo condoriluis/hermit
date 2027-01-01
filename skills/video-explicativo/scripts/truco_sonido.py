@@ -5,16 +5,23 @@ truco_sonido.py — la música y los efectos del aspecto «truco», hechos con c
     efectos_en(carpeta, {"golpe_tierra", "riego"})      # un .wav por nombre
     musica(salida, dura, hondos=[(13.7, 21.1)], huerto=True)
 
-Los nombres de los efectos son los que pide `truco/src/truco/plan.ts`. La música dura justo lo del video y su final empalma con su
+Los nombres de los efectos son los que pide `truco/src/escenario/plan.ts`. La música dura justo lo del video y su final empalma con su
 principio: los compases son enteros y el pulso se ajusta (entre 92 y 108). Bajo tierra (`hondos`) se oye apagada.
 """
+from __future__ import annotations
+
 import wave
 from pathlib import Path
 
-import numpy as np
-
 R = 48000
-azar = np.random.default_rng(7)
+# Los pone `_afina` cuando va a sonar algo: leer qué efectos hay, o revisar un video, no pide NumPy.
+np = azar = None
+
+
+def _afina(semilla: int) -> None:
+    global np, azar
+    import numpy
+    np, azar = numpy, numpy.random.default_rng(semilla)
 
 
 def _t(d: float) -> np.ndarray:
@@ -115,8 +122,7 @@ MELODIA = [[(0, 74), (1, 78), (1.5, 76), (2.5, 71)], [(0, 74), (1.5, 71), (2, 69
 
 
 def musica(salida: Path, dura: float, hondos: list[tuple[float, float]] = (), huerto: bool = True) -> Path:
-    global azar
-    azar = np.random.default_rng(7)
+    _afina(7)
     compases = max(1, round(dura / 2.4))
     pulso = dura / (compases * 4)
     n = round(R * dura)
@@ -290,12 +296,11 @@ EFECTOS = {
 
 def efectos_en(carpeta: Path, nombres: set[str]) -> Path:
     """Los efectos pedidos en `carpeta`, uno por archivo. Cada uno sale siempre igual, se pidan los que se pidan."""
-    global azar
     carpeta.mkdir(parents=True, exist_ok=True)
     for k, (nombre, (d, hace)) in enumerate(EFECTOS.items()):
         if nombre not in nombres or (carpeta / f"{nombre}.wav").exists():
             continue
-        azar = np.random.default_rng(100 + k)
+        _afina(100 + k)
         x = np.zeros((int(d * R), 2))
         hace(x)
         x *= np.minimum(1, (d - _t(d)) * 40)[:, None]

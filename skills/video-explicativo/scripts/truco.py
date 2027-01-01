@@ -2,7 +2,7 @@
 truco.py — el video explicativo con `"aspecto": "truco"`: un truco del huerto o de la casa que pasa a la vista, en 3D (TRUCO.md).
 
 Lo llama `hacer.py` cuando `momentos.json` lo pide; no se corre suelto. Los pasos de `momentos.json` no llevan cámara ni código:
-`truco/src/truco/plan.ts` sabe cómo se ve cada uno y `truco.mjs` lee esas mismas cuentas para revisar el video sin dibujarlo.
+`truco/src/escenario/plan.ts` sabe cómo se ve cada uno y `truco.mjs` lee esas mismas cuentas para revisar el video sin dibujarlo.
 El proyecto lo hace `nuevo.py` como siempre; aquí su plantilla se cambia por la de `truco/`, y `src/edicion.json` es lo que dibuja
 la composición «Truco» y lo que abre el Editor.
 """

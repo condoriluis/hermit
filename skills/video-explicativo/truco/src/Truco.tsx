@@ -30,11 +30,11 @@ import {
 } from './capas'
 import json from './edicion.json'
 import { conCapas, entradaEn, leerEdicion, type Edicion } from './edicion'
-import { medidor } from './truco/arma.ts'
-import { Escena } from './truco/escena.ts'
-import { Plan, type Doc } from './truco/plan.ts'
-import { centro, sitios } from './truco/rotula.ts'
-import { brinca, lim, paso } from './truco/util.ts'
+import { medidor } from './escenario/arma.ts'
+import { Escena } from './escenario/escena.ts'
+import { Plan, type Doc } from './escenario/plan.ts'
+import { centro, sitios } from './escenario/rotula.ts'
+import { brinca, lim, paso } from './escenario/util.ts'
 
 type Letras = { tam: number; renglones: string[] }
 type Datos = {

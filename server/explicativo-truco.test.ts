@@ -1,6 +1,6 @@
 /**
  * El aspecto `truco` del explicativo: un truco del huerto o de la cocina que sale solo de sus datos. Aquí corre el plan de verdad
- * (`truco/src/truco/`, sin three ni navegador) y se mira lo que promete con cualquier guion: golpea en el primer segundo, la última
+ * (`truco/src/escenario/`, sin three ni navegador) y se mira lo que promete con cualquier guion: golpea en el primer segundo, la última
  * imagen es la primera, `--revisa` dice cómo arreglar lo que no se entiende, y todo lo que se lee se cambia en el Editor.
  */
 import assert from 'node:assert/strict'
@@ -8,10 +8,10 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
-import { Arma, medidor } from '../skills/video-explicativo/truco/src/truco/arma.ts'
-import { COSAS } from '../skills/video-explicativo/truco/src/truco/cosas.ts'
-import { type Doc, PASOS, PLANTAS, Plan, proyecta, QUE } from '../skills/video-explicativo/truco/src/truco/plan.ts'
-import { aguanta, escritura, type resumen } from '../skills/video-explicativo/truco/src/truco/revisa.ts'
+import { Arma, medidor } from '../skills/video-explicativo/truco/src/escenario/arma.ts'
+import { COSAS } from '../skills/video-explicativo/truco/src/escenario/cosas.ts'
+import { type Doc, PASOS, PLANTAS, Plan, proyecta, QUE } from '../skills/video-explicativo/truco/src/escenario/plan.ts'
+import { aguanta, escritura, type resumen } from '../skills/video-explicativo/truco/src/escenario/revisa.ts'
 import { type Datos, escribe, lee, python, SKILL } from './pruebas-explicativo/proyecto.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-explicativo-truco-'))
@@ -451,7 +451,7 @@ test('la guía nombra los mismos pasos y las mismas cosas que el código', () =>
 })
 
 test('lo que corre --revisa no llega a three ni al navegador', () => {
-  const dir = join(SKILL, 'truco', 'src', 'truco')
+  const dir = join(SKILL, 'truco', 'src', 'escenario')
   const con = readdirSync(dir).filter((f) => /from '(three|react|remotion)/.test(readFileSync(join(dir, f), 'utf8')))
   assert.deepEqual(con, ['escena.ts'])
 })
