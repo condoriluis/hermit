@@ -157,6 +157,30 @@ print(json.dumps({s: str(casa_de(s, Path(sys.argv[1]) / s / "plantilla")) for s 
   }
 })
 
+test('antes de cada render se podan las cachés de webpack: repetir un video no las amontona', (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-caches-'))
+  t.after(() => rmSync(raiz, { recursive: true, force: true }))
+  const tipo = join(raiz, 'node_modules', '.cache', 'webpack', 'remotion-production-4.0.0')
+  const ahora = Date.now() / 1000
+  // una por hora, de la más vieja a la más nueva; la última, y otra más, de hace un momento
+  const hace = { a: 9000, b: 8000, c: 7000, d: 6000, e: 60, f: 30, g: 10 }
+  for (const [k, s] of Object.entries(hace)) {
+    mkdirSync(join(tipo, k), { recursive: true })
+    writeFileSync(join(tipo, k, '0.pack'), 'x')
+    utimesSync(join(tipo, k), ahora - s, ahora - s)
+  }
+  const programa = `
+import sys
+from pathlib import Path
+sys.path.insert(0, ${JSON.stringify(BASE)})
+from espacio import comprobar_disco
+comprobar_disco(Path(sys.argv[1]), 0)`
+  const r = spawnSync(pythonDelSistema(), ['-I', '-B', '-X', 'utf8', '-c', programa, raiz], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr || String(r.error))
+  // quedan las de ahora mismo, que pueden ser de otro render, y ninguna vieja
+  assert.deepEqual(readdirSync(tipo).sort(), ['e', 'f', 'g'])
+})
+
 test('El Diff usa el disco de la base, sin una copia propia', (t) => {
   const { correr } = computadora(t)
   const suyas = correr(`
