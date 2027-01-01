@@ -28,7 +28,7 @@ if not errores:
     dichas = comic_video.parejas(texto)
     entran, _ = anclar(leido["datos"]["momentos"], [" ".join(palabras_de(w)) for _, _, w in dichas], "el guion")
     d = comic_video.leer(P, leido["datos"], texto, [0, *entran[1:]], leido["formato"])
-    fuera |= {"doc": d.doc, "dichas": dichas, "pedido": d.dib.prompt("elena"), "sonidos": d.sonidos}
+    fuera |= {"doc": d.doc, "dichas": dichas, "pedido": d.dib.prompt("elena"), "orden": d.dib.orden(), "pedidos": {n: d.dib.prompt(n) for n in d.dib.orden()}, "referencias": {n: d.dib.referencias(n) for n in d.dib.orden()}, "sonidos": d.sonidos}
 print(json.dumps(fuera))`
     const sale = execFileSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', programa, dir], { encoding: 'utf8' })
     return JSON.parse(sale.trim().split(/\r?\n/).at(-1) ?? '')
@@ -107,6 +107,27 @@ test('cómic: lo que vuela no tapa la cara ni el cuadro: el estilo elige por dó
   assert.equal(salto.tope, 324, 'sin tope, una pieza que llega al lente tapa medio cuadro')
   para(vuela({ tamano: 5 }), /plano 4 .*taparía la escena/)
   para(vuela({ cuantas: 90, tamano: 3 }), /plano 4 .*tapa la cara o casi todo/)
+})
+
+test('cómic: un acercamiento se pide como su propio dibujo, con el entero de referencia', { skip: sinPillow }, () => {
+  const deCerca = (h: Historia) => {
+    h.momentos[3].capas = [{ dibujo: 'elena', alto: 2.4, reacciona: { cuando: 'barriles', como: 'asiente' } }]
+  }
+  const { errores } = revisa(deCerca)
+  const dice = errores.find((e: string) => /plano 4 .*la cara se vería blanda/.test(e))
+  // Lo que dice se puede pegar tal cual en dibujos.json.
+  const [, nombre, suyo] = /"(elena-cara)": (\{.*\})/.exec(dice) ?? []
+  const r = revisa((h) => {
+    h.dibujos[nombre] = { ...JSON.parse(suyo), que: 'She clenches her teeth, wet hair across her forehead' }
+    h.momentos[3].capas = [{ dibujo: nombre, reacciona: { cuando: 'barriles', como: 'asiente' } }]
+  })
+  assert.deepEqual(r.errores, [])
+  assert.match(r.pedidos['elena-cara'], /Close-up of what the reference image shows/)
+  assert.deepEqual(r.referencias['elena-cara'], ['elena'])
+  assert.equal(r.orden.at(-1), 'elena-cara')
+  para((h) => {
+    h.dibujos.cara = { cerca: 'nadie', que: 'The face of the woman looking at the river' }
+  }, /«cara»: `cerca` es el nombre/)
 })
 
 test('cómic: una persona real solo se dibuja si ya murió, y nunca como un retrato', { skip: sinPillow }, () => {

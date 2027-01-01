@@ -34,9 +34,11 @@ MAGENTA = ("Isolated on a perfectly flat, uniform pure magenta background (#FF00
 PLACA = ("Background plate, full bleed, no people in the foreground, empty centre so that a character can be placed on top, the important "
          "things inside the central 80 percent.")
 LLENA = "Full bleed illustration, the important things inside the central 80 percent."
+CERCA = ("Close-up of what the reference image shows: the face and shoulders (or the named detail) fill the frame almost edge to edge, redrawn "
+         "with full ink detail at this size, never an enlargement and never the whole figure.")
 # Lo que convertiría un personaje de cómic en un retrato.
 RETRATO = re.compile(r"photo[ -]?realis|photographic (portrait|style)|(a|real|realistic) photo(graph)? of|fotorreal|realistic portrait|retrato realista|hyper ?realis|hiperreal", re.I)
-CLAVES = {"que", "formato", "recorta", "personajes", "puntos", "piezas", "bruma", "parches", "suyo"}
+CLAVES = {"que", "formato", "recorta", "personajes", "puntos", "piezas", "bruma", "parches", "suyo", "cerca"}
 
 
 def es_punto(v) -> bool:
@@ -105,6 +107,8 @@ class Dibujos:
                 continue
             if sobran := set(d) - CLAVES:
                 mal(f"{que} no lleva {', '.join(sorted(sobran))} (lleva {', '.join(sorted(CLAVES))})")
+            if (c := d.get("cerca")) is not None and (c not in self.dibujos or c == n or (isinstance(self.dibujos[c], dict) and self.dibujos[c].get("cerca"))):
+                mal(f"{que}: `cerca` es el nombre del dibujo entero del que es un acercamiento (y que no sea otro acercamiento)")
             if not d.get("suyo") and (not isinstance(d.get("que"), str) or len(d["que"].split()) < 6):
                 mal(f"{que}: `que` dice en inglés lo que se ve (6 palabras o más); un dibujo del usuario, `\"suyo\": true`")
             elif isinstance(d.get("que"), str) and RETRATO.search(d["que"]):
@@ -182,18 +186,19 @@ class Dibujos:
         quien = [f"{f'Character {k + 1}' if len(suyos) > 1 else 'Character'}: {self.personajes[n]['es'].rstrip('.')}. A simplified comic character, not a portrait{igual}."
                  for k, n in enumerate(suyos)]
         ancho = {"9:16": "Vertical 9:16.", "16:9": "Horizontal 16:9.", "1:1": "Square 1:1."}[self.formato_de(nombre)]
-        return " ".join([d["que"].strip().rstrip(".") + ".", *quien, ancho, MAGENTA if self.recorta(nombre) else PLACA if "fondo" in nombre else LLENA,
+        return " ".join([d["que"].strip().rstrip(".") + ".", *([CERCA] if d.get("cerca") else []), *quien, ancho, MAGENTA if self.recorta(nombre) else PLACA if "fondo" in nombre else LLENA,
                          (self.datos.get("estilo") or ESTILO).strip(), f"Set in {self.datos['lugar']}, {self.datos['epoca']}: only clothes, buildings, "
                          "vehicles and objects of that place and time, nothing modern.", LIMPIO])
 
     def referencias(self, nombre: str) -> list[str]:
-        """Los dibujos que van de referencia: el de cada personaje suyo, para que no cambie de un plano a otro."""
-        return [r for p in self.dibujos[nombre].get("personajes") or [] if (r := self.personajes[p].get("referencia")) and r != nombre]
+        """Los dibujos que van de referencia: el de cada personaje suyo, para que no cambie de un plano a otro, y el entero si es un acercamiento."""
+        cerca = [c] if (c := self.dibujos[nombre].get("cerca")) else []
+        return list(dict.fromkeys(cerca + [r for p in self.dibujos[nombre].get("personajes") or [] if (r := self.personajes[p].get("referencia")) and r != nombre]))
 
     def orden(self) -> list[str]:
-        """Primero los que sirven de referencia."""
+        """Primero los que sirven de referencia, y cada acercamiento después de su dibujo entero."""
         primero = [p["referencia"] for p in self.personajes.values() if p.get("referencia")]
-        return [n for n in dict.fromkeys([*primero, *self.dibujos]) if not self.dibujos[n].get("suyo")]
+        return [n for n in sorted(dict.fromkeys([*primero, *self.dibujos]), key=lambda n: bool(self.dibujos[n].get("cerca"))) if not self.dibujos[n].get("suyo")]
 
     # ---------- el recorte ----------
     def preparar(self, usados: dict[str, float]) -> None:

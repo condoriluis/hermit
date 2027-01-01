@@ -93,8 +93,9 @@ Arriba del archivo, `"musica"`: `alegre`, `tension`, `nostalgia` o `aventura`. L
   ropa y colores que se reconozcan de espaldas, y mejor si algo le cubre los ojos.
 - Un nombre con `fondo` llena el cuadro; los demás se recortan. Lo que va abajo y pegado al lente se llama `…-frente`.
 - Lo que se mueve suelto (una hélice, el que va en la canasta) es una pieza: `"piezas": {"helice": {"borde": [[x, y], …]}}`.
-- **Un acercamiento es su propio dibujo.** No agrandes al hombre pequeño de un plano general: pide su cara, o su mano, llenando
-  el cuadro. `--revisa` para lo que se agranda más de 4 veces.
+- **Un acercamiento es su propio dibujo.** No agrandes al hombre pequeño de un plano general: pide su cara, su mano o la proa,
+  con `"cerca": "<el dibujo entero>"`, que va de referencia, y en `que`, el gesto. `--revisa` para el personaje que se agranda
+  más de 2.6 veces en un `primer` o un `detalle`, y cualquier cosa a más de 4.
 - Uno del usuario va en `fuentes/dibujos/<nombre>.png` con `"suyo": true`; con transparencia, entra tal cual.
 - De 2 a 3 por plano. El barco, las olas o la calle sirven en varios: un video de 60 s son unos 30.
 

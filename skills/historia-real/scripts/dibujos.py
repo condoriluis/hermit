@@ -164,7 +164,7 @@ def pedir(taller: Taller, lista: list[dict], solo: list[str]) -> int:
     hechos, fallaron, seguidos = [], [], 0
     for k, n in enumerate(turno):
         if sin := [r for r in d.referencias(n) if not d.archivo(r)]:
-            print(f"  ✗ {n}: falta la hoja de su personaje ({', '.join(sin)}): pídela primero")
+            print(f"  ✗ {n}: falta el dibujo del que sale ({', '.join(sin)}): pídela primero")
             fallaron.append(n)
             continue
         print(f"  {k + 1} de {len(turno)} · {n}…", flush=True)

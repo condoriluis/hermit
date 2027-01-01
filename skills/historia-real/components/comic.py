@@ -9,6 +9,7 @@ palabra (`cuando`), así que con la voz de verdad se mueve solo. Lo que el agent
 según el tipo de plano, un movimiento de cámara distinto del de antes, el paso de un plano a otro y cómo respira cada cosa.
 COMIC.md dice cómo se escribe; aquí no hay nada de ninguna historia.
 """
+import json
 import math
 import re
 import sys
@@ -64,6 +65,7 @@ LEJOS = {"fondo": 14.0, "objeto": 6.0, "personaje": 5.0, "nave": 5.0, "gente": 3
 
 # ---------- hasta dónde ----------
 NITIDO = 4.0          # px de pantalla por px del dibujo: más, y el trazo se ve blando
+NITIDO_CERCA = 2.6    # en un `primer` o un `detalle`, el personaje: la cara se mira de cerca, y quieta
 PIEZA = .3            # lo más que mide en pantalla una pieza suelta que vuela, del lado corto del cuadro: también lo frena Comic.tsx
 SIN_NADA = 2.6        # segundos sin que pase nada nuevo en pantalla
 CHICO = {"detalle": .5, "primer": .5, "medio": .42, "entero": .3, "general": .1}  # el alto del protagonista, de 0 a 1 del cuadro
@@ -324,7 +326,10 @@ class Direccion:
             return {"ancla": "centro", "en": [.5, .45], "ancho": .95}
         if tipo in ("detalle", "primer"):
             cara = self.dib.tiene(dibujo, "cara")
-            return {"ancla": "cara" if cara else [.5, .25], "en": [.5, .42 if not h else .4], "alto": (2.2 if h else 1.35) * (1.4 if tipo == "detalle" else 1)}
+            # En horizontal, uno dibujado de cerca o apaisado ya llena el cuadro; uno de pie hay que agrandarlo hasta su cara.
+            an, al = self.dib.tamano(dibujo)
+            lleno = self.dib.dibujos[dibujo.partition("#")[0]].get("cerca") or an > al
+            return {"ancla": "cara" if cara else [.5, .25], "en": [.5, .42 if not h else .4], "alto": (1.25 if h and lleno else 2.2 if h else 1.35) * (1.4 if tipo == "detalle" else 1)}
         return {"medio": {"ancla": "abajo", "en": [.5, 1.05 if not h else 1.3], "alto": .86 if not h else 1.15},
                 "entero": {"ancla": "abajo", "en": [.5, .84 if not h else .95], "alto": .62 if not h else .8},
                 "general": {"ancla": "abajo", "en": [.5, .8 if not h else .88], "alto": .34 if not h else .5}}[tipo]
@@ -693,7 +698,13 @@ class Direccion:
                 continue
             peor = max(e for e, _ in visto)
             self._usa(dibujo, peor)
-            if peor > NITIDO and "blando" not in self.acepta and c["es"] not in ("frente", "gente"):
+            cerca = tipo in ("primer", "detalle") and c["es"] == "personaje" and peor > NITIDO_CERCA and "blando" not in self.acepta
+            if cerca:
+                base = dibujo.partition("#")[0]
+                quien = self.dib.dibujos[base].get("personajes") or []
+                self._mal(f"«{c['id']}» se agranda {peor:.1f} veces en un plano {tipo} y la cara se vería blanda (hasta {NITIDO_CERCA:g}): pide su acercamiento como un dibujo "
+                          f'suyo, en dibujos.json: "{base}-cara": {{"cerca": "{base}", "que": "…su gesto, en inglés…", "personajes": {json.dumps(quien)}, "puntos": {{"cara": [0.5, 0.42]}}}}')
+            elif peor > NITIDO and "blando" not in self.acepta and c["es"] not in ("frente", "gente"):
                 self._mal(f"«{c['id']}» se agranda {peor:.1f} veces y el trazo se vería blando (hasta {NITIDO:g}): pide ese acercamiento como un dibujo suyo, "
                           "con su cara o su mano llenando el cuadro, y úsalo en un plano aparte")
             if c["es"] == "personaje":
