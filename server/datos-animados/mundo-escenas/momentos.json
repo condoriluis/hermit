@@ -19,21 +19,15 @@
       "tabla": "quema",
       "titulo": "¿Quién quema más?",
       "destaca": "quema más",
-      "enfoca": [
-        "MX"
-      ]
+      "enfoca": ["MX"]
     },
     {
       "palabra": "Argentina",
-      "enfoca": [
-        "AR"
-      ]
+      "enfoca": ["AR"]
     },
     {
       "palabra": "Uruguay",
-      "enfoca": [
-        "UY"
-      ]
+      "enfoca": ["UY"]
     },
     {
       "palabra": "De dónde sale",
@@ -51,11 +45,7 @@
       "palabra": "Ponlo en frascos",
       "forma": "mesa",
       "tabla": "quema",
-      "filas": [
-        "MX",
-        "CL",
-        "UY"
-      ],
+      "filas": ["MX", "CL", "UY"],
       "objeto": "monedas",
       "titulo": "En tu mesa",
       "hora": "noche"
@@ -82,9 +72,7 @@
     },
     {
       "palabra": "Colombia",
-      "enfoca": [
-        "CO"
-      ]
+      "enfoca": ["CO"]
     },
     {
       "palabra": "Casi toda",

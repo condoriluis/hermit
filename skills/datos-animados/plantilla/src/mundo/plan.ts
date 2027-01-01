@@ -1,16 +1,18 @@
 /**
  * El plan del mundo: qué hay en la escena, dónde y desde dónde se mira en cada cuadro. Sale de `mundo` en edicion.json, que
  * escribe el director: cuántas cosas son, la cifra que las cuenta, los planos y los huecos que dejan los textos. Aquí no hay
- * nada de dibujo (eso es `escena.ts`): con esto las pruebas cuentan lo que se ve y miden que nada se tape.
+ * nada de dibujo ni de three, ni en los tipos (eso es `escena.ts`): con esto las pruebas cuentan lo que se ve y miden que nada se tape.
  *
  * Las cosas que se cuentan (`contada`) son exactamente las que dice la cifra. Lo que solo ambienta nunca es de la misma
  * clase que lo que se está contando.
  */
 import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
 import { bajoLinea, ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, toca, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
-import type { Gesto, Quien } from "./personajes.ts";
 import { bulto, camaraDe, DESFILE, letrasDe, MESA, type Mirada, type Puesta } from "./puestas.ts";
 
+/** Lo que hace una persona, y dónde está. La dibuja `personajes.ts`. */
+export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda" | "prende";
+export type Quien = { x: number; y: number; z: number; ry: number; s: number; gesto: Gesto; i: number; /** Hacia dónde señala o mira, a su izquierda o derecha y hacia arriba. */ hacia?: [number, number]; /** Cuándo empieza el gesto, en segundos. */ desde?: number };
 export type Lugar = "puerto" | "ciudad" | "campo";
 export type Objeto = "persona" | "auto" | "bus" | "camion" | "lancha" | "ferry" | "casa" | "edificio" | "arbol" | "moneda" | "billete" | "telefono" | "foco" | "refrigerador" | "antena" | "molino";
 /** Un grupo de cosas iguales: las de una fila de la tabla. `de`: cuántas se dibujan en total si solo `n` van en color.
