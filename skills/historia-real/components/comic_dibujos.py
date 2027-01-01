@@ -21,7 +21,9 @@ CARPETA, LISTOS = "fuentes/dibujos", "public/dibujos"
 TIPOS = (".png", ".jpg", ".jpeg", ".webp")
 TAMANOS = {"9:16": (756, 1344), "16:9": (1344, 756), "1:1": (1024, 1024)}
 # Si cambia cómo se limpia un dibujo, se limpian todos otra vez.
-LIMPIEZA = 1
+LIMPIEZA = 2
+# De cada dibujo recortado se guarda qué llena, en una cuadrícula de este lado: con eso se sabe a quién taparía.
+FORMA = 24
 
 ESTILO = ("Original comic book illustration: bold hand-inked black outlines of varying thickness, flat strong colours (vermilion red, "
           "mustard yellow, teal, deep navy blue, warm cream), hard-edged cel shadows, visible halftone dots only in the mid-tones, slight "
@@ -39,6 +41,10 @@ CLAVES = {"que", "formato", "recorta", "personajes", "puntos", "piezas", "bruma"
 
 def es_punto(v) -> bool:
     return isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v)
+
+
+class Vacio(Exception):
+    """Un dibujo que no se puede recortar."""
 
 
 class Dibujos:
@@ -153,6 +159,14 @@ class Dibujos:
             p = (self.dibujos[nombre.split("#")[0]].get("puntos") or {})[p]
         return [p[0] * w, p[1] * h]
 
+    def llena(self, nombre: str, x: float, y: float) -> bool:
+        """Si el dibujo ya recortado tiene algo en ese punto suyo (px del dibujo). Sin recortar todavía no se sabe: no."""
+        x0, y0, x1, y1 = self.caja(nombre)
+        forma = self._listos.get(nombre, {}).get("forma")
+        if not forma or not (x0 <= x < x1 and y0 <= y < y1) or not self.archivo(nombre.split("#")[0]):
+            return False
+        return forma[int((y - y0) / (y1 - y0) * FORMA)][int((x - x0) / (x1 - x0) * FORMA)] == "1"
+
     def tiene(self, nombre: str, punto: str) -> bool:
         return punto in (self.dibujos.get(nombre.split("#")[0], {}).get("puntos") or {})
 
@@ -197,7 +211,7 @@ class Dibujos:
                 fuera |= {u: self._listos[u] for u in suyas}
                 continue
             print(f"  recorto {base}…", flush=True)
-            fuera |= {u: {"caja": c, "firma": firma} for u, c in limpiar(f, d, self.recorta(base), k, casa).items()}
+            fuera |= {u: {**m, "firma": firma} for u, m in limpiar(f, d, self.recorta(base), k, casa).items()}
         for viejo in casa.glob("*.png"):
             if viejo.stem not in {textura(u) for u in fuera}:
                 viejo.unlink()
@@ -276,13 +290,13 @@ def _tapa(a, parche: list[float]) -> None:
     a[y0:y1, x0:x1] = a[y0:y1, x0:x1] * (1 - peso) + np.clip(o, 0, 255) * peso
 
 
-def limpiar(archivo: Path, d: dict, recorta: bool, k: dict[str, int], casa: Path) -> dict[str, list[int]]:
+def limpiar(archivo: Path, d: dict, recorta: bool, k: dict[str, int], casa: Path) -> dict[str, dict]:
     """Un dibujo y sus piezas, a `casa`. Una pieza sale de su dibujo, que se queda sin ella (salvo con `"queda": true`)."""
     import numpy as np
     from PIL import Image, ImageDraw
     im = Image.open(archivo)
     base = archivo.stem
-    fuera: dict[str, list[int]] = {}
+    fuera: dict[str, dict] = {}
 
     def guarda(nombre: str, p, caja) -> None:
         x0, y0, x1, y1 = caja
@@ -294,7 +308,9 @@ def limpiar(archivo: Path, d: dict, recorta: bool, k: dict[str, int], casa: Path
             c = _sin_rosa(c, al, n) if recorta and not con_alfa else c
             q = np.dstack([np.clip(c, 0, 255), np.clip((al - 160) * 2.6 + 128, 0, 255) if n >= 6 else al])
         Image.fromarray(q.astype(np.uint8)).save(casa / f"{textura(nombre)}.png", compress_level=2)
-        fuera[nombre] = [int(v) for v in caja]
+        trozo = Image.fromarray((p[y0:y1, x0:x1, 3] if p.shape[2] == 4 else np.full((y1 - y0, x1 - x0), 255)).astype(np.uint8))
+        lleno = np.asarray(trozo.resize((FORMA, FORMA), Image.BOX)) > 127
+        fuera[nombre] = {"caja": [int(v) for v in caja], "forma": ["".join("1" if c else "0" for c in fila) for fila in lleno]}
 
     con_alfa = im.mode in ("RGBA", "LA", "P") and im.convert("RGBA").getextrema()[3][0] < 250
     if not recorta and not con_alfa:
@@ -312,7 +328,7 @@ def limpiar(archivo: Path, d: dict, recorta: bool, k: dict[str, int], casa: Path
     def caja_de(q, orilla=3):
         y, x = np.where(q[..., 3] > 16)
         if not len(x):
-            raise SystemExit(f"✗ {archivo.name} se quedó vacío al recortarlo: ¿viene sobre magenta liso (#FF00FF)?")
+            raise Vacio(f"el dibujo {archivo.name} se quedó vacío al recortarlo: mira si viene sobre magenta liso (#FF00FF), o repítelo (dibujos.py --otra {base})")
         return [max(0, x.min() - orilla), max(0, y.min() - orilla), min(im.width, x.max() + 1 + orilla), min(im.height, y.max() + 1 + orilla)]
 
     for nombre, pieza in (d.get("piezas") or {}).items():

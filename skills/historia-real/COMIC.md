@@ -14,10 +14,15 @@ cómic. En pantalla no va ningún aviso de que son dibujos ni de con qué se hic
    alguien hace algo en un sitio. De 1 a 3 frases por parte y 8 a 14 palabras por plano.
 3. `momentos.json` (los planos) y `dibujos.json` (lo que hay que dibujar). Revisa con `hacer.py --revisa` hasta que pase: dice
    todo lo que se vería mal **antes** de pedir un dibujo.
-4. `python -I -B -X utf8 <skill>/scripts/dibujos.py --en <carpeta>` escribe los pedidos en `fuentes/dibujos/pedidos.json`.
-5. **Mira cada dibujo** antes de seguir. Se repite, hasta dos veces, el que traiga letras, algo moderno, manos o caras rotas, un
-   personaje distinto al de su referencia, una parte cortada que no debía, o un fondo que no sea magenta liso. A la tercera,
-   cambia el plano. Pon en `puntos` dónde quedó la cara y lo demás, mirándolo.
+4. Los dibujos, con `dibujos.py --en <carpeta> --pide` (`python -I -B -X utf8 <skill>/scripts/dibujos.py`), **de fondo**: los
+   pide a Hermit de uno en uno, cerca de un minuto cada uno. Si el mensaje trae `Imágenes:`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"`. La primera vez hace solo la hoja de cada personaje y para. Mírala, y con
+   `--pide` otra vez van los demás. Si se corta, lanza lo mismo: lo hecho no se repite. Si dice que falta la cuenta, pásaselo
+   al usuario y espera. Aquí solo se piden imágenes: ningún clip, que gastan créditos.
+5. **Mira cada dibujo** antes de seguir. Se repite, con `dibujos.py --en <carpeta> --otra <nombre> --corrige "<qué salió mal>"` y
+   hasta dos veces, el que traiga letras, algo moderno, manos o caras rotas, un personaje distinto al de su hoja, una parte
+   cortada que no debía, o un fondo que no sea magenta liso. A la tercera, cambia el plano. Pon en `puntos` dónde quedó la
+   cara y lo demás, mirándolo.
 6. `hacer.py --en <carpeta> --muda` lo dibuja sin voz, con los tiempos del guion. Mira `revision/hoja.png` y corrige; después,
    la voz y `hacer.py`.
 
@@ -96,6 +101,6 @@ Arriba del archivo, `"musica"`: `alegre`, `tension`, `nostalgia` o `aventura`. L
 ## Lo que para `--revisa`
 
 La misma cámara o el mismo paso dos veces seguidas; tres planos del mismo tamaño; el mismo sitio visto igual; el personaje
-pequeño; un dibujo agrandado de más; una letra o los subtítulos sobre una cara; 2.6 s sin que pase nada; y los datos de
+pequeño; un dibujo agrandado de más; una letra, los subtítulos, otra capa o algo que vuela sobre una cara o casi todo el cuadro; 2.6 s sin que pase nada; y los datos de
 pantalla que no estén en la investigación. `"acepta": ["blando"]` (o `"lento"`, `"chico"`) en un plano es para cuando el usuario
 lo pidió así, no para saltarse el aviso.

@@ -25,7 +25,7 @@ import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 from capitulos import VOZ, rango, voz_mal  # noqa: E402
 from comic import FORMATOS, Direccion  # noqa: E402
-from comic_dibujos import Dibujos  # noqa: E402
+from comic_dibujos import Dibujos, Vacio  # noqa: E402
 from comp import Comp  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
@@ -60,7 +60,11 @@ def leer(proyecto: Path, datos: dict, texto: str, indices: list[int], formato: s
     d = dirige()
     if d.usados and not dib.faltan(d.usados):
         # Con los dibujos ya hechos se recortan aquí: el sitio y el tamaño salen de lo que ocupa cada uno.
-        dib.preparar(d.usados)
+        try:
+            dib.preparar(d.usados)
+        except Vacio as e:
+            d.errores.append(str(e))
+            return d
         d = dirige()
     return d
 
@@ -165,7 +169,10 @@ def hacer(proyecto: Path, leido: dict, op: dict, preparar) -> None:
     d = Direccion(datos, dib, palabras, [0, *indices[1:]], total, formato)
     if falta := dib.faltan(d.usados):
         sys.exit(f"✗ Faltan {len(falta)} dibujos en fuentes/dibujos/: {', '.join(falta)}. Los pide y los recoge scripts/dibujos.py (COMIC.md).")
-    dib.preparar(d.usados)
+    try:
+        dib.preparar(d.usados)
+    except Vacio as e:
+        sys.exit(f"✗ {e}")
     # Otra vez, ya con lo que ocupa cada dibujo recortado: de ahí salen su sitio y su tamaño.
     d = Direccion(datos, dib, palabras, [0, *indices[1:]], total, formato)
     if d.errores:

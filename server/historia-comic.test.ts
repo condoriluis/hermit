@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { type Historia, type Plano, proyecto, RAIZ, sinPillow, SKILL } from './historia-comic-de-prueba.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -11,96 +11,9 @@ import { rutaPython } from './medios.ts'
  * dibujo, y solo se dibuja a quien se puede. La historia es inventada; no se pide ninguna imagen.
  */
 
-const RAIZ = join(import.meta.dirname, '..')
-const SKILL = join(RAIZ, 'skills', 'historia-real')
-const sinPillow = spawnSync(rutaPython(), ['-I', '-c', 'import PIL']).status === 0 ? false : 'sin Python con Pillow'
-
-type Plano = Record<string, unknown>
-type Historia = { momentos: Plano[]; dibujos: Record<string, Plano>; personajes: Record<string, Plano> }
-
-const GUION = `## Gancho
-Elena cruzó el río Lento en una balsa hecha con doce barriles viejos.
-
-## Reto
-El puente se había caído y nadie traía medicinas al pueblo de Albor.
-
-## Choque
-A media noche la corriente rompió una cuerda y la balsa empezó a girar.
-
-## Vuelta
-Ella saltó al agua, ató los barriles con su abrigo y siguió remando.
-
-## Final
-Llegó al amanecer con todas las cajas secas. ¿Tú habrías cruzado esa noche?
-`
-const INVESTIGACION = `## H1 · El cruce
-- Dato: Elena Albor cruzó el río Lento en 1931 y murió en 1962.
-- Estado: probado
-- Fuente: Revista Onda, 3 mar 1931 — https://ejemplo.org/a
-- Fuente: Diario Norte, 4 mar 1931 — https://ejemplo.org/b
-`
-
-/** Cinco planos sencillos: lo demás lo pone el estilo. */
-function historia(): Historia {
-  const plano = (palabra: string, tipo: string, fondo: string, gesto: string, otro: string): Plano => ({
-    palabra,
-    hecho: 'H1',
-    plano: tipo,
-    fondo,
-    capas: [{ dibujo: 'elena', reacciona: { cuando: gesto, como: 'asiente' } }],
-    golpes: [gesto, otro]
-  })
-  return {
-    momentos: [
-      plano('Elena cruzó', 'medio', 'rio-fondo', 'balsa', 'barriles'),
-      plano('El puente', 'entero', 'pueblo-fondo', 'medicinas', 'caído'),
-      plano('A media', 'medio', 'rio-fondo', 'cuerda', 'girar'),
-      plano('Ella saltó', 'primer', 'rio-fondo', 'barriles', 'remando'),
-      plano('Llegó al', 'entero', 'pueblo-fondo', 'cajas', 'cruzado')
-    ],
-    personajes: {
-      elena: {
-        es: 'A tall woman of about forty with a long black braid, a wide straw hat over her eyes, a red wool coat',
-        murio: 1962,
-        hecho: 'H1',
-        referencia: 'elena'
-      }
-    },
-    dibujos: {
-      'rio-fondo': { que: 'A wide dark river at night between two wooded banks' },
-      'pueblo-fondo': { que: 'A small mountain village with tin roofs beside a broken bridge' },
-      elena: {
-        que: 'The woman from the front, from the knees up, holding a wooden oar',
-        personajes: ['elena'],
-        puntos: { cara: [0.5, 0.2], cuello: [0.5, 0.3] }
-      }
-    }
-  }
-}
-
 function revisa(cambia: (h: Historia) => void = () => {}, formato = 'vertical') {
-  const dir = mkdtempSync(join(tmpdir(), 'hermit-comic-'))
+  const dir = proyecto(cambia, formato)
   try {
-    const h = historia()
-    cambia(h)
-    mkdirSync(join(dir, 'fuentes'))
-    writeFileSync(join(dir, 'guion.md'), GUION)
-    writeFileSync(join(dir, 'fuentes', 'investigacion.md'), INVESTIGACION)
-    writeFileSync(
-      join(dir, 'momentos.json'),
-      JSON.stringify({
-        formato,
-        dura: 25,
-        titulo: 'La balsa',
-        portada_titulo: 'La balsa',
-        aspecto: 'comic',
-        momentos: h.momentos
-      })
-    )
-    writeFileSync(
-      join(dir, 'dibujos.json'),
-      JSON.stringify({ epoca: '1931', lugar: 'A village in the Andes', personajes: h.personajes, dibujos: h.dibujos })
-    )
     const programa = `
 import json, sys
 from pathlib import Path
@@ -180,6 +93,20 @@ test('cómic: lo que se vería mal para antes de pedir un dibujo', { skip: sinPi
   para((h) => {
     h.momentos[1].letras = [{ tipo: 'fecha', texto: '1947', cuando: 'puente' }]
   }, /1947/)
+})
+
+test('cómic: lo que vuela no tapa la cara ni el cuadro: el estilo elige por dónde, y lo que no cabe se dice', {
+  skip: sinPillow
+}, () => {
+  const vuela = (mas: Plano) => (h: Historia) => {
+    h.momentos[3].efectos = [{ tipo: 'salta', cuando: 'agua', en: [0.5, 0.6], que: ['ladrillo'], cuantas: 8, ...mas }]
+  }
+  const { errores, doc } = revisa(vuela({}))
+  assert.deepEqual(errores, [])
+  const salto = doc.planos[3].efectos.find((e: Plano) => e.tipo === 'salta')
+  assert.equal(salto.tope, 324, 'sin tope, una pieza que llega al lente tapa medio cuadro')
+  para(vuela({ tamano: 5 }), /plano 4 .*taparía la escena/)
+  para(vuela({ cuantas: 90, tamano: 3 }), /plano 4 .*tapa la cara o casi todo/)
 })
 
 test('cómic: una persona real solo se dibuja si ya murió, y nunca como un retrato', { skip: sinPillow }, () => {

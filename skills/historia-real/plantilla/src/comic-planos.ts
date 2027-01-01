@@ -21,7 +21,7 @@ export type CapaDoc = {
 type Punto = { capa: string; p: V2 } | V2;
 type CamEstado = { x: number; y: number; z: number; g: number; yaw: number };
 type CamDoc = { de: CamEstado; a: CamEstado; va: (Tramo<CamEstado> & { mira?: Punto })[] };
-type Efecto = { tipo: string; f0: number; f1: number; en: Punto; que: [string, number][]; n: number; k: number; cada: number; dura: number; va: V2; tam: V2; d: number; abre: number; color: string; sem: number };
+type Efecto = { tipo: string; f0: number; f1: number; en: Punto; que: [string, number][]; n: number; k: number; cada: number; dura: number; va: V2; tam: V2; d: number; abre: number; color: string; sem: number; tope?: number };
 type Golpe = { f: number; dura: number; k: number; flash?: string; lineas?: string; en: Punto };
 type Animo = { tipo: string; f0: number; f1: number; k: number; sube: number };
 type Cuadro = { q: V2[]; entra: V2; mira?: Punto; z: number; sin: string[]; abre?: boolean };
@@ -139,14 +139,16 @@ export function direccion(doc: ComicDoc) {
   /* ---------- lo que salta, sale, cae y brilla ---------- */
   const donde = (q: Punto, puestas: Map<string, Capa>): V2 => { if (Array.isArray(q)) return q; const c = puestas.get(q.capa); return c ? en(c, q.p) : [W / 2, H / 2]; };
   const u = () => Math.min(W, H) / 1080;
-  const salta = (f: number, e: Efecto, [x, y]: V2): Capa[] => {
+  /** Lo que vuela se viene al lente, pero ninguna pieza mide en pantalla más que `tope`: taparía lo que pasa. `z` es la cámara. */
+  const salta = (f: number, e: Efecto, [x, y]: V2, z: number): Capa[] => {
     const t = (f - e.f0) / 30;
     if (t <= 0) return [];
     return Array.from({ length: e.n }, (_, i) => {
       const a = -Math.PI / 2 + (azar(i, 11 + e.sem) - 0.5) * e.abre * 2, v = 1600 * e.k * (0.45 + azar(i, 12 + e.sem));
       const [tex, an] = e.que[i % e.que.length];
-      const d = Math.max(0.9, 5 - t * (azar(i, 13 + e.sem) * 5 - 0.6));
-      return s(tex, x + Math.cos(a) * v * t, y + Math.sin(a) * v * t + 1500 * t * t, (an * e.tam[0] * 5) / d, d, { giro: azar(i, 14 + e.sem) * 6 + t * (azar(i, 15 + e.sem) - 0.5) * 20 });
+      const d = Math.max(0.9, 5 - t * (azar(i, 13 + e.sem) * 5 - 0.6), z + 0.8), [x0, y0, x1, y1] = caja(tex);
+      const tope = (((e.tope ?? 0.3 * Math.min(W, H)) * (d - z)) / d) * Math.min(1, (x1 - x0) / (y1 - y0));
+      return s(tex, x + Math.cos(a) * v * t, y + Math.sin(a) * v * t + 1500 * t * t, Math.min(tope, (an * e.tam[0] * 5) / d), d, { giro: azar(i, 14 + e.sem) * 6 + t * (azar(i, 15 + e.sem) - 0.5) * 20 });
     }).filter((c) => c.y < H * 1.4);
   };
   /** Bocanadas que salen de un punto: cada una nace, crece, se va y se deshace. */
@@ -172,10 +174,10 @@ export function direccion(doc: ComicDoc) {
       ? { giro: gota ? Math.atan2(-e.va[0], e.va[1]) : 0, suma: tex === "brasa" || tex === "mota" ? 0.8 : 0, alfa: (tex === "mota" ? 0.5 + 0.4 * Math.sin(f / 7 + i * 2) : 1) * lim((f - e.f0) / 4 + 0.01) * (1 - lim((f - e.f1) / 8)) }
       : { giro: f * 0.07 * (azar(i, 25 + e.sem) - 0.5) * 3 + i, sx: Math.cos(f * (0.12 + azar(i, 26 + e.sem) * 0.12) + i), alfa: lim((f - e.f0) / 4 + 0.01) * (1 - lim((f - e.f1) / 8)) });
   });
-  function efecto(e: Efecto, f: number, p: PlanoDoc, puestas: Map<string, Capa>): Capa[] {
+  function efecto(e: Efecto, f: number, p: PlanoDoc, puestas: Map<string, Capa>, z: number): Capa[] {
     if (f < e.f0 || (f >= e.f1 + 40 && e.tipo !== "polvareda")) return [];
     const g = f - p.f0, [x, y] = donde(e.en, puestas), tex = e.que[0]?.[0];
-    if (e.tipo === "salta") return salta(f, e, [x, y]);
+    if (e.tipo === "salta") return salta(f, e, [x, y], z);
     if (e.tipo === "bocanadas") return bocanadas(f, e, [x, y]);
     if (e.tipo === "llueve") return llueve(f, e);
     if (e.tipo === "polvareda") return Array.from({ length: 11 }, (_, i) => {
@@ -184,7 +186,7 @@ export function direccion(doc: ComicDoc) {
     });
     if (e.tipo === "chispazo") return [
       ...(f < e.f0 + 8 ? [s("halo", x, y, 1300 * e.k * u() * (1 - (f - e.f0) / 9), e.d, { suma: 1, alfa: 0.9 }), s("chispa", x, y, 480 * e.k * u() * rebota((f - e.f0 + 2) / 6) * (1 - entra((f - e.f0) / 8, 3)), e.d - 0.1, { giro: f * 0.4 })] : []),
-      ...salta(f, { ...e, n: 16, k: 0.7 * e.k, que: [["chispa", 34]], abre: 1.5, tam: [1, 1] }, [x, y])];
+      ...salta(f, { ...e, n: 16, k: 0.7 * e.k, que: [["chispa", 34]], abre: 1.5, tam: [1, 1] }, [x, y], z)];
     if (e.tipo === "aves") return Array.from({ length: e.n }, (_, i) => s(Math.floor(f / 4 + i) % 2 ? "ave0" : "ave1", x + e.va[0] * g + azar(i, 3 + e.sem) * 300, y + e.va[1] * g + azar(i, 4 + e.sem) * 200 + Math.sin(f / 9 + i) * 8, (26 + azar(i, 5 + e.sem) * 20) * e.k, e.d, { alfa: 0.85 }));
     if (e.tipo === "haces") return Array.from({ length: e.n }, (_, i) => s("haz", x + i * e.va[0], y, 200 * e.k, e.d, { giro: e.abre - i * 0.06, alfa: 0.15 + 0.08 * Math.sin(f / 10 + i * 2), suma: 1 }));
     if (e.tipo === "halo") return [s("halo", x, y, (900 + 50 * Math.sin(f / 9)) * e.k, e.d, { alfa: 0.36, suma: 1 })];
@@ -206,7 +208,7 @@ export function direccion(doc: ComicDoc) {
         return s(que, W / 2 + Math.cos(H > W ? a : b) * r * W * 0.52 + (q > 0 ? q * 26 * Math.cos(a) : (1 - k) * 500 * Math.cos(a)), H / 2 + Math.sin(H > W ? b : a) * r * H * 0.5 + (q > 0 ? q * 30 * Math.sin(b) : 0), mayor * 0.52 * k * (0.85 + 0.4 * azar(i, 92)), 1.5, { giro: i + q * 0.02 });
       }));
     }
-    const k = q < 0 ? entra((q + antes) / antes, 2.2) : 1, w = lim((q + antes) / antes);
+    const k = q < 0 ? entra((q + antes) / antes, 2.6) : 1, w = lim((q + antes) / antes);
     return [s(que, q < 0 ? mezcla(W * 0.23, W / 2, w) : W / 2 + q * 30, q < 0 ? mezcla(H * 0.91, H * 0.47, sale(w, 2)) : H * 0.47 - entra(q / luego, 1.5) * H * 1.35, mezcla(W * 0.11, mayor * 2.03, k), 1.2, { giro: -1.6 + (q + antes) * 0.13 })];
   }
 
@@ -230,7 +232,7 @@ export function direccion(doc: ComicDoc) {
     const p = doc.planos[i], puestas = new Map<string, Capa>();
     const capas = p.capas.flatMap((c) => { const l = lamina(c, f, p, puestas); return sin.includes(c.id) ? [] : l; });
     const nivel = camara(p, f, puestas);
-    capas.push(...p.efectos.flatMap((e) => efecto(e, f, p, puestas)));
+    capas.push(...p.efectos.flatMap((e) => efecto(e, f, p, puestas, nivel.z ?? 0)));
     capas.push(...tapa(p, f), ...(doc.planos[i + 1] ? tapa(doc.planos[i + 1], f) : []));
     return { escena: { cam: cam ? cam(puestas) : nivel, capas: capas.map((c, n) => ({ c, n })).sort((a, b) => b.c.d - a.c.d || a.n - b.n).map((q) => q.c) }, puestas };
   }

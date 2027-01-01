@@ -295,8 +295,8 @@ def _lineas(palabras: list, tam: float, ancho: float) -> list[list]:
 def portada(titulo: str, W: int, H: int, cara: tuple[float, float] | None = None) -> str:
     """El título de la portada de respaldo, en la zona que se ve en la cuadrícula del perfil. `cara`: dónde está la del personaje."""
     v = H > W
-    tam, renglones = llena(titulo.upper(), (.72 if v else .46) * W, round((.24 if v else .6) * H), 300, LETRA, 3)
+    tam, renglones = llena(titulo.upper(), (.78 if v else .46) * W, round((.24 if v else .6) * H), 300, LETRA, 3)
     filas = "".join(f'<div>{letra(esc(r), tam, MOSTAZA if k == len(renglones) - 1 else CREMA, ROJO if k == len(renglones) - 1 else TINTA)}</div>' for k, r in enumerate(renglones))
     # Lejos de la cara, si en ese cuadro hay una: debajo de ella, o al otro lado.
-    x, y = (.5, .56 if cara and .12 < cara[1] / H < .46 else .32) if v else (.72 if cara and cara[0] < W * .5 else .28, .5)
+    x, y = (.5, .55 if cara and .12 < cara[1] / H < .46 else .32) if v else (.72 if cara and cara[0] < W * .5 else .28, .5)
     return puesta(W * x, H * y, f'<div class="cmc-pila" style="transform:rotate(-4deg)">{filas}</div>', "fija 0 1 0")

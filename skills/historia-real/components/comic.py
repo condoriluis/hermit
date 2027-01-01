@@ -42,7 +42,7 @@ CAMARAS = {
 CICLO_CAMARA = {"detalle": ("acerca", "derecha", "aleja"), "primer": ("acerca", "izquierda", "aleja"), "medio": ("acerca", "derecha", "sube", "izquierda"),
                 "entero": ("aleja", "izquierda", "acerca", "derecha"), "general": ("derecha", "aleja", "sube", "orbita")}
 # El paso de un plano al siguiente: cuántos cuadros antes del corte empieza y cuántos después acaba.
-PASOS = {"corte": (0, 0), "barrido": (6, 7), "nube": (7, 9), "rompe": (6, 9), "puntos": (5, 5), "tapa": (13, 8), "pagina": (7, 6)}
+PASOS = {"corte": (0, 0), "barrido": (6, 7), "nube": (7, 9), "rompe": (6, 9), "puntos": (5, 5), "tapa": (9, 8), "pagina": (7, 6)}
 CICLO_PASO = ("barrido", "pagina", "puntos", "nube")
 HACIA = {"izquierda": (-1, 0), "derecha": (1, 0), "arriba": (0, -1), "abajo": (0, 1)}
 VIVE = ("quieto", "respira", "flota", "cuelga", "camina", "cabalga", "vibra", "tiembla", "mece", "ondea", "multitud", "helice")
@@ -64,6 +64,7 @@ LEJOS = {"fondo": 14.0, "objeto": 6.0, "personaje": 5.0, "nave": 5.0, "gente": 3
 
 # ---------- hasta dónde ----------
 NITIDO = 4.0          # px de pantalla por px del dibujo: más, y el trazo se ve blando
+PIEZA = .3            # lo más que mide en pantalla una pieza suelta que vuela, del lado corto del cuadro: también lo frena Comic.tsx
 SIN_NADA = 2.6        # segundos sin que pase nada nuevo en pantalla
 CHICO = {"detalle": .5, "primer": .5, "medio": .42, "entero": .3, "general": .1}  # el alto del protagonista, de 0 a 1 del cuadro
 
@@ -225,6 +226,8 @@ class Direccion:
             plano["vinetas"] = vinetas
         self.vistos[self.k] = self.puestas
         self._cubre(capas, camara)
+        self._vuelan(efectos, capas, camara)
+        self._tapan(capas, camara)
         self._se_ve(tipo, capas, camara)
         self._pasa_algo()
         return plano
@@ -416,12 +419,17 @@ class Direccion:
             raise Falla("`hacia` es [x, y], cuánto se va, de 0 a 1 del cuadro")
         tam = e.get("tamano", [.065, .3] if tipo == "bocanadas" else 1)
         tam = [t * min(self.W, self.H) for t in tam] if isinstance(tam, list) else [tam, tam]
+        if tipo == "salta":
+            for (nombre, an), pedida in zip(que, lista(e.get("que")) or [""] * len(que)):
+                lado = self._lado(nombre, an * tam[0])
+                if lado > PIEZA * min(self.W, self.H) + 1:
+                    raise Falla(f"`salta`: «{pedida or nombre}» mediría {lado / min(self.W, self.H):.0%} del cuadro y taparía la escena (hasta {PIEZA:.0%}): bájale `tamano`")
         self.pasa += range(f0, f1, 30) if tipo in ("bocanadas", "velocidad") else [f0]
         en = self.punto(e["en"]) if "en" in e else [self.W / 2, self.H * .5]
         self._suena({"salta": "escombro", "polvareda": "escombro", "chispazo": "chispa"}.get(tipo, "chorro" if que[0][0] == "vapor" and tipo == "bocanadas" else None), f0, .4 * min(1, k))
         return {"tipo": tipo, "f0": f0, "f1": f1, "en": en, "que": que, "n": int(e.get("cuantas", 24)), "k": k, "cada": 4, "dura": round(17 * k ** .5) + 4 * (que[0][0] == "humo"),
                 "va": [hacia[0] * self.W, hacia[1] * self.H], "tam": tam, "d": d, "abre": float(e.get("abre", 1.1)), "color": self._uno(e.get("color", "crema"), LINEAS, "`color`"),
-                "sem": 3 + 7 * len(self.pasa) % 40}
+                "sem": 3 + 7 * len(self.pasa) % 40, "tope": round(PIEZA * min(self.W, self.H))}
 
     def _clima(self, c, capas: list) -> list[dict]:
         c = {"tipo": c} if isinstance(c, str) else c
@@ -694,6 +702,90 @@ class Direccion:
                 self._cara(c, dibujo, camara)
         if quienes and max(quienes) < CHICO[tipo] and "chico" not in self.acepta:
             self._mal(f"el personaje mide {max(quienes):.0%} del alto del cuadro y en un plano {tipo} lleva {CHICO[tipo]:.0%} o más: súbele `alto`, acerca la cámara o cambia `plano`")
+
+    def _lado(self, tex: str, ancho: float) -> float:
+        """El lado largo, en pantalla, de una pieza suelta de ese ancho; las del estilo son más o menos cuadradas."""
+        nombre = tex.replace("--", "#")
+        if nombre.partition("#")[0] not in self.dib.dibujos:
+            return ancho
+        x0, y0, x1, y1 = self.dib.caja(nombre)
+        return ancho * max(1, (y1 - y0) / (x1 - x0))
+
+    def _caras(self, capas: list) -> list[tuple[dict, list[float], float]]:
+        """Las caras que hay en el plano: de quién, en qué punto de su dibujo y su radio, en px del dibujo."""
+        fuera = []
+        for c in capas:
+            dibujo = self.puestas[c["id"]]["dibujo"]
+            if c["es"] == "personaje" and self.dib.tiene(dibujo, "cara"):
+                fuera.append((c, self.dib.punto(dibujo, "cara"), .05 * self.dib.tamano(dibujo)[1]))
+        return fuera
+
+    def _vuelan(self, efectos: list, capas: list, camara: dict) -> None:
+        """Lo que salta no tapa una cara ni la escena: de varias maneras de saltar se toma la que mejor deja ver."""
+        caras = self._caras(capas)
+        for e in efectos:
+            if e["tipo"] != "salta":
+                continue
+            f1 = min(e["f0"] + 45, self.f1)
+            vistas = {f: self.vista(camara, f) for f in range(e["f0"] + 1, f1, 2)}
+            donde = {f: [(*self.en_pantalla(c, p, camara, f)[:2], r * self.en_pantalla(c, p, camara, f)[2]) for c, p, r in caras if "ve" not in c or c["ve"][0] <= f < c["ve"][1]]
+                     for f in vistas}
+            de = e["en"] if isinstance(e["en"], list) else self._donde(e["en"], e["f0"])[:2]
+            mejor, (cara, lleno) = min(((s, self._estorbo(e, s, de, vistas, donde)) for s in range(e["sem"], e["sem"] + 264, 11)), key=lambda q: (max(0, q[1][1] - 1), q[1][0], q[0]))
+            if max(cara, lleno) > 1:
+                self._mal(f"lo que salta ({', '.join(q[0] for q in e['que'])}) tapa la cara o casi todo el cuadro: pon menos `cuantas`, bájale `tamano` o sácalo de otro punto (`en`)")
+            e["sem"] = mejor
+
+    def _estorbo(self, e: dict, sem: int, de, vistas: dict, donde: dict) -> tuple[float, float]:
+        """Cuánto estorba lo que salta con ese azar, en la cara y en el cuadro: más de 1 no se acepta. Las cuentas son las de `salta` en comic-planos.ts."""
+        azar = lambda i, s: (v := math.sin(i * 127.1 + s * 311.7) * 43758.5453) - math.floor(v)
+        cara, lleno = 0, 0.0
+        for f, v in vistas.items():
+            t, area, pega = (f - e["f0"]) / FPS, 0.0, False
+            for i in range(e["n"]):
+                a = -math.pi / 2 + (azar(i, 11 + sem) - .5) * e["abre"] * 2
+                vel = 1600 * e["k"] * (.45 + azar(i, 12 + sem))
+                d = max(.9, 5 - t * (azar(i, 13 + sem) * 5 - .6), v["z"] + .8)
+                tex, an = e["que"][i % len(e["que"])]
+                k = d / (d - v["z"])
+                x = self.W / 2 + (de[0] + math.cos(a) * vel * t - self.W / 2 - v["x"] * REF / d) * k
+                y = self.H / 2 + (de[1] + math.sin(a) * vel * t + 1500 * t * t - self.H / 2 - v["y"] * REF / d) * k
+                r = min(self._lado(tex, an * e["tam"][0] * 5 / d * k), e["tope"]) / 2
+                if -r < x < self.W + r and -r < y < self.H + r:
+                    area += 2.4 * r * r
+                    pega = pega or any(math.hypot(x - cx, y - cy) < r * .8 + cr * .4 for cx, cy, cr in donde[f] if r > cr * .5)
+            cara += pega
+            lleno = max(lleno, area / (self.W * self.H)) if t > .12 else lleno
+        return cara / 2, lleno / .4
+
+    def _tapan(self, capas: list, camara: dict) -> None:
+        """Lo que pasa por delante del personaje no le tapa la cara ni llena el cuadro. Solo se sabe con el dibujo ya recortado."""
+        caras = self._caras(capas)
+        cuadros = [self.f0 + round((self.f1 - self.f0) * (i + .5) / 16) for i in range(16)]
+        for c in capas if caras else []:
+            dibujo = self.puestas[c["id"]]["dibujo"]
+            x0, y0, x1, y1 = self.dib.caja(dibujo)
+            medio, cara, cuadro = [(x0 + x1) / 2, (y0 + y1) / 2], 0, 0
+            for f in cuadros:
+                o = self.estado(c, f)
+                if ("ve" in c and not c["ve"][0] <= f < c["ve"][1]) or o["alfa"] < .5:
+                    continue
+                x, y, e = self.en_pantalla(c, medio, camara, f)
+                lado = -1 if c.get("voltea") else 1
+                hay = lambda px, py: self.dib.llena(dibujo, medio[0] + (px - x) / e * lado, medio[1] + (py - y) / e)
+                for suya, p, r in caras:
+                    delante = o["d"] < self.estado(suya, f)["d"] - .05
+                    if c is suya or c.get("sobre", {}).get("capa") == suya["id"] or not delante or ("ve" in suya and not suya["ve"][0] <= f < suya["ve"][1]):
+                        continue
+                    cx, cy, ce = self.en_pantalla(suya, p, camara, f)
+                    if not (0 < cx < self.W and 0 < cy < self.H):
+                        continue
+                    cara += sum(hay(cx + a * r * ce * .6, cy + b * r * ce * .6) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) >= 3
+                    cuadro += sum(hay((i + .5) / 10 * self.W, (j + .5) / 10 * self.H) for i in range(10) for j in range(10)) > 60
+            if cara > 3:
+                self._mal(f"«{c['id']}» pasa por delante y tapa la cara: bájala, apártala o hazla más pequeña")
+            elif cuadro > 3:
+                self._mal(f"«{c['id']}» pasa por delante y tapa casi todo el cuadro: hazla más pequeña o aléjala (`lejos`)")
 
     def _cara(self, c: dict, dibujo: str, camara: dict) -> None:
         cara = self.dib.punto(dibujo, "cara")
