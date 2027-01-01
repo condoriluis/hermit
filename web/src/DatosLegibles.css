@@ -30,6 +30,9 @@
 .legible-fotos { display: grid; flex: none; grid-template-columns: repeat(auto-fit, 112px); align-content: start; gap: 6px; width: 112px; }
 .legible-fotos:empty { display: none; }
 .legible-fotos img { display: block; width: 112px; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); object-fit: cover; }
+.legible-fotos.dibujos { grid-template-columns: repeat(2, 84px); width: 174px; }
+.legible-fotos.dibujos img { width: 84px; }
+.legible-falta { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border: 1px dashed var(--line-fuerte); border-radius: 6px; color: var(--muted); font-size: var(--texto-12); text-align: center; }
 .legible-parrafos { white-space: pre-line; }
 
 .legible-tabla { display: flex; flex-direction: column; gap: 6px; }
@@ -52,6 +55,7 @@
   .legible-numero { width: 18px; }
   .legible-ficha { flex-direction: column; gap: 8px; }
   .legible-fotos { width: 100%; }
+  .legible-fotos.dibujos { grid-template-columns: repeat(auto-fit, 84px); width: 100%; }
   .legible-rueda th, .legible-rueda td { padding-inline: 7px; }
   .legible-rueda th:first-child { min-width: 92px; max-width: 120px; padding-left: 10px; }
 }

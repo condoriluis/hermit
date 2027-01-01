@@ -26,6 +26,8 @@ export type Ficha = {
   enlace?: boolean
   /** Rutas dentro de la carpeta del video. */
   fotos: string[]
+  /** Los dibujos con que se arma, por su nombre y sin extensión: están en `DIBUJOS`, o aún faltan. */
+  dibujos?: string[]
 }
 export type Tabla = {
   titulo: string
@@ -177,14 +179,27 @@ function leerInvestigacion(md: string, c: Contexto) {
     else if (/^#{1,4}\s/.test(linea)) suyas = undefined
     const fuente = /^\s*[-*]\s*\**(?:Fuente|Source)\**:\**\s*(.+)$/i.exec(linea)?.[1]
     if (!suyas || !fuente) continue
-    const url = enlace(/https?:\/\/[^\s)>\]"]+/i.exec(fuente)?.[0])
+    const url = enlaceEn(fuente)
     const nombre = fuente
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<?https?:\/\/\S+/gi, '')
+      .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+      .replace(url ?? '', '')
+      .replace(/<?https?:\/\/\S+|<>|\(\)/gi, '')
       .replace(/[\s—–·:(-]+$/, '')
       .trim()
     if (nombre || url) suyas.push({ nombre: nombre || sitio(url!), url })
   }
+}
+
+/** El primer enlace de un texto. Un paréntesis es suyo si se abre en él: `…/Yelcho_(1906_tug)`. */
+function enlaceEn(texto: string): string | undefined {
+  const todo = /https?:\/\/[^\s>\]"]+/i.exec(texto)?.[0] ?? ''
+  let abiertos = 0
+  let fin = 0
+  for (; fin < todo.length; fin++) {
+    if (todo[fin] === '(') abiertos++
+    else if (todo[fin] === ')' && --abiertos < 0) break
+  }
+  return enlace(todo.slice(0, fin).replace(/[.,;:»]+$/, ''))
 }
 
 const sitio = (url: string) => {
@@ -417,6 +432,8 @@ function trato(m: Objeto, c: Contexto): { tipo: string; clave?: string } {
   const visto = lista(m.ve).map((x) => seVe(x, c))[0]
   if (visto) return { tipo: visto }
   if (c.graficas) return { tipo: m.forma ? t.grafica : t.sigue }
+  const plano = de(t.planos, m.plano)
+  if (plano) return { tipo: plano, clave: 'plano' }
   return { tipo: t.escena }
 }
 
@@ -451,6 +468,53 @@ function fotosDe(m: Objeto, c: Contexto): string[] {
   ).slice(0, 4)
 }
 
+// Una escena dibujada: un fondo y unas capas, cada una con su dibujo
+
+/** Dónde están los dibujos de un video. */
+export const DIBUJOS = 'fuentes/dibujos/'
+/** El nombre de un dibujo. De una pieza suya (`barco#helice`), el del dibujo entero. */
+const dibujo = (x: unknown) => {
+  const nombre = typeof x === 'string' ? x.split('#')[0].trim() : ''
+  return /^[\p{L}\d][\p{L}\d_-]*$/u.test(nombre) ? nombre : ''
+}
+/** Los de una escena: primero el fondo. */
+function dibujosDe(m: Objeto): string[] {
+  const capas = objetos(m.capas).map((x) => dibujo(x.dibujo))
+  const fondo = typeof m.fondo === 'string' ? (Array.isArray(m.capas) ? m.fondo : '') : objeto(m.fondo).dibujo
+  return unicos([dibujo(fondo), ...capas])
+}
+/** «1-isla-fondo» → «Isla», que es un fondo. */
+function nombreDeDibujo(id: string): { nombre: string; tipo: string } {
+  const t = textos('legible')
+  const [, suyo, clase] = /^(?:\d+-)?(.*?)(?:-?(fondo|frente))?$/.exec(id) ?? []
+  const nombre = conMayuscula((suyo || id).replace(/[-_]+/g, ' ').trim())
+  return { nombre, tipo: clase === 'fondo' ? t.fondo : clase === 'frente' ? t.delante : t.campos.dibujo }
+}
+
+/** Lo que se lee en la pantalla. `en` y `cuando` son de cómo se pone. */
+function letrasDe(x: unknown, c: Contexto): string[] {
+  const t = textos('legible')
+  return lista(x).map((l) => {
+    if (typeof l === 'string') return esFrase(l) ? l : ''
+    const o = objeto(l)
+    const dicho = [...lista(o.arriba), ...lista(o.texto)].filter((s) => typeof s === 'string' || typeof s === 'number')
+    if (dicho.length) return dicho.join(' ').trim()
+    if (typeof o.minutos === 'number') return t.reloj(cifra(o.minutos, c))
+    if (typeof o.a !== 'number') return ''
+    const a = `${cifra(o.a, c)} ${typeof o.unidad === 'string' ? o.unidad : ''}`.trim()
+    return typeof o.de === 'number' ? t.cuentaDe(cifra(o.de, c), a) : a
+  })
+}
+
+/** Cómo se mueve la cámara, qué hay en el aire y el color: la palabra suelta o la de su objeto. */
+const enPlano = (mapa: Record<string, string>, x: unknown) =>
+  unicos(
+    lista(x).map((y) => {
+      const dicho = esObjeto(y) ? (y.idea ?? y.tipo) : y
+      return de(mapa, dicho) ?? (typeof dicho === 'string' && esFrase(dicho) ? dicho : '')
+    })
+  )
+
 /** Lo que va de título, el primero que haya; lo que se cita, entre comillas. */
 const TITULOS = 'titulo titular letrero grande mega rotulo nombre promesa hora cifra valor ano subtitulo'.split(' ')
 const CITAN = new Set(['documento', 'recorte', 'declaracion', 'version', 'frase', 'cita'])
@@ -474,6 +538,15 @@ function ficha(m: Objeto, c: Contexto, fijo?: string): Ficha {
   else if (clave && !esObjeto(suyo) && typeof suyo !== 'boolean' && !['foto', 'clip', 'cita', 'imagen'].includes(clave))
     plano[clave] = suyo
   for (const k of ['tablero', 'puntos']) if (esObjeto(plano[k])) delete plano[k]
+  const dicho: [string, string[]][] = [
+    [t.campos.letras, letrasDe(m.letras, c)],
+    [t.campos.plano, clave === 'plano' || esObjeto(m.plano) ? [] : enPlano(t.planos, m.plano)],
+    [t.campos.camara, enPlano(t.camaras, m.camara)],
+    [t.campos.clima, enPlano(t.climas, m.clima)],
+    [t.campos.animo, enPlano(t.animos, m.animo)]
+  ]
+  for (const k of ['letras', 'camara', 'clima', 'animo']) delete plano[k]
+  if (!esObjeto(m.plano)) delete plano.plano
 
   const citas: string[] = []
   const lineas: Linea[] = []
@@ -568,6 +641,7 @@ function ficha(m: Objeto, c: Contexto, fijo?: string): Ficha {
     }
     poner(etiqueta, Array.isArray(v) ? varios(k, v, c) : enTexto(k, v, c))
   }
+  for (const [etiqueta, valor] of dicho) poner(etiqueta, valor)
   for (const x of lista(m.ve).slice(1)) poner(t.campos.ve, seVe(x, c))
 
   // Lo que se ve de cerca es un objeto: cuál es sí importa.
@@ -585,13 +659,20 @@ function ficha(m: Objeto, c: Contexto, fijo?: string): Ficha {
       ...fuentesDe(m, c),
       ...lista(m.ve).flatMap((x) => fuentesDe({ url: objeto(de(c.material, x)).pagina }, c))
     ]),
-    fotos: fotosDe({ ...objeto(suyo), ...m }, c)
+    fotos: fotosDe({ ...objeto(suyo), ...m }, c),
+    dibujos: dibujosDe(m)
   }
 }
 
 /** Una ficha sin nada que leer: no se dibuja. */
 const vacia = (f: Ficha) =>
-  !f.titulo && !f.entra && !f.citas.length && !f.lineas.length && !f.fuentes.length && !f.fotos.length
+  !f.titulo &&
+  !f.entra &&
+  !f.citas.length &&
+  !f.lineas.length &&
+  !f.fuentes.length &&
+  !f.fotos.length &&
+  !f.dibujos?.length
 
 // Una tabla
 
@@ -661,6 +742,44 @@ function deHtml(html: string): string {
     .trim()
 }
 
+/**
+ * `dibujos.json`: a quién y qué hay que dibujar. Lo que dice de cada uno (`es`, `que`) es el pedido para quien dibuja, en
+ * inglés: no se enseña. `undefined` si el archivo es otra cosa.
+ */
+function pedidosDeDibujo(d: Objeto, c: Contexto): Legible | undefined {
+  const t = textos('legible')
+  const personajes = conId(d.personajes)
+  // Mientras se escribe llegan antes la época y el lugar, que también son del pedido.
+  const empieza =
+    typeof d.epoca === 'string' && Object.keys(d).every((k) => /^(epoca|lugar|personajes|dibujos)$/.test(k))
+  if (escenasDe(d) || !(esObjeto(d.dibujos) || empieza || personajes.some(([, o]) => typeof o.es === 'string'))) return
+  const una = (o: Objeto, tipo: string, nombre: string, dibujos: string[], lineas: Linea[] = []): Ficha => ({
+    tipo,
+    titulo: typeof o.nombre === 'string' && o.nombre.trim() ? o.nombre.trim() : nombre,
+    citas: [],
+    lineas,
+    fuentes: fuentesDe({ hecho: o.hecho }, c),
+    fotos: [],
+    dibujos: unicos(dibujos.map(dibujo))
+  })
+  const gente = personajes.map(([id, o]) => {
+    const murio = typeof o.murio === 'number' ? ano(o.murio) : typeof o.murio === 'string' ? o.murio.trim() : ''
+    const valor = murio ? t.murioEn(murio) : o.inventado === true ? t.personajeInventado : ''
+    return una(o, '', nombreDeDibujo(id).nombre, [String(o.referencia ?? '')], valor ? [{ etiqueta: '', valor }] : [])
+  })
+  const dibujos = conId(d.dibujos).map(([id, o]) => {
+    const { nombre, tipo } = nombreDeDibujo(id)
+    return una(o, tipo, nombre, [id])
+  })
+  return {
+    datos: dibujos.length ? [t.dibujos(dibujos.length)] : [],
+    secciones: [
+      { titulo: t.secciones.personajes, fichas: gente },
+      { titulo: t.secciones.dibujos, fichas: dibujos }
+    ].filter((s) => s.fichas.length)
+  }
+}
+
 /** El archivo, listo para leer; `null` si no trae nada que una persona pueda leer. */
 export function legible(dato: unknown, vecinos: Vecinos = {}): Legible | null {
   const t = textos('legible')
@@ -668,6 +787,8 @@ export function legible(dato: unknown, vecinos: Vecinos = {}): Legible | null {
   const d: Objeto = Array.isArray(dato)
     ? { [objetos(dato).some((x) => 'palabra' in x) ? 'momentos' : 'hechos']: dato }
     : objeto(dato)
+  const pedidos = pedidosDeDibujo(d, c)
+  if (pedidos) return pedidos.secciones.length ? pedidos : null
   const s = t.secciones
   const secciones: Seccion[] = []
   const usadas = new Set<string>()

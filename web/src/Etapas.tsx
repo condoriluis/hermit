@@ -10,7 +10,7 @@ import { Ampliada, imageUrl } from './Images'
 import { useDeEventos, useEscritos } from './eventos'
 import { useIdioma, useTextos } from './idioma'
 import { buildTimeline } from './items'
-import { enteros, leerJson, nombreDeTexto, VECINOS, type Vecinos } from './legible.ts'
+import { DIBUJOS, enteros, leerJson, nombreDeTexto, VECINOS, type Vecinos } from './legible.ts'
 import { Datos } from './DatosLegibles.tsx'
 import { textos } from './textos/index.ts'
 import { mandar } from './mandar'
@@ -478,6 +478,13 @@ function useVecinos(sessionId: string, etapas: Avance['etapas'], ruta: string): 
   return rutas.size ? (leidos?.datos ?? null) : SIN_VECINOS
 }
 
+/** Los dibujos que ya hay en el video, con su hora: los de sus escenas salen en cuanto están y cambian si se rehacen. */
+function useDibujados(etapas: Avance['etapas']): Record<string, number> {
+  const hay = etapas.flatMap((e) => e.archivos).filter((a) => a.ruta.startsWith(DIBUJOS))
+  const clave = JSON.stringify(Object.fromEntries(hay.map((a) => [a.ruta, Math.round(a.t)])))
+  return useMemo(() => JSON.parse(clave), [clave])
+}
+
 /** Los audios que se aceptan como voz: los de un celular o una grabadora. */
 const AUDIO = /\.(wav|m4a|mp3|aac|ogg|oga|opus|flac|wma|amr|3gp)$/i
 
@@ -547,6 +554,7 @@ function Muestra({
   const deFabrica = listos.length ? listos : leibles
   const text =
     leibles.find((a) => a.ruta === elegido) ?? deFabrica.filter((a) => !ES_JSON.test(a.ruta)).at(-1) ?? deFabrica.at(-1)
+  const dibujados = useDibujados(etapas)
   const vecinos = useVecinos(sessionId, etapas, writing?.ruta ?? text?.ruta ?? '')
   // Lo último que se vio escribir sigue en su sitio mientras se lee el archivo de verdad: la pantalla no parpadea.
   const escrito = useRef<Borrador | undefined>(undefined)
@@ -554,7 +562,7 @@ function Muestra({
   return (
     <>
       {writing !== undefined ? (
-        <Escribiendo borrador={writing} sessionId={sessionId} vecinos={vecinos} />
+        <Escribiendo dibujados={dibujados} borrador={writing} sessionId={sessionId} vecinos={vecinos} />
       ) : (
         text && (
           <>
@@ -576,6 +584,7 @@ function Muestra({
               </div>
             )}
             <Texto
+              dibujados={dibujados}
               key={text.ruta}
               url={src(text)}
               ruta={text.ruta}
@@ -677,6 +686,7 @@ function Texto({
   ruta,
   sessionId,
   vecinos,
+  dibujados,
   inicial,
   copiar
 }: {
@@ -684,6 +694,7 @@ function Texto({
   ruta: string
   sessionId: string
   vecinos: Vecinos | null
+  dibujados: Record<string, number>
   /** Lo que se vio escribir, hasta que llega el archivo. */
   inicial: string
   copiar?: boolean
@@ -712,7 +723,7 @@ function Texto({
   }
   if (fallo) return <div className="bad small">{t.textoIlegible}</div>
   // Los datos se cuentan (`legible.ts`) y el código no se enseña: quien lo mira no programa.
-  if (!ES_PROSA.test(ruta)) return text && vecinos && <Datos {...{ text, ruta, sessionId, vecinos }} />
+  if (!ES_PROSA.test(ruta)) return text && vecinos && <Datos {...{ text, ruta, sessionId, vecinos, dibujados }} />
   if (!copiar || !text) return <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: body }} />
   return (
     <div className="etapa-lectura">
@@ -747,11 +758,13 @@ function Texto({
 function Escribiendo({
   borrador: { text, ruta },
   sessionId,
-  vecinos
+  vecinos,
+  dibujados
 }: {
   borrador: Borrador
   sessionId: string
   vecinos: Vecinos | null
+  dibujados: Record<string, number>
 }) {
   const prosa = ES_PROSA.test(ruta)
   // De un archivo de datos solo cuenta lo que ya está entero: la pantalla cambia cuando se completa otra escena.
@@ -770,7 +783,14 @@ function Escribiendo({
       {prosa ? (
         <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <Datos text={visto} ruta={ruta} sessionId={sessionId} vecinos={vecinos ?? SIN_VECINOS} escribiendo />
+        <Datos
+          text={visto}
+          ruta={ruta}
+          sessionId={sessionId}
+          vecinos={vecinos ?? SIN_VECINOS}
+          dibujados={dibujados}
+          escribiendo
+        />
       )}
       <span ref={cursor} className="etapa-cursor" />
     </div>
