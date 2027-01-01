@@ -249,7 +249,7 @@ def _historia(partes: list[dict], raros: list[str], suyas: tuple[str, ...] = PAR
     nombres = [p["parte"] for p in partes]
     errores = [f"guion.md: el título «{r}» no es una parte de la historia" for r in raros]
     if nombres != list(suyas):
-        errores.append(f"guion.md: la historia va en sus {len(suyas)} partes, en este orden y con su título (`## {suyas[0].capitalize()}`…): "
+        errores.append(f"guion.md: la historia va en sus {'cinco' if suyas is PARTES_COMIC else 'seis'} partes, en este orden y con su título (`## {suyas[0].capitalize()}`…): "
                        + ", ".join(suyas) + (f". Hay: {', '.join(n or '(texto antes del primer título)' for n in nombres)}" if nombres else ""))
     for p in partes:
         if not p["texto"]:
