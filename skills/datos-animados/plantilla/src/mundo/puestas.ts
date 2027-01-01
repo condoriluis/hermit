@@ -167,8 +167,8 @@ function mira(q: Puesta, foco: number, vertical: boolean, lado: 1 | -1, vista?: 
   if (q.tipo === "desfile") {
     const x = foco * DESFILE.paso;
     const { r, h, pie } = DESFILE;
-    // La fila entera se ve de costado, y la cámara pasa junto a ella.
-    if (!uno) return { fijos: rincones([0, 0.3, 0], r * 2, pie + h, 1, -0.42), libres: [], az: [-54, -46], h: [1.6, 2.2], fov: vertical ? 62 : 46, corre: [0, DESFILE.paso * Math.min(1.5, n - 1)] };
+    // La fila entera se ve de costado, y la cámara pasa junto a ella hasta el primero.
+    if (!uno) return { fijos: rincones([0, 0.3, 0], r * 2, pie + h, 1, -0.42), libres: [], az: [-54, -46], h: [1.6, 2.2], fov: vertical ? 62 : 46, corre: [DESFILE.paso * Math.min(1.15, n - 1), 0] };
     const nivel = pie + q.filas[foco].u * h;
     if (vista === "nivel") return { fijos: [...suyas, ...rincones([x, nivel - 1.5, 0], r * 1.9, 1.5, 1)], libres: [], az: [16 * lado, 6 * lado], el: [13, 7], fov: vertical ? 50 : 36 };
     if (vista === "cara") return { fijos: suyas, libres: [], az: [-38, -30], h: [3, 3.4], fov: vertical ? 50 : 36 };
