@@ -7,8 +7,8 @@ import * as THREE from "three";
 import { azar, lerp, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { bola, caja, cilindro, Pieza, tubo, type P3, type Pinta } from "./motor.ts";
+import type { Gesto, Quien } from "./plan.ts";
 
-export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda" | "prende";
 type Cara = "normal" | "feliz" | "sorpresa" | "preocupa" | "calor" | "cierra";
 
 const ROPA: Pinta = { c: "#ffffff", z: 1, r: 0.82 };
@@ -155,7 +155,6 @@ const PANTALONES = ["#26324a", "#4a5876", "#7a5a3c", "#2b2e38", "#c9b48c"];
 const PIELES = ["#f2c19c", "#d99a6c", "#b27448", "#8a5433", "#6a402a", "#e6ae84"];
 const PELOS = ["#1d1512", "#3a241a", "#5d3a22", "#17151a", "#8c5a2e", "#b9b3ab"];
 
-export type Quien = { x: number; y: number; z: number; ry: number; s: number; gesto: Gesto; i: number; /** Hacia dónde señala o mira, a su izquierda o derecha y hacia arriba. */ hacia?: [number, number]; /** Cuándo empieza el gesto, en segundos. */ desde?: number };
 const Y = new THREE.Vector3(0, 1, 0);
 const v3 = (p: P3) => new THREE.Vector3(...p);
 /** Una pieza que cuelga de `a` hacia `b`. */

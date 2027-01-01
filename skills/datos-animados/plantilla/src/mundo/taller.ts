@@ -8,8 +8,8 @@ import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { toca } from "./encuadre.ts";
 import { bola, caja, cilindro, COMUN, mat, piel, Pieza, placa, type P3, type Pinta } from "./motor.ts";
-import { PALANCA, ponPersonaje, type Gesto, type Quien } from "./personajes.ts";
-import { PLANTA, type Estado, type Toma } from "./plan.ts";
+import { PALANCA, ponPersonaje } from "./personajes.ts";
+import { PLANTA, type Estado, type Gesto, type Quien, type Toma } from "./plan.ts";
 import { alSuelo, asomado, bulto, CASA, CAUSA, centroDe, DESFILE, letrasDe, MESA, pasoMesa, RELIEVE, type Cuarto, type Origen, type Puesta } from "./puestas.ts";
 
 const BLANCO: Pinta = { c: "#f5f1e6", r: 0.5 };
