@@ -185,6 +185,20 @@ export const es = {
   usaHerramienta: ['Usa una herramienta', 'Usando una herramienta'],
   /** `lista`, los primeros: «esc-01, esc-02 y 3 más». */
   yMas: (lista: string, n: number) => `${lista} y ${n} más`,
+  // fila-herramienta.ts: en un video, lo que es un archivo sin nombre conocido
+  unArchivo: {
+    datos: 'un archivo de datos',
+    imagen: 'una imagen',
+    video: 'un video',
+    audio: 'un audio',
+    texto: 'un texto',
+    instrucciones: 'las instrucciones del estilo',
+    programa: 'un programa',
+    pagina: 'una página',
+    subtitulos: 'unos subtítulos',
+    otro: 'un archivo'
+  },
+  laEscena: (n: number) => `escena ${n}`,
   // fila-herramienta.ts: lo que se le pidió a una herramienta, por su campo
   campos: {
     command: 'Comando',
@@ -234,7 +248,10 @@ export const es = {
     tope: 'Tope de créditos',
     proyecto: 'Proyecto',
     ruta: 'Video',
-    video: 'Video'
+    video: 'Video',
+    canal: 'Canal',
+    fields: 'Rellena',
+    questions: 'Pregunta'
   },
   // fila-herramienta.ts: lo que cambia una acción del Editor, dicho detrás de su clip («volumen 0.5»), en este orden
   deAccion: {

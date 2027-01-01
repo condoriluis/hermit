@@ -29,5 +29,5 @@ export const es = {
     `No se pudo escribir la edición del video, y ${rutas.join(' y ')} ${plural(rutas.length, 'quedó', 'quedaron')} a medias: ${error}`,
   turnoSinEscribir: (error: string) => `No se pudo escribir la edición del video, y quedó como estaba: ${error}`,
   turnoSobra: (carpeta: string) => `Lo que sobraba no se pudo mandar a la Papelera: se quedó en ${carpeta}.`,
-  turnoSinApuntar: (error: string) => `No se pudo apuntar en revision/acciones.jsonl: ${error}`
+  turnoSinApuntar: (error: string) => `El cambio está hecho, pero no se pudo anotar en el historial del video: ${error}`
 }

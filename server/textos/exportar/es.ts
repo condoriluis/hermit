@@ -117,7 +117,7 @@ export const es = {
     `${escena}: no tiene la línea ${linea} (tiene ${tiene}).`,
   escenaSinClip: (escena: string, clip: string) => `${escena}: no está ${clip}.`,
   personajeSinVoz: (escena: string, quien: string, hay: string) =>
-    `${escena}: «${quien}» no tiene voz en voces/personajes.json (hay: ${hay}).`,
+    `${escena}: «${quien}» no tiene una voz elegida (la tienen: ${hay}).`,
 
   // server/recortes/rutas-subtitulos.ts
   hiloEditando: 'El hilo está editando el video ahora mismo.',

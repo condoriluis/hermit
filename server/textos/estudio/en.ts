@@ -8,7 +8,7 @@ export const en: Textos<typeof es> = {
   sinEsaCarpeta: (carpeta, donde) => `There’s no folder “${carpeta}” in ${donde}`,
   sinCarpetaPropia: 'This thread doesn’t have its own video folder',
   agenteSigue: 'The agent is still working on this video. Wait for it to finish.',
-  edicionMala: 'edicion.json isn’t in the expected format',
+  edicionMala: 'That change to the video can’t be saved: something is missing or has an invalid value.',
   sinRenderizar: 'This video can’t be rendered from here',
   yaRenderiza: 'A render is already in progress.',
   renderAlDia: 'The video is already rendered with the latest changes. Edit something to render it again.',

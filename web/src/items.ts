@@ -414,11 +414,13 @@ export function delHilo(items: Item[]): Item[] {
   return items.filter((i) => !('parent' in i && i.parent && lanzados.has(i.parent)))
 }
 
+const resumenDe = (name: string, input: unknown): { verb: string; detail: string } => toolSummary(name, input)
+
 /**
  * La segunda línea de su fila: lo último que hace, o en qué estaba si falló o se detuvo; si acabó bien, el principio
  * de su respuesta.
  */
-export function lineaDeSubagente(s: Subagente): string {
+export function lineaDeSubagente(s: Subagente, fila = resumenDe): string {
   const llano = (t: string) =>
     t
       .slice(0, 400)
@@ -433,7 +435,7 @@ export function lineaDeSubagente(s: Subagente): string {
   }
   const ultimo = s.items.findLast((i) => i.kind !== 'thinking' || i.text.trim())
   if (ultimo?.kind === 'tool') {
-    const { verb, detail } = toolSummary(ultimo.name, ultimo.input)
+    const { verb, detail } = fila(ultimo.name, ultimo.input)
     return detail ? `${verb} · ${detail}` : verb
   }
   if (ultimo?.kind === 'thinking') return textos('chat').pensandoAhora
@@ -651,11 +653,11 @@ export function deAccion(a: Record<string, any>): { nombre: Nombre; que: string 
 }
 
 /** Los primeros de una lista: «esc-01, esc-02 y 3 más». */
-const primeros = (cosas: string[], n = 2) =>
+export const primeros = (cosas: string[], n = 2) =>
   cosas.length > n + 1 ? textos('chat').yMas(cosas.slice(0, n).join(', '), cosas.length - n) : cosas.join(', ')
 
 /** El archivo que corre un comando (`python skills/x/unir.py …` → `unir.py`): lo único suyo que dice algo sin saber de comandos. */
-const programa = (comando: unknown) =>
+export const programa = (comando: unknown) =>
   /(?:^|[\s"'\\/])([\w.-]+\.(?:py|mjs|cjs|js|ts|sh|ps1))(?=["'\s]|$)/.exec(String(comando ?? ''))?.[1] ?? ''
 
 /**

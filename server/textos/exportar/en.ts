@@ -100,8 +100,7 @@ export const en: Textos<typeof es> = {
   vozFallo: (porque) => `Voice: ${porque} (4 attempts; if it’s AI Studio’s daily quota, it will work tomorrow)`,
   escenaSinLinea: (escena, linea, tiene) => `${escena}: there’s no line ${linea} (it has ${tiene}).`,
   escenaSinClip: (escena, clip) => `${escena}: ${clip} is missing.`,
-  personajeSinVoz: (escena, quien, hay) =>
-    `${escena}: “${quien}” has no voice in voces/personajes.json (available: ${hay}).`,
+  personajeSinVoz: (escena, quien, hay) => `${escena}: “${quien}” has no voice chosen (these do: ${hay}).`,
 
   hiloEditando: 'The thread is editing the video right now.',
   nadaQueTranscribir: 'I found no video or clips to transcribe.',

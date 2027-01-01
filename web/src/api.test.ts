@@ -687,7 +687,7 @@ function conTope(servidor: Servidor) {
   const bien = servidor.guardar
   servidor.guardar = (cuerpo) =>
     (JSON.parse(cuerpo).subtitulos?.frases?.length ?? 0) > 500
-      ? json({ error: 'edicion.json no tiene la forma esperada' }, 400)
+      ? json({ error: 'no vale', clave: 'estudio.edicionMala' }, 400)
       : bien(cuerpo)
 }
 const LARGA = Array.from({ length: 501 }, (_, i) => ({ palabras: [{ t: 'a', s: i, e: i + 1 }] }))
@@ -742,13 +742,13 @@ test('de varios cambios a la vez, solo se quita el que el servidor no acepta', a
 
 test('con el panel cerrado, la píldora guarda el motivo hasta que se ve', async (t) => {
   for (const [error, status, motivo] of [
-    ['edicion.json no tiene la forma esperada', 400, 'Ese valor no se puede guardar en este video. Prueba con otro.'],
+    ['no vale', 400, 'Ese valor no se puede guardar en este video. Prueba con otro.'],
     ['Este hilo no tiene una carpeta de video propia', 400, 'Este hilo no tiene una carpeta de video propia'],
     ['Es demasiado grande: el límite es de 16 MB.', 413, 'Es demasiado grande: el límite es de 16 MB.']
   ] as const) {
     const { panel, cerrar, servidor, disco, guardar, pildora, avisosVistos } = await conPildora(t)
     const bien = servidor.guardar
-    servidor.guardar = () => json({ error }, status)
+    servidor.guardar = () => json({ error, ...(error === 'no vale' && { clave: 'estudio.edicionMala' }) }, status)
     panel.actual.cambiar(conTamano(80))
     cerrar()
     await guardar()
