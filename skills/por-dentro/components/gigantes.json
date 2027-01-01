@@ -78,7 +78,7 @@
     "vacio": {"nombre": {"es": "Vacía y sin freno", "en": "Empty and with no brake"}, "dura": 1.8, "ambiente": ["hueco", 0.12], "golpes": [[0.05, "silba", 0.2]], "como": "fondo"},
     "choque": {"nombre": {"es": "El golpe contra el fondo", "en": "The crash at the bottom"}, "dura": 2, "golpes": [[0.26, "derrumbe", 0.28], [0.27, "golpe", 0.26]], "minimo": 1.1},
     "vigilante": {"nombre": {"es": "La rueda que vigila la velocidad", "en": "The wheel that watches the speed"}, "dura": 2.6, "golpes": [[0.1, "gira", 0.14], [1.15, "freno", 0.2]], "minimo": 1.7},
-    "llegada": {"nombre": {"es": "Las puertas se abren", "en": "The doors open"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6},
+    "llegada": {"nombre": {"es": "Las puertas se abren", "en": "The doors open"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6, "como": "duda"},
     "duda": {"nombre": {"es": "¿Ascensor o escalera?", "en": "Elevator or stairs?"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6}
    }
   },
