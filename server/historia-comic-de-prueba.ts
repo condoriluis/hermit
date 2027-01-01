@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { guardar } from './disco.ts'
 import { rutaPython } from './medios.ts'
 
 /** La historia inventada con que se prueba el aspecto cómic, y su proyecto en una carpeta temporal. */
@@ -82,8 +83,8 @@ export function proyecto(cambia: (h: Historia) => void = () => {}, formato = 've
   writeFileSync(join(dir, 'guion.md'), GUION)
   writeFileSync(join(dir, 'fuentes', 'investigacion.md'), INVESTIGACION)
   const portada = { titulo: 'La balsa', portada_titulo: 'La balsa', aspecto: 'comic' }
-  writeFileSync(join(dir, 'momentos.json'), JSON.stringify({ formato, dura: 25, ...portada, momentos: h.momentos }))
+  guardar(join(dir, 'momentos.json'), JSON.stringify({ formato, dura: 25, ...portada, momentos: h.momentos }))
   const dibujos = { epoca: '1931', lugar: 'A village in the Andes', personajes: h.personajes, dibujos: h.dibujos }
-  writeFileSync(join(dir, 'dibujos.json'), JSON.stringify(dibujos))
+  guardar(join(dir, 'dibujos.json'), JSON.stringify(dibujos))
   return dir
 }
