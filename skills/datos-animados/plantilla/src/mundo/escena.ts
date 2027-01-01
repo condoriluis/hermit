@@ -288,7 +288,8 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
     const p = paleta(e.hora);
     const sol = new THREE.Vector3(...haciaElSol(...e.sol));
     const { pos, mira, fov, corre } = e.cam;
-    cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...mira); cam.fov = fov; cam.aspect = this.w / this.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    // Desde arriba no hay nada pegado a la cámara: con el plano cercano más lejos, lo pintado en el suelo no parpadea contra él.
+    cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...mira); cam.fov = fov; cam.near = Math.min(6, Math.max(0.3, pos[1] * 0.04)); cam.aspect = this.w / this.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     // El lente corrido mueve la imagen sin girar la cámara.
     cam.projectionMatrix.elements[8] = -corre[0]; cam.projectionMatrix.elements[9] = -corre[1]; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const ppm = this.h / (2 * Math.tan((fov * Math.PI) / 360));

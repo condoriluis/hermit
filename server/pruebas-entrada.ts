@@ -26,6 +26,8 @@ export type Estilo = {
   datos?: (ancho: number, alto: number) => object
   /** Los módulos de mentira de un estilo con datos: los que pintan su mundo en un lienzo. */
   lienzo?: RegExp
+  /** Dónde está lo que el estilo instala y este repo no (three). Sin ella, three es un módulo vacío. */
+  modulos?: string
   /** La escena, si no se llama `dos`. */
   escena?: string
 }
@@ -198,6 +200,11 @@ const deMentira = (e: Estilo, ancho: number, alto: number): Plugin => ({
     const fijos: Record<string, string> = { remotion: REMOTION, gsap: GSAP, mundo: MUNDO }
     b.onResolve({ filter: /^(remotion|gsap|mundo)$/ }, (a) => ({ path: a.path, namespace: 'fijo' }))
     b.onLoad({ filter: /.*/, namespace: 'fijo' }, (a) => ({ contents: fijos[a.path], resolveDir: RAIZ }))
+    // El mundo de «Datos animados» se carga aparte, y solo si su edición lo lleva.
+    if (e.datos && !e.modulos && !e.lienzo) {
+      b.onResolve({ filter: /^three($|\/)/ }, (a) => ({ path: a.path, namespace: 'vacio' }))
+      b.onLoad({ filter: /.*/, namespace: 'vacio' }, () => ({ contents: 'module.exports = {}' }))
+    }
     if (e.lienzo) {
       // Lo común de las capas, que `comunes()` de `plantilla.py` pone en cada proyecto.
       b.onResolve({ filter: /^\.\/(capas|edicion|material)$/ }, (a) => ({
@@ -232,7 +239,9 @@ export async function empaquetar(e: Estilo, formato: Formato): Promise<string> {
     write: false,
     format: 'iife',
     jsx: 'automatic',
-    nodePaths: [join(RAIZ, 'node_modules')],
+    nodePaths: [join(RAIZ, 'node_modules'), ...(e.modulos ? [e.modulos] : [])],
+    // Un solo React, el de aquí, aunque la plantilla tenga el suyo instalado.
+    alias: { react: join(RAIZ, 'node_modules', 'react') },
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
     plugins: [deMentira(e, ancho, alto)]
@@ -249,6 +258,8 @@ export type Cuadro = {
   barrido?: number
   /** Un desenfoque puesto desde fuera al cuadro entero, en px: con qué comparar el centro. */
   filtro?: number
+  /** Archivos de `public/` que la composición pide, como `data:`. */
+  publicos?: Record<string, string>
   /** A qué tamaño se enseña el cuadro, como lo encoge el Player en la previa del Editor. Sin ella, entero. */
   escala?: number
 }
@@ -267,6 +278,7 @@ export async function dibujar(page: Page, js: string, e: Estilo, formato: Format
     ...{ cuadro: c.cuadro ?? EMPIEZA, ancho, alto, esperas: 0, edicion },
     ...{ capitulo: c.capitulo ?? 0, barrido: c.barrido ?? 0 },
     publicos: {
+      ...c.publicos,
       foto: `data:image/svg+xml,${encodeURIComponent(foto(ancho, alto))}`,
       'edicion.json': `data:application/json,${encodeURIComponent(JSON.stringify(edicion))}`
     }
@@ -274,7 +286,7 @@ export async function dibujar(page: Page, js: string, e: Estilo, formato: Format
   await page.addScriptTag({ content: `globalThis.P = ${JSON.stringify(P)}` })
   await page.addScriptTag({ content: js })
   await page.waitForFunction(
-    'P.esperas === 0 && document.querySelector("#video svg, #video img, #video [class$=-portada]") && [...document.images].every((i) => i.complete)'
+    'P.esperas === 0 && document.querySelector("#video svg, #video img, #video [class$=-portada], #video canvas") && [...document.images].every((i) => i.complete)'
   )
   return page.screenshot({ animations: 'disabled' })
 }

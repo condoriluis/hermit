@@ -307,7 +307,10 @@ export class Plan {
     const alto = q.h * (g.pila > 1 ? g.pila * 0.6 : 1);
     const grande = Math.max(alto, q.l * 0.42, q.w * 0.9);
     const frente = (g.sube > 0 ? g.z + g.l - q.l : g.z) + q.l / 2;
-    const x = g.x + p.lado * (((g.cols - 1) / 2) * g.ux + ((g.dentro - 1) / 2) * q.dx);
+    // La primera fila puede no estar llena: se mira al de su orilla, el último que hay de ese lado.
+    const corros = Math.ceil(Math.ceil(g.n / g.pila) / g.por);
+    const hay = g.sube > 0 ? corros - (g.filas - 1) * g.cols : g.cols;
+    const x = g.x + ((p.lado > 0 ? hay - 1 : 0) - (g.cols - 1) / 2) * g.ux + p.lado * ((g.dentro - 1) / 2) * q.dx;
     const mira: V3 = [x - p.lado * q.dx * 0.35, g.y + alto * (g.o === "persona" ? 0.74 : 0.55), frente - q.l * 0.4];
     const pos: V3 = [x + p.lado * (q.w / 2 + grande * lerp(1.15, 0.75, e)), g.y + alto * (g.o === "persona" ? 0.86 : 0.8) + 0.25, frente + grande * lerp(1.75, 1.6, e) + 0.4];
     const d = Math.hypot(pos[0] - mira[0], pos[1] - mira[1], pos[2] - mira[2]);

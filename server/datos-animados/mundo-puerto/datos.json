@@ -1,0 +1,81 @@
+{
+  "tablas": {
+    "cruza": {
+      "titulo": "Gente que cruza la bahía",
+      "unidad": "personas por viaje",
+      "filas": [
+        {
+          "id": "ferry",
+          "nombre": "Ferry",
+          "valor": 400
+        },
+        {
+          "id": "lancha",
+          "nombre": "Lancha",
+          "valor": 5
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "viajes": {
+      "titulo": "Viajes para cruzar 400 personas",
+      "unidad": "barcos",
+      "filas": [
+        {
+          "id": "ferry",
+          "nombre": "Ferry",
+          "valor": 1
+        },
+        {
+          "id": "lanchas",
+          "nombre": "Lanchas",
+          "valor": 80
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "salidas": {
+      "titulo": "Salidas al día",
+      "unidad": "lanchas",
+      "filas": [
+        {
+          "id": "norte",
+          "nombre": "Muelle norte",
+          "valor": 24
+        },
+        {
+          "id": "sur",
+          "nombre": "Muelle sur",
+          "valor": 60
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "precio": {
+      "titulo": "Precio del boleto",
+      "unidad": "pesos",
+      "antes": "$",
+      "filas": [
+        {
+          "id": "ferry",
+          "nombre": "Ferry",
+          "valor": 45
+        },
+        {
+          "id": "lancha",
+          "nombre": "Lancha",
+          "valor": 70
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    }
+  }
+}

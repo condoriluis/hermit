@@ -1,0 +1,415 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import type { Browser } from 'playwright-core'
+import {
+  DESLUMBRA,
+  ocupa,
+  proyecta,
+  type Recuadro,
+  solEn,
+  tapaElSol,
+  type V3
+} from '../skills/datos-animados/plantilla/src/mundo/encuadre.ts'
+import { type Estado, MEDIDAS, Plan, type Toma } from '../skills/datos-animados/plantilla/src/mundo/plan.ts'
+import { ESPERA } from '../web/src/navegador-de-prueba.ts'
+import { chromiumDelSistema } from './chromium.ts'
+import { edicionDePrueba, PROYECTOS, SKILL, type Suelto } from './datos-animados/proyecto.ts'
+import { pythonDelSistema } from './medios.ts'
+import { dibujar, type Estilo, empaquetar, type Formato, TAMANOS } from './pruebas-entrada.ts'
+
+/*
+ * El aspecto `mundo` de «Datos animados»: los datos contados con cosas en un lugar en 3D. Aquí corre el plan de verdad
+ * (`plan.ts`, sin navegador ni three) y se mira lo que promete: que haya exactamente las cosas que dice la cifra, que nada de
+ * lo que se lee se tape ni se salga en los dos formatos, y que `--revisa` diga cómo arreglar lo que no se puede contar.
+ */
+
+const LUGARES = ['mundo-ciudad', 'mundo-puerto', 'mundo-campo']
+const FORMATOS = Object.keys(TAMANOS) as Formato[]
+const ediciones = new Map<string, Suelto>()
+const edicion = (n: string, f: Formato): Suelto => {
+  const k = `${n} ${f}`
+  if (!ediciones.has(k)) ediciones.set(k, edicionDePrueba(n, f))
+  return ediciones.get(k)
+}
+const planDe = (ed: Suelto) => new Plan(ed.mundo, ed.ancho, ed.alto, ed.duracion)
+const cadaCaso = (haz: (que: string, ed: Suelto, n: string) => void) => {
+  for (const n of LUGARES) for (const f of FORMATOS) haz(`${n} ${f}`, edicion(n, f), n)
+}
+
+type Doc = Record<string, unknown>
+function revisa(nombre: string, cambia: (m: Suelto, d: Suelto) => void): { bien: boolean; dice: string } {
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-mundo-'))
+  const dir = join(casa, 'datos-prueba')
+  try {
+    cpSync(join(PROYECTOS, nombre), dir, { recursive: true })
+    const leer = (n: string) => JSON.parse(readFileSync(join(dir, n), 'utf8')) as Doc
+    const [m, d] = [leer('momentos.json'), leer('datos.json')]
+    cambia(m, d)
+    writeFileSync(join(dir, 'momentos.json'), JSON.stringify(m))
+    writeFileSync(join(dir, 'datos.json'), JSON.stringify(d))
+    const r = spawnSync(
+      pythonDelSistema(),
+      ['-B', '-X', 'utf8', join(SKILL, 'scripts', 'hacer.py'), '--en', dir, '--revisa'],
+      { encoding: 'utf8' }
+    )
+    return { bien: r.status === 0, dice: r.stdout + r.stderr }
+  } finally {
+    rmSync(casa, { recursive: true, force: true })
+  }
+}
+
+test('hay en la escena exactamente las cosas que dicen los datos, y la cifra acaba en la suya', () => {
+  cadaCaso((que, ed, n) => {
+    const leer = (a: string) => JSON.parse(readFileSync(join(PROYECTOS, n, a), 'utf8'))
+    const [{ tablas }, { momentos }] = [leer('datos.json'), leer('momentos.json')]
+    const plan = planDe(ed)
+    let contadas = 0
+    for (const [k, toma] of (ed.mundo.tomas as Toma[]).entries()) {
+      const mo = momentos[k]
+      const e = plan.en(toma.f1 - 1)
+      if (!mo.objeto) {
+        assert.equal(e.cosas.length, 0, `${que}, momento ${k + 1}: nada que contar`)
+        continue
+      }
+      const t = tablas[mo.tabla]
+      for (const [i, id] of (
+        (mo.fila ? [mo.fila] : (mo.filas ?? t.filas.map((f: Suelto) => f.id))) as string[]
+      ).entries()) {
+        const v = t.filas.find((f: Suelto) => f.id === id).valor
+        const son = mo.de ? (v * mo.de) / 100 : v / (mo.cada ?? 1)
+        const objeto = typeof mo.objeto === 'string' ? mo.objeto : mo.objeto[id]
+        const suyas = e.cosas.filter((c) => c.bloque === i)
+        assert.equal(suyas.filter((c) => c.contada).length, son, `${que}, momento ${k + 1}, ${id}`)
+        assert.ok(suyas.every((c) => c.que === objeto))
+        assert.equal(suyas.length, mo.de ?? son, `${que}, momento ${k + 1}: las que no cuentan van en gris`)
+        contadas++
+      }
+      assert.ok(
+        e.cosas.every((c) => c.anda === undefined && !c.v),
+        `${que}, momento ${k + 1}: todas en su sitio`
+      )
+      if (!toma.cifra) continue
+      assert.equal(e.dice, toma.cifra.texto)
+      // Mientras llegan, la cifra dice las que hay: nunca más, nunca hacia atrás.
+      let antes = 0
+      for (let f = toma.f0; f < toma.f1; f += 5) {
+        const { cosas, llegadas, dice } = plan.en(f)
+        assert.equal(llegadas, cosas.filter((c) => c.contada).length)
+        assert.ok(llegadas >= antes, `${que}: la cuenta retrocede en ${f}`)
+        antes = llegadas
+        if (toma.cifra.valor !== undefined) {
+          const v = Number(dice.replace(/[^\d.]/g, ''))
+          assert.ok(
+            Math.abs(v / toma.cifra.valor - llegadas / toma.bloques[0].n) < 0.51 / toma.cifra.valor + 1e-9,
+            `${que}: en ${f} dice ${dice} con ${llegadas}`
+          )
+        }
+      }
+    }
+    assert.ok(contadas >= 3, que)
+  })
+})
+
+/** Lo que ocupa la cifra en el cuadro, letra por letra, con lo que se echa hacia atrás. */
+function cajaDeCifra(e: Estado, aspecto: number): Recuadro | null {
+  if (!e.letras.length) return null
+  const ps = e.letras.flatMap((l): V3[] => {
+    const w = (e.toma.cifra?.anchos[l.c] ?? 0.66) * l.k
+    const h = 0.72 * l.k
+    return [0, w].flatMap((x) =>
+      [0, h].map((y): V3 => {
+        const [Y, Z] = [y * Math.cos(l.rx), y * Math.sin(l.rx)]
+        return [l.x + x * Math.cos(l.ry) + Z * Math.sin(l.ry), l.y + Y, l.z - x * Math.sin(l.ry) + Z * Math.cos(l.ry)]
+      })
+    )
+  })
+  return ocupa(e.cam, ps, aspecto)
+}
+type Caja = [number, number, number, number]
+const cruzan = (a: Caja, b: Caja, aire = 0) =>
+  a[0] < b[0] + b[2] + aire && b[0] < a[0] + a[2] + aire && a[1] < b[1] + b[3] + aire && b[1] < a[1] + a[3] + aire
+
+test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos formatos', () => {
+  cadaCaso((que, ed) => {
+    const plan = planDe(ed)
+    const { ancho: W, alto: H } = ed
+    const vertical = H > W
+    const segura: Caja = vertical ? [80, 220, 840, 1220] : [96, 54, 1728, 972]
+    const dentro = (c: Caja, de: Caja, aire = 1) =>
+      c[0] >= de[0] - aire &&
+      c[1] >= de[1] - aire &&
+      c[0] + c[2] <= de[0] + de[2] + aire &&
+      c[1] + c[3] <= de[1] + de[3] + aire
+    for (const [k, toma] of (ed.mundo.tomas as Toma[]).entries()) {
+      const donde = `${que}, momento ${k + 1}`
+      const textos = toma.textos as Caja[]
+      for (const [i, a] of textos.entries()) {
+        assert.ok(dentro(a, segura), `${donde}: un texto fuera de lo que se ve: ${a}`)
+        for (const b of textos.slice(i + 1)) assert.ok(!cruzan(a, b), `${donde}: se montan ${a} y ${b}`)
+      }
+      if (toma.velo) continue
+      const zona = toma.zona as Caja
+      if (toma.forma !== 'paisaje')
+        for (const t of textos) assert.ok(!cruzan(zona, t), `${donde}: la escena pisa un texto: ${zona} y ${t}`)
+      for (let f = toma.f0; f < toma.f1; f += 7) {
+        const e = plan.en(f)
+        const letras: Recuadro[] = textos.map(([x, y, w, h]) => ({
+          x0: x / W,
+          y0: y / H,
+          x1: (x + w) / W,
+          y1: (y + h) / H
+        }))
+        const c = cajaDeCifra(e, W / H)
+        // Al entrar sube desde el suelo: su sitio es el del final.
+        if (c && (toma.f0 === 0 || f > toma.f0 + 24)) {
+          const caja: Caja = [c.x0 * W, c.y0 * H, (c.x1 - c.x0) * W, (c.y1 - c.y0) * H]
+          assert.ok(
+            dentro(caja, zona, 4),
+            `${donde}, cuadro ${f}: la cifra se sale: ${caja.map(Math.round)} de ${zona}`
+          )
+          assert.ok(
+            caja[3] > (vertical ? 50 : 40),
+            `${donde}, cuadro ${f}: la cifra es muy chica (${Math.round(caja[3])} px)`
+          )
+          letras.push(c)
+        }
+        if (toma.rotulo) {
+          const [w, h] = toma.rotulo
+          const rs = plan.rotulosEn(f).map((r): Caja => [r.x - w / 2, r.y, w, h])
+          assert.equal(rs.length, toma.bloques.length)
+          for (const [i, r] of rs.entries()) {
+            assert.ok(dentro(r, zona), `${donde}, cuadro ${f}: un rótulo fuera: ${r}`)
+            for (const q of rs.slice(i + 1)) assert.ok(!cruzan(r, q), `${donde}, cuadro ${f}: dos rótulos montados`)
+          }
+        }
+        if (e.plano.tipo !== 'cerca')
+          for (const q of e.cosas.filter((q) => q.contada && q.anda === undefined && !q.v)) {
+            const p = proyecta(e.cam, [q.x, q.y + MEDIDAS[q.que].h / 2, q.z], W / H)
+            assert.ok(
+              p.lejos > 0 && dentro([p.x * W, p.y * H, 0, 0], zona, 6),
+              `${donde}, cuadro ${f}: algo que se cuenta no se ve entero`
+            )
+          }
+        const sol = solEn(e.cam, e.sol[0], e.sol[1], W / H)
+        assert.ok(
+          !tapaElSol(
+            sol,
+            letras.map((r) => encoge(r, 0.004)),
+            W / H
+          ),
+          `${donde}, cuadro ${f}: el sol detrás de lo que se lee`
+        )
+      }
+    }
+  })
+  assert.ok(DESLUMBRA > 0.05)
+})
+/** Un pelo menos por lado: el sol se mide en cinco momentos de cada plano y entre ellos la cámara se mueve. */
+const encoge = (r: Recuadro, d: number): Recuadro => ({ x0: r.x0 + d, y0: r.y0 + d, x1: r.x1 - d, y1: r.y1 - d })
+
+test('lo de cerca enfoca a alguien, aunque la primera fila no esté llena', () => {
+  const corros = edicionDePrueba(
+    'mundo-ciudad',
+    'vertical',
+    `doc["momentos"][4] = {"palabra": "Y mira quién", "forma": "multitud", "tabla": "lleva", "fila": "autos", "objeto": "persona", "por": 4, "titulo": "En mesas de cuatro"}`
+  )
+  const plan = planDe(corros)
+  const toma = (corros.mundo.tomas as Toma[])[4]
+  const plano = toma.planos.find((p) => p.tipo === 'cerca')
+  assert.ok(plano)
+  for (const lado of [1, -1] as const) {
+    plano.lado = lado
+    const { cam, cosas } = plan.en(plano.f0 + 20)
+    const lejos = Math.min(...cosas.map((c) => Math.hypot(c.x - cam.mira[0], c.z - cam.mira[2])))
+    assert.ok(lejos < 0.8, `por el lado ${lado} mira a un hueco: lo más cerca queda a ${lejos.toFixed(1)} m`)
+  }
+})
+
+test('los planos: ninguno pasa de cinco segundos, lo de cerca es breve y no cuenta, y dos videos no salen iguales', () => {
+  cadaCaso((que, ed) => {
+    for (const toma of ed.mundo.tomas as Toma[]) {
+      const ps = toma.planos
+      for (const [i, p] of ps.entries()) {
+        const dura = (ps[i + 1]?.f0 ?? toma.f1) - p.f0
+        assert.ok(dura <= 151, `${que}: un plano de ${dura} cuadros`)
+        if (p.tipo !== 'cerca') continue
+        assert.ok(dura <= 60 && i > 0 && i < ps.length - 1, `${que}: lo de cerca va en medio y dura poco`)
+        assert.ok((toma.cuenta?.[1] ?? 0) < p.f0, `${que}: de cerca no se cuenta`)
+      }
+    }
+  })
+  const como = (titulo: string) => {
+    const { mundo } = edicionDePrueba('mundo-ciudad', 'vertical', `doc["portada_titulo"] = "${titulo}"`)
+    return JSON.stringify([mundo.color, mundo.tomas.map((t: Toma) => t.planos.map((p) => [p.tipo, p.lado]))])
+  }
+  assert.equal(new Set(['La fila de hoy', 'Todos a la vez', 'Un bus vale treinta'].map(como)).size, 3)
+  assert.equal(como('La fila de hoy'), como('La fila de hoy'))
+})
+
+test('--revisa: lo que no se puede contar con honestidad dice cómo arreglarlo', () => {
+  const casos: [string, string, (m: Suelto, d: Suelto) => void, RegExp][] = [
+    ['sin lugar', 'mundo-ciudad', (m) => delete m.lugar, /pasa en un `lugar`: puerto, ciudad, campo/],
+    ['una hora que no hay', 'mundo-ciudad', (m) => (m.hora = 'alba'), /`hora` es dia, tarde, ocaso, noche/],
+    ['un color que se pierde', 'mundo-campo', (m) => (m.color = 'lima'), /se confunde con el fondo de campo/],
+    [
+      'demasiadas cosas',
+      'mundo-ciudad',
+      (m) => delete m.momentos[1].cada,
+      /serían 120,000 «auto» y caben hasta 300: pon `"cada": 1000`/
+    ],
+    [
+      'cosas partidas',
+      'mundo-ciudad',
+      (m) => (m.momentos[1].cada = 50000),
+      /120,000 no se puede contar con cosas enteras de 50,000: pon `"cada": 1000`/
+    ],
+    [
+      'una lancha en la calle',
+      'mundo-ciudad',
+      (m) => (m.momentos[1].objeto = 'lancha'),
+      /lancha no va en ciudad: va en puerto/
+    ],
+    [
+      'una cosa que no hay',
+      'mundo-ciudad',
+      (m) => (m.momentos[1].objeto = 'vaca'),
+      /`objeto` dice con qué se cuenta: persona, auto/
+    ],
+    [
+      'parte que no sale entera',
+      'mundo-ciudad',
+      (_, d) => (d.tablas.viajes.filas[0].valor = 36),
+      /36 no son cosas enteras de 10: pon `"de": 20`/
+    ],
+    [
+      'la misma cosa a escala',
+      'mundo-ciudad',
+      (m) => (m.momentos[5].objeto = { bus: 'auto', autos: 'auto' }),
+      /con cosas distintas a su tamaño de verdad/
+    ],
+    [
+      'grupos en el muelle',
+      'mundo-puerto',
+      (m) => (m.momentos[4].objeto = 'persona'),
+      /la gente va en el muelle y solo en `multitud`/
+    ],
+    [
+      'más de cinco en una lancha',
+      'mundo-puerto',
+      (m) => (m.momentos[2].por = 9),
+      /`por` es cuántas van juntas: de 2 a 5/
+    ],
+    [
+      'una cifra larguísima',
+      'mundo-campo',
+      (_, d) => (d.tablas.ahorro.filas[0].valor = 12500000000),
+      /es larga para la escena: hasta 12 letras/
+    ],
+    [
+      'una forma del mundo en otro aspecto',
+      'mundo-ciudad',
+      (m) => (m.aspecto = 'noche'),
+      /forma «multitud»: es del aspecto mundo/
+    ],
+    ['un lugar en otro aspecto', 'frutas', (m) => (m.lugar = 'campo'), /`lugar` es del aspecto mundo/]
+  ]
+  for (const [que, proyecto, rompe, dice] of casos) {
+    const r = revisa(proyecto, rompe)
+    assert.equal(r.bien, false, que)
+    assert.match(r.dice, dice, que)
+  }
+})
+
+test('la escala se lee en pantalla, con «≈» si no sale justa', () => {
+  const linea = (cambia: string, n = 'mundo-ciudad') =>
+    edicionDePrueba(n, 'vertical', cambia)
+      .clips.filter((c: Suelto) => c.html.includes('da-escala'))
+      .map((c: Suelto) => c.html.replace(/<[^>]+>/g, ''))
+  assert.deepEqual(linea(''), ['Cada auto = 1,000', 'Cada auto = 1,000'])
+  const pesos = `doc["momentos"][6] = {**doc["momentos"][6], "forma": "multitud", "objeto": "billete", "cada": 200}`
+  assert.ok(linea(pesos).includes('Cada billete = $200'))
+  const casi = linea(pesos.replace('200', '90'))
+  assert.ok(casi.includes('Cada billete ≈ $90'), casi.join(' | '))
+  assert.deepEqual(linea('', 'mundo-puerto'), ['5 personas en cada lancha'])
+  assert.ok(linea('doc["idioma"] = "en"; doc.pop("cuentas", 0)', 'mundo-puerto').includes('5 people in each boat'))
+})
+
+test('los demás aspectos siguen como estaban: con su pie, sus cambios y sin nada de la escena', () => {
+  for (const n of ['bicicletas', 'frutas']) {
+    const ed = edicionDePrueba(n, 'vertical')
+    assert.ok(!('mundo' in ed) && !('mundo' in ed.portada))
+    assert.ok(ed.pie > 0 && ed.cortes.length > 2)
+  }
+})
+
+const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
+const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDelSistema(true)].find(
+  (r) => r && existsSync(r)
+)
+/** three solo está donde ya se hizo un video: en una copia recién bajada, el dibujo se salta y lo demás no. */
+const MODULOS = join(SKILL, 'plantilla', 'node_modules')
+const TRES = existsSync(join(MODULOS, 'three'))
+let navegador: Browser | undefined
+before(async () => {
+  if (CHROME && TRES)
+    navegador = await chromium.launch({
+      executablePath: CHROME,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+    })
+})
+after(() => navegador?.close())
+
+test('un cuadro de verdad: la escena se pinta y ningún texto se monta en otro', {
+  skip: (!CHROME && 'sin Chromium') || (!TRES && 'sin three en la plantilla (se instala con el primer video)')
+}, async () => {
+  const ed = structuredClone(edicion('mundo-ciudad', 'vertical'))
+  const e: Estilo = {
+    ...{ archivo: 'datos-animados/plantilla/src/Datos.tsx', nombre: 'Datos', datos: () => ed, modulos: MODULOS }
+  }
+  const js = await empaquetar(e, 'vertical')
+  const page = await (navegador as Browser).newPage()
+  page.setDefaultTimeout(ESPERA * 4)
+  await page.addInitScript('globalThis.__name = (f) => f')
+  const publicos = Object.fromEntries(
+    ['ArchivoBlack-Regular', 'Inter-SemiBold'].map((n) => {
+      const ttf = readFileSync(join(SKILL, '..', 'video-base', 'assets', 'fonts', `${n}.ttf`)).toString('base64')
+      return [`assets/datos/fonts/${n}.ttf`, `data:font/ttf;base64,${ttf}`]
+    })
+  )
+  try {
+    // Una cuenta con su escala, y una gráfica sobre el lugar borroso con un título que llena sus dos renglones.
+    for (const k of [1, 3]) {
+      await dibujar(page, js, e, 'vertical', { cuadro: ed.mundo.tomas[k].f1 - 2, publicos })
+      const { colores, cajas } = await page.evaluate(() => {
+        const c = document.querySelector('canvas') as HTMLCanvasElement
+        const o = new OffscreenCanvas(36, 64).getContext('2d') as OffscreenCanvasRenderingContext2D
+        o.drawImage(c, 0, 0, 36, 64)
+        const { data } = o.getImageData(0, 0, 36, 64)
+        const vistos = new Set<number>()
+        for (let i = 0; i < data.length; i += 4)
+          vistos.add((data[i] >> 4) * 256 + (data[i + 1] >> 4) * 16 + (data[i + 2] >> 4))
+        const textos = [
+          ...document.querySelectorAll<HTMLElement>('.da-titulo, .da-unidad, .da-escala, .da-fuente, .da-karaoke')
+        ].filter((x) => x.offsetParent)
+        const caja = (x: HTMLElement): [number, number, number, number] => {
+          const r = x.getBoundingClientRect()
+          return [r.x, r.y, r.width, r.height]
+        }
+        return { colores: vistos.size, cajas: textos.map((x) => ({ que: x.className, caja: caja(x) })) }
+      })
+      assert.ok(colores > 40, `la escena tiene ${colores} colores: no se pintó`)
+      assert.ok(cajas.length >= 4)
+      const escala = cajas.find((c) => c.que.includes('da-escala'))
+      assert.ok(k !== 1 || (escala && escala.caja[3] < 60), `la escala va en un renglón: ${escala?.caja}`)
+      for (const [i, a] of cajas.entries())
+        for (const b of cajas.slice(i + 1)) assert.ok(!cruzan(a.caja, b.caja), `momento ${k + 1}: ${a.que} y ${b.que}`)
+    }
+  } finally {
+    await page.close()
+  }
+})

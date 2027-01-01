@@ -1,0 +1,76 @@
+{
+  "tablas": {
+    "arboles": {
+      "titulo": "Árboles plantados",
+      "unidad": "árboles",
+      "filas": [
+        {
+          "id": "valle",
+          "nombre": "El valle",
+          "valor": 150
+        },
+        {
+          "id": "loma",
+          "nombre": "La loma",
+          "valor": 60
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "carga": {
+      "titulo": "Camiones de cosecha",
+      "unidad": "camiones por semana",
+      "filas": [
+        {
+          "id": "maiz",
+          "nombre": "Maíz",
+          "valor": 36
+        },
+        {
+          "id": "trigo",
+          "nombre": "Trigo",
+          "valor": 14
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "casas": {
+      "titulo": "Casas con luz",
+      "unidad": "casas",
+      "filas": [
+        {
+          "id": "antes",
+          "nombre": "Antes",
+          "valor": 8
+        },
+        {
+          "id": "ahora",
+          "nombre": "Hoy",
+          "valor": 24
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "ahorro": {
+      "titulo": "Lo que deja la cosecha",
+      "unidad": "pesos por familia",
+      "antes": "$",
+      "filas": [
+        {
+          "id": "familia",
+          "nombre": "Por familia",
+          "valor": 12500
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    }
+  }
+}
