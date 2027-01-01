@@ -45,7 +45,7 @@
     "caida": {"nombre": {"es": "El puente de 1940 se cae", "en": "The 1940 bridge falls"}, "dura": 1.9, "pelicula": true, "ambiente": ["tormenta", 0.12], "golpes": [[0.1, "derrumbe", 0.24]], "minimo": 1.2},
     "armadura": {"nombre": {"es": "La armadura, por debajo", "en": "The truss from below"}, "dura": 2.7, "ambiente": ["viento", 0.08], "golpes": [[0.1, "zumba", 0.12]]},
     "junta": {"nombre": {"es": "La rueda sobre la junta", "en": "The wheel over the joint"}, "dura": 2, "golpes": [[0.3, "tac", 0.24], [1.05, "tac", 0.24]]},
-    "dientes": {"nombre": {"es": "Los dientes de acero", "en": "The steel teeth"}, "dura": 3, "golpes": [[0.1, "desliza", 0.12], [1.5, "desliza", 0.12]], "minimo": 2.2},
+    "dientes": {"nombre": {"es": "Los dientes de acero", "en": "The steel teeth"}, "dura": 3, "golpes": [[0.7, "desliza", 0.12], [2.1, "desliza", 0.12]], "minimo": 2.2},
     "despedida": {"nombre": {"es": "Los mismos, ya más tranquilos", "en": "The same people, calmer now"}, "dura": 2.4, "exagera": true, "ambiente": ["viento", 0.14], "como": "autos"}
    }
   },
