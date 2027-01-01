@@ -5,6 +5,8 @@ terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los u
 
 ## Sin publicar
 
+- **Video explicativo** estrena el aspecto «truco»: trucos del huerto, la cocina y la casa que pasan a la vista en 3D, con la
+  tierra abierta para ver por qué funcionan.
 - **Datos animados** estrena el aspecto «mundo»: los datos se cuentan con cosas, personas y lugares en 3D (#837).
 - **Por dentro** estrena el aspecto «gigante»: un puente, un ascensor y un edificio en un terremoto, explicados de cerca y con
   gente.
