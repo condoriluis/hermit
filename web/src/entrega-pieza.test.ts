@@ -298,7 +298,7 @@ test('una publicación con imagen, terminada: su caja la baja, y la imagen se ve
     cajas: 1,
     baja: ['portada.png'],
     botones: encendidos,
-    imagenes: ['portada.png']
+    imagenes: ['Lista']
   })
 })
 

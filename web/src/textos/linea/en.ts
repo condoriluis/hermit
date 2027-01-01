@@ -167,11 +167,11 @@ export const en: Textos<typeof es> = {
     noSeGuardo: 'Not saved · View',
     error: 'Error · Retry',
     errorAyuda: 'Autosave error · click to retry',
-    guardandoAyuda: 'Saving recortes.json automatically…',
+    guardandoAyuda: 'Saving your changes…',
     pendiente: 'Unsaved',
     pendienteAyuda: 'Changes waiting to autosave (click to save now)',
     listo: 'Saved',
-    listoAyuda: 'All changes saved in recortes.json'
+    listoAyuda: 'All changes are saved'
   },
   tambienCambio: 'This also changed while you were editing',
   tambienCambioEn: (video) => `This also changed in “${video}” while you were editing`,

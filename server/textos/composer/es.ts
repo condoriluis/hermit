@@ -4,8 +4,8 @@ import { type Dentro, decirDentro } from '../dentro.ts'
 export const es = {
   // server/sessions.ts: avisos que se guardan en el hilo y por qué un lote se detuvo. Con su clave: no cambian de datos.
   /** `voz`: la etapa pide tu voz, y el agente también la puede generar. */
-  faltaArchivo: (etapa: string, archivo: string, voz: boolean) =>
-    `Falta «${etapa}» (${archivo}): entrégalo en su etapa${voz ? ' o pide que la genere' : ''}; el agente no sigue sin eso.`,
+  faltaArchivo: (etapa: string, _archivo: string, voz: boolean) =>
+    `Falta «${etapa}»: entrégalo en su etapa${voz ? ' o pide que la genere' : ''}; el agente no sigue sin eso.`,
   relevoSigue: 'Hermit abrió una sesión nueva con un resumen de lo hablado, y sigue desde ahí.',
   relevoEspera: 'Tu próximo mensaje abre una sesión nueva con un resumen de lo hablado.',
   compactaraLuego: 'Se resumirá lo antiguo del chat cuando termine el trabajo en curso.',

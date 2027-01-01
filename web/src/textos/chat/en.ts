@@ -286,7 +286,7 @@ export const en: Textos<typeof es> = {
   clipDe: (escena) => `the clip ${escena}`,
   vozDeEscenas: (n) => `the voice for ${n} scenes`,
   escena: (escena) => `the scene ${escena}`,
-  escenas: (n) => `${n} scenes`,
+  escenas: (n) => `${n} ${plural(n, 'scene', 'scenes')}`,
   tambienOtroHilo: 'another thread was also working',
   pudoHermit: 'Hermit may have written at the same time',
   sigueEnMarcha: 'something is still running',

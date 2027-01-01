@@ -4,8 +4,8 @@ import { decirDentro } from '../dentro.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
-  faltaArchivo: (etapa, archivo, voz) =>
-    `“${etapa}” is missing (${archivo}): add it in its stage${voz ? ' or ask the agent to generate it' : ''}. The agent can’t continue without it.`,
+  faltaArchivo: (etapa, _archivo, voz) =>
+    `“${etapa}” is missing: add it in its stage${voz ? ' or ask the agent to generate it' : ''}. The agent can’t continue without it.`,
   relevoSigue: 'Hermit opened a new session with a summary of the conversation and is continuing from there.',
   relevoEspera: 'Your next message will open a new session with a summary of the conversation.',
   compactaraLuego: 'The older part of the chat will be summarized when the current work finishes.',

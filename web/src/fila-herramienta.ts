@@ -15,7 +15,9 @@ function legible(v: unknown): string {
   if (typeof v === 'boolean') return v ? textos('chat').si : textos('chat').no
   if (typeof v === 'number') return String(v)
   if (Array.isArray(v)) return v.every((x) => typeof x === 'string' || typeof x === 'number') ? v.join('\n') : ''
-  return typeof v === 'string' ? v.trim() : ''
+  // Un archivo de datos (`momentos.json`) no se lee: lo cuenta su etapa (`legible.ts`).
+  if (typeof v !== 'string' || /^\s*(\{\s*"|\[\s*[[{"\d])/.test(v)) return ''
+  return v.trim()
 }
 
 const TOPE_VALOR = 400
