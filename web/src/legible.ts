@@ -94,6 +94,8 @@ type Contexto = {
   cifras: string
   /** Son escenas de gráficas: la que no dice cuál sigue con la de antes. */
   graficas: boolean
+  /** Es algo enorme por dentro: la `forma` dice qué se cuenta de él. */
+  gigante: boolean
 }
 
 /** Los archivos que `legible` aprovecha si están en la etapa o en sus hermanas. */
@@ -140,7 +142,8 @@ function contexto(dato: unknown, vecinos: Vecinos): Contexto {
     hechos: new Map(),
     material: objeto(objeto(dato).material),
     cifras: comoCuenta(dato),
-    graficas: false
+    graficas: false,
+    gigante: typeof objeto(dato).gigante === 'string'
   }
   const llamar = (id: string, nombre: unknown) => {
     if (id && typeof nombre === 'string' && nombre.trim() && !c.nombres.has(id)) c.nombres.set(id, nombre.trim())
@@ -421,6 +424,8 @@ const tipoDe = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null'
 /** Qué clase de escena es y la clave que lo dice, si es una clave. */
 function trato(m: Objeto, c: Contexto): { tipo: string; clave?: string } {
   const t = textos('legible')
+  const suya = c.gigante ? de(t.gigante, m.forma) : undefined
+  if (suya) return { tipo: suya }
   if (typeof m.forma === 'string' && FORMAS.has(m.forma) && !m.trato) return { tipo: de(t.tipos, m.forma)! }
   for (const dicho of [m.trato, m.accion, m.tipo, objeto(m.v).tipo]) {
     const tipo = de(t.tipos, dicho)
@@ -546,6 +551,13 @@ function ficha(m: Objeto, c: Contexto, fijo?: string): Ficha {
     [t.campos.animo, enPlano(t.animos, m.animo)]
   ]
   for (const k of ['letras', 'camara', 'clima', 'animo']) delete plano[k]
+  if (c.gigante) {
+    // La hora es la de la luz, y un letrero de varios renglones es uno solo.
+    delete plano.hora
+    const cuelga = [m, ...objetos(m.pasos)].map((p) => lista(p.letrero).join(' ')).filter(Boolean)
+    plano.letrero = cuelga.shift()
+    dicho[0][1].push(...cuelga)
+  }
   if (!esObjeto(m.plano)) delete plano.plano
 
   const citas: string[] = []

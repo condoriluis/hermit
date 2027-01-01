@@ -2,13 +2,36 @@
  * La portada, dibujada con el propio objeto abierto y el título enorme. En vertical, los dos quedan en la zona que la
  * cuadrícula del perfil enseña; en horizontal, el título va a la izquierda.
  */
-import { useEffect, useState, type FC } from "react";
+import { lazy, Suspense, useEffect, useState, type FC } from "react";
 import { AbsoluteFill, continueRender, delayRender, staticFile, useVideoConfig } from "remotion";
-import { cargarFuentes, claro, css, datos, Lienzo } from "./Dentro";
+import { cargarFuentes, claro, css, datos, Espera, Lienzo } from "./Dentro";
 import { cargarObjeto, type Cargado } from "./objeto.ts";
 import { Guion } from "./plan.ts";
 
-export const Portada: FC = () => {
+const Cubierta = datos.gigante ? lazy(() => import("./gigante/Mundo").then((m) => ({ default: m.Cubierta }))) : null;
+
+/** La de un gigante: su mejor vista, con el título en las placas de los letreros. */
+const DelGigante: FC = () => {
+  const { width: w, height: h } = useVideoConfig();
+  const [espera] = useState(() => delayRender("Las letras de la portada"));
+  useEffect(() => void cargarFuentes().then(() => continueRender(espera)), [espera]);
+  const placas = (h > w ? datos.portada?.v : datos.portada?.h)?.placas ?? "";
+  return (
+    <AbsoluteFill className="pd-marco" data-aspecto="gigante">
+      <style>{css}</style>
+      <div className="pd-cuadro" style={{ width: w, height: h }}>
+        {Cubierta && datos.gigante ? (
+          <Suspense fallback={<Espera />}>
+            <Cubierta doc={datos.gigante} ancho={w} alto={h} />
+          </Suspense>
+        ) : null}
+        <div className="pd-capa pd-quietas" dangerouslySetInnerHTML={{ __html: placas }} />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+const DelObjeto: FC = () => {
   const { width: w, height: h } = useVideoConfig();
   const [espera] = useState(() => delayRender("La portada", { timeoutInMilliseconds: 110000 }));
   const [c, pon] = useState<Cargado | null>(null);
@@ -38,3 +61,5 @@ export const Portada: FC = () => {
     </AbsoluteFill>
   );
 };
+
+export const Portada: FC = () => (datos.gigante ? <DelGigante /> : <DelObjeto />);

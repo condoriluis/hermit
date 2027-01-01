@@ -112,7 +112,8 @@ def leer_objeto(raiz: Path) -> tuple[dict, list[str]]:
     return o, e
 
 
-def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
+def leer_hechos(raiz: Path, simplificado: bool = True) -> tuple[dict, list[str]]:
+    """`simplificado`: si hay que decir qué se le quitó al objeto. Un gigante no lo pide: lo que exagera se anota solo."""
     e: list[str] = []
     d = _json(raiz, "hechos.json", e)
     if not d:
@@ -135,7 +136,9 @@ def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
             e.append(f"{q}: está dos veces")
         hechos[h["id"]] = {**h, "fuente": [x for x in suyas if x in fuentes]}
     simple = d.get("simplificado")
-    if not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() for s in simple):
+    if simple is None and not simplificado:
+        simple = []
+    elif not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() for s in simple):
         e.append("`simplificado` dice qué se simplificó, para FUENTES.md: [{\"que\": \"…\"}]")
         simple = []
     if not hechos:

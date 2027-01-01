@@ -106,7 +106,7 @@ export const ESTILOS: Estilo[] = [
   },
   {
     ...capas('por-dentro', 'Dentro', 'pd-cuadro', { aspecto: 'cristal', dentro: {} }),
-    lienzo: /^\.\/(camara|escenarios|estudio|objeto|plan)\.ts$/
+    lienzo: /^\.\/((camara|escenarios|estudio|objeto|plan|gigante\/placas)\.ts|gigante\/Mundo)$/
   },
   capas('publicidad', 'Publicidad', 'pub-frame'),
   capas('reel-collage', 'Collage', 'col-frame'),

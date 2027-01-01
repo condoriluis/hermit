@@ -7,7 +7,7 @@ El video de «Por dentro», del proyecto a `out/dentro-<nombre>.mp4`, con el con
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
 Lo que el agente deja en el proyecto (SKILL.md dice cómo se escribe cada cosa):
-- `objeto.json`: el objeto, pieza por pieza, y cómo se mueve (OBJETO.md).
+- `objeto.json`: el objeto, pieza por pieza, y cómo se mueve (OBJETO.md). Con el aspecto `gigante` no va (GIGANTE.md).
 - `hechos.json`: lo que se afirma, cada cosa con su fuente, y lo que se simplificó.
 - `guion.md`: lo que se dice, en sus cuatro partes.
 - `momentos.json`: qué se ve en cada palabra, el aspecto y el escenario.
@@ -20,6 +20,7 @@ la miniatura en horizontal), `FUENTES.md`, `capitulos.txt` (en la larga) y la ho
 """
 
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -35,6 +36,7 @@ import datos  # noqa: E402
 import declaracion  # noqa: E402
 import director  # noqa: E402
 import entrega  # noqa: E402
+import gigante  # noqa: E402
 import letras  # noqa: E402
 import mallas  # noqa: E402
 import monetizar  # noqa: E402
@@ -48,36 +50,58 @@ from momentos import (Reloj, con_imagenes, esperar_portada, hoja, opcion, parar,
 from narracion import corregir, efectos, la_voz, sonar  # noqa: E402
 from nuevo import piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
+from plantilla import mundo  # noqa: E402
 from subtitulos import palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
 # Lo que el video sigue tras la última palabra, para ver el objeto acabar su gesto.
-RESPIRO = 1.8
+RESPIRO = gigante.RESPIRO
 # Cómo se ve cada aspecto, para la portada con IA.
 MUNDO = {"estudio": "a studio product photograph of the object cut open, soft key light, real materials, one plain backdrop, bold clean sans lettering",
          "lamina": "an ink and watercolour technical plate on cream paper, cross-hatched shadows, bold high-contrast serif lettering",
-         "cristal": "the object at night with a clear glass shell and its glowing inner parts, black background, bold clean sans lettering in white"}
+         "cristal": "the object at night with a clear glass shell and its glowing inner parts, black background, bold clean sans lettering in white",
+         "gigante": "a colourful stylised 3D animation still: an enormous structure at human height with small round-faced cartoon people reacting to it, warm golden light, a city behind, the title on heavy steel plates hanging from two cables"}
 
 
 def comprobar(raiz: Path, formato: str | None, entero: bool = True) -> dict:
     """Todo lo que se puede saber sin voz: para con cada cosa que falla, agrupada por su archivo. `entero`: también si lo que
     se nombra se ve y si los rótulos caben, que pide las mallas."""
-    leido, malos = montaje.revisar(raiz, formato)
+    leido, malos = (gigante if montaje.es_gigante(raiz) else montaje).revisar(raiz, formato)
     juntos = [f"{archivo}: {x}" for archivo, xs in malos.items() for x in xs]
     if juntos:
         sys.exit("✗ El video de «Por dentro»:\n  " + "\n  ".join(juntos))
-    if entero:
+    if entero and leido["aspecto"] != gigante.ASPECTO:
         cajas, dichas = preparar(raiz, leido), palabras(leido["partes"])
         parar(director.componer(leido, cajas, *parejo(donde_entra(leido["planos"], dichas), dichas), raiz / "public").fallos)
     return leido
 
 
 def preparar(raiz: Path, leido: dict) -> dict:
-    """Los módulos de la plantilla, las fuentes y las mallas del objeto."""
+    """Los módulos de la plantilla, las fuentes y las mallas del objeto (un gigante no lleva: su mundo ya está hecho)."""
     piezas(raiz)
     if not (raiz / "node_modules" / "remotion").is_dir():
         enlazar_modulos(raiz, "por-dentro", SKILL / "plantilla")
+    if leido["aspecto"] == gigante.ASPECTO:
+        al_dia(raiz)
+        return {}
     return mallas.mallar(raiz, leido)
+
+
+def al_dia(raiz: Path) -> None:
+    """Un proyecto de antes de los gigantes recibe lo que le falta: las composiciones, el mundo y el motor que comparten."""
+    suyo, casa = SKILL / "plantilla" / "src", raiz / "src"
+    if (casa / "gigante").is_dir():
+        mundo(raiz)
+        return
+    for f in ("Dentro.tsx", "Portada.tsx"):
+        shutil.copy2(suyo / f, casa / f)
+    shutil.copytree(suyo / "gigante", casa / "gigante")
+    mundo(raiz)
+
+
+def calidad(leido: dict) -> tuple[str, ...]:
+    """Las opciones de `render.cjs` de un gigante: su mundo en 3D va repartido entre varios navegadores."""
+    return ("--navegadores=auto",) if leido["aspecto"] == gigante.ASPECTO else ()
 
 
 def anotar_fuentes(raiz: Path, leido: dict) -> None:
@@ -86,6 +110,11 @@ def anotar_fuentes(raiz: Path, leido: dict) -> None:
     lineas = ["# Fuentes", "", "## Datos", ""]
     for x in h["hechos"].values():
         lineas.append(f"- {x['dato']} — " + "; ".join(f"[{h['fuentes'][q]['nombre']}]({h['fuentes'][q]['url']})" for q in x["fuente"]))
+    if leido["aspecto"] == gigante.ASPECTO:
+        lineas += ["", "## Lo que es del dibujo", "", *(f"- {x}" for x in [*gigante.exagerado(leido), *(s["que"] for s in h["simplificado"])]),
+                   "- Se dibuja con [three.js](https://threejs.org) (MIT), sin material de otros."]
+        (raiz / "FUENTES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
+        return
     for c in dict.fromkeys(mo["escala"] for mo in leido["momentos"] if mo["tipo"] == "escala"):
         lineas.append(f"- {datos.COSAS[c]['es-419']}: {datos.COSAS[c]['mm']} mm — [{datos.COSAS[c]['fuente']}]({datos.COSAS[c]['url']})")
     lineas += ["", "## Lo que está simplificado", "", *(f"- {s['que']}" for s in h["simplificado"])]
@@ -100,6 +129,8 @@ def limpiar(raiz: Path) -> None:
 
 def letrero(edicion: dict) -> dict:
     """Lo que el Editor necesita para cambiarle el título a la portada, de la edición que ella dibuja."""
+    if edicion["aspecto"] == gigante.ASPECTO:
+        return {"propuesto": edicion["titulo"], "fuente": f"public/assets/dentro/fonts/{letras.NEGRA}", "color": color_de(edicion["css"], "pd-marco", f"aspecto={gigante.ASPECTO}")}
     # Un escenario claro pone las letras en tinta: lo dice `escenarios.ts`, que es de donde lo lee la portada.
     claro = re.search(rf"^  {edicion['escenario']}: .*claro: true", (SKILL / "plantilla" / "src" / "escenarios.ts").read_text(encoding="utf-8"), re.M)
     return {"propuesto": edicion["titulo"], "fuente": f"public/assets/dentro/fonts/{letras.ARCHIVO[letras.ASPECTOS[edicion['aspecto']]['titulo']]}",
@@ -123,7 +154,7 @@ def main() -> None:
     if revisa:
         for aviso in leido["avisos"]:
             print(f"· Aviso: {aviso}")
-        print("✓ objeto.json, hechos.json, guion.md y momentos.json bien: ya puedes generar la voz y lanzar hacer.py de fondo")
+        print(f"✓ {'' if leido['aspecto'] == gigante.ASPECTO else 'objeto.json, '}hechos.json, guion.md y momentos.json bien: ya puedes generar la voz y lanzar hacer.py de fondo")
         return
     candado.tomar(raiz)
     try:
@@ -135,13 +166,13 @@ def main() -> None:
 def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     doc, version = leido["doc"], leido["version"]
     ancho, alto = montaje.FORMATOS[leido["formato"]]
-    reloj = Reloj(raiz)
+    reloj, grande = Reloj(raiz), leido["aspecto"] == gigante.ASPECTO
     for d in ("out", "revision", "public"):
         (raiz / d).mkdir(exist_ok=True)
     reloj.paso("voz…")
     voz = la_voz(raiz)
     ia = pedir_portada(raiz, con, titulo_portada(doc["portada_titulo"]), f"Style: {MUNDO[leido['aspecto']]}",
-                       f"The video opens this object and shows how it works inside: {leido['objeto']['nombre']}. No brand names and no person's face.", horizontal=ancho > alto, idioma=leido["idioma"])
+                       f"{'The video explains, up close, how this giant holds' if grande else 'The video opens this object and shows how it works inside'}: {leido['objeto']['nombre']}. No brand names and no person's face.", horizontal=ancho > alto, idioma=leido["idioma"])
     total = duracion(voz) + RESPIRO
     # La voz ya está hecha: si no dura lo suyo, se dice y no para.
     for x in capitulos.voz_mal(total, leido["dura"]):
@@ -150,22 +181,31 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
     escenas = tiempos_de_escenas([{k: p[k] for k in ("palabra", "vez") if k in p} for p in leido["planos"]], segmentos, total, de="momentos.json")
-    malos = montaje.ritmo(leido["momentos"], leido["planos"], [e["t1"] - e["t0"] for e in escenas])
+    malos = [] if grande else montaje.ritmo(leido["momentos"], leido["planos"], [e["t1"] - e["t0"] for e in escenas])
     # La voz ya está hecha: se dice, y solo para lo que no se alcanzaría a ver.
     graves = [m for m in malos if "no da tiempo" in m]
     print("".join(f"  aviso: {m}\n" for m in malos if m not in graves), end="", flush=True)
     if graves:
         sys.exit("✗ Con la voz de verdad:\n  " + "\n  ".join(graves))
 
-    reloj.paso("objeto…")
+    reloj.paso("gigante…" if grande else "objeto…")
     cajas = preparar(raiz, leido)
     anotar_fuentes(raiz, leido)
-    hecho = director.componer(leido, cajas, escenas, palabras_tiempo(segmentos, 0.0), total, raiz / "public")
-    parar(hecho.fallos)
+    subs = palabras_tiempo(segmentos, 0.0)
+    if grande:
+        hecho = gigante.componer(leido, escenas, subs, total)
+        # La voz ya está hecha, y la revisión pasó con una pareja: lo que cambió con esta se dice.
+        print("".join(f"  aviso: {x}\n" for x in hecho.fallos), end="", flush=True)
+    else:
+        hecho = director.componer(leido, cajas, escenas, subs, total, raiz / "public")
+        parar(hecho.fallos)
 
     reloj.paso("sonido…")
     edicion = hecho.edicion
-    edicion["sonido"] = sonar(raiz, voz, efectos(hecho.golpes, total, SFX), total)
+    cues = efectos(hecho.golpes, total, SFX)
+    if grande:
+        cues.insert(0, (0.0, gigante.ambiente(leido, edicion, raiz / "revision" / "ambiente.wav"), 1.0))
+    edicion["sonido"] = sonar(raiz, voz, cues, total)
     edicion["audio"] = f"sonido.wav?v={int((raiz / 'public' / 'sonido.wav').stat().st_mtime)}"
     declaracion.escribir(raiz / "src" / "edicion.json", edicion)
     entra = {p["momento"]: e["t0"] for p, e in zip(leido["planos"], escenas) if p["paso"] == 0}
@@ -175,7 +215,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     reloj.paso("render…")
     comprobar_disco(raiz)
     mudo, final = raiz / "out" / f"_dentro-{nombre}-video.mp4", raiz / "out" / f"dentro-{nombre}.mp4"
-    dibujar(raiz, mudo, "Dentro")
+    dibujar(raiz, mudo, "Dentro", calidad=calidad(leido))
     con_sonido(raiz, mudo, final)
 
     reloj.paso("portada…")

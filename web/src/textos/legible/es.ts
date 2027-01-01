@@ -259,6 +259,18 @@ export const es = {
     seccion: 'Nueva parte',
     contenido: 'Diapositiva'
   },
+  // Las maneras de contar algo enorme en «Por dentro»
+  gigante: {
+    gancho: 'Lo que asusta',
+    entero: 'El gigante entero',
+    regla: 'Cuánto mide de verdad',
+    carga: 'El camino de la fuerza',
+    corte: 'Cortado por dentro',
+    analogia: 'Como algo de todos los días',
+    falla: 'Si fuera al revés',
+    detalle: 'Un detalle, de cerca',
+    pregunta: 'La pregunta'
+  },
   campos: {
     que: '',
     sub: '',

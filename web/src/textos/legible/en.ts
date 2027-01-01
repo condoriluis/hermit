@@ -253,6 +253,18 @@ export const en: Textos<typeof es> = {
     seccion: 'New part',
     contenido: 'Slide'
   },
+  // Las maneras de contar algo enorme en «Por dentro»
+  gigante: {
+    gancho: 'The scary part',
+    entero: 'The whole giant',
+    regla: 'Its real size',
+    carga: 'Where the force goes',
+    corte: 'Cut open',
+    analogia: 'Like something you know',
+    falla: 'If it were the other way',
+    detalle: 'A detail, up close',
+    pregunta: 'The question'
+  },
   campos: {
     que: '',
     sub: '',
