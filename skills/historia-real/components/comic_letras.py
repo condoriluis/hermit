@@ -176,10 +176,11 @@ def _cuenta(d, t, f0, f1) -> dict:
     como = "decimal" if como == "numero" and a % 1 else como
     tam = _cabe(texto, t.get("tamano", .195) * b, .62 * b)
     ancho, late = mide(texto, tam, LETRA), fin - f0
+    # El número ya es el suyo cuando salta el estallido, que entra tres cuadros antes de `llega`.
     sale = 0 if como == "reloj" else max(0, late - CORRE)
     boom = puesta(x, y, estallido(0, 0, ancho * .84, tam * 1.05), f"rebota {max(0, late - 3)} 8 0", "sube") if t.get("estallido", True) else ""
     unidad = puesta(x, y + tam * .78, letra(esc(t["unidad"]), _cabe(t["unidad"], tam * .42, .8 * b), MOSTAZA), f"rebota {max(0, late - 2)} 8 -2", "sube") if t.get("unidad") else ""
-    numero = puesta(x, y, letra(texto, tam, CREMA, ROJO, attr=f' data-cuenta="{de} {a} {sale + 2} {late} {como}"'), f"rebota {sale} 7 -4", "sube", f' data-late="{late}"')
+    numero = puesta(x, y, letra(texto, tam, CREMA, ROJO, attr=f' data-cuenta="{de} {a} {sale + 2} {late if como == "reloj" else max(sale + 3, late - 3)} {como}"'), f"rebota {sale} 7 -4", "sube", f' data-late="{late}"')
     d._suena("redoble", f0 + sale, .5)
     d._suena("campana", fin, .6)
     return {"html": boom + numero + unidad, "pieza": "adorno", "caja": _caja(x, y, ancho * 1.5, tam * 2), "dice": [f"{texto if como != 'reloj' else f'{int(a) // 60} {int(a) % 60}'} {t.get('unidad', '')}".strip()] if como != "reloj" else [], "pasa": [*range(f0 + sale, fin, 20), fin]}
