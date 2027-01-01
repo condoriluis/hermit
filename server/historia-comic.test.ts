@@ -28,7 +28,7 @@ if not errores:
     dichas = comic_video.parejas(texto)
     entran, _ = anclar(leido["datos"]["momentos"], [" ".join(palabras_de(w)) for _, _, w in dichas], "el guion")
     d = comic_video.leer(P, leido["datos"], texto, [0, *entran[1:]], leido["formato"])
-    fuera |= {"doc": d.doc, "dichas": dichas, "pedido": d.dib.prompt("elena"), "orden": d.dib.orden(), "pedidos": {n: d.dib.prompt(n) for n in d.dib.orden()}, "referencias": {n: d.dib.referencias(n) for n in d.dib.orden()}, "sonidos": d.sonidos}
+    fuera |= {"doc": d.doc, "dichas": dichas, "pedido": d.dib.prompt("elena"), "orden": d.dib.orden(), "pedidos": {n: d.dib.prompt(n) for n in d.dib.orden()}, "referencias": {n: d.dib.referencias(n) for n in d.dib.orden()}, "sonidos": d.sonidos, "clips": d.clips, "z": d.vista(d.doc["planos"][-1]["camara"], d.f0)["z"]}
 print(json.dumps(fuera))`
     const sale = execFileSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', programa, dir], { encoding: 'utf8' })
     return JSON.parse(sale.trim().split(/\r?\n/).at(-1) ?? '')
@@ -184,4 +184,30 @@ test('cómic: una cuenta con decimales acaba en su número, no redondeada', { sk
     errores.join('\n')
   )
   assert.equal(doc, undefined)
+})
+
+test('cómic: un número corre menos de medio segundo y se planta en su palabra; un reloj corre lo que dure', {
+  skip: sinPillow
+}, () => {
+  const corre = (como: string, tope: number) => {
+    const { errores, clips } = revisa((h) => {
+      h.momentos[1].letras = [{ tipo: 'cuenta', a: 1931, como, cuando: 'puente', llega: 'medicinas', hecho: 'H1' }]
+    })
+    assert.deepEqual(errores, [])
+    const html = clips.map((c: { html?: string }) => c.html ?? '').join('')
+    const [, , f0, f1] = (html.match(/data-cuenta="([^"]+)"/)?.[1] ?? '').split(' ').map(Number)
+    const largo = f1 - f0
+    assert.ok(como === 'numero' ? largo > 0 && largo <= tope : largo > 12 && largo < tope, `${como}: ${largo} cuadros`)
+  }
+  corre('numero', 12)
+  corre('reloj', 300)
+})
+
+test('cómic: un `corte` de la cámara está hecho desde su primer cuadro', { skip: sinPillow }, () => {
+  const z = (va: object[]) =>
+    revisa((h) => {
+      h.momentos[4].camara = { idea: 'quieta', va }
+    }).z
+  const ya = z([{ cuando: 0, tarda: 0.01, como: 'corte', acerca: 1.5 }])
+  assert.ok(ya > z([]) + 1, `se ve un cuadro de antes: ${ya}`)
 })

@@ -221,9 +221,9 @@ export function direccion(doc: ComicDoc) {
     const o = { x: mezcla(de.x, a.x, k), y: mezcla(de.y, a.y, k), z: mezcla(de.z, a.z, k), g: mezcla(de.g, a.g, k), yaw: mezcla(de.yaw, a.yaw, k) };
     for (const t of p.camara.va) {
       if (f < t.f0) continue;
-      const r = (f - t.f0) / Math.max(1, t.f1 - t.f0), q = CURVAS[t.como](r), lleva: Partial<CamEstado> = { ...t.a };
+      const r = (f - t.f0 + (t.como === "corte" ? 1 : 0)) / Math.max(1, t.f1 - t.f0), q = CURVAS[t.como](r), lleva: Partial<CamEstado> = { ...t.a };
       if (t.mira) { const d = Array.isArray(t.mira) ? 5 : (puestas.get(t.mira.capa)?.d ?? 5); [lleva.x, lleva.y] = frente(donde(t.mira, puestas), d); lleva.yaw = 0; }
-      for (const c of Object.keys(lleva) as (keyof CamEstado)[]) o[c] = mezcla(o[c], lleva[c]!, t.mira && c !== "z" ? suave(r * 1.3) : q);
+      for (const c of Object.keys(lleva) as (keyof CamEstado)[]) o[c] = mezcla(o[c], lleva[c]!, t.mira && c !== "z" && t.como !== "corte" ? suave(r * 1.3) : q);
     }
     for (const g of p.golpes) { const q = golpe(f, g.f, g.dura) * g.k; o.z += 0.25 * q; o.g += 0.03 * q * (g.f % 2 ? 1 : -1); }
     return { x: o.x, y: o.y, z: o.z, giro: o.g, yaw: o.yaw };

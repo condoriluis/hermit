@@ -160,6 +160,9 @@ def _reloj(d, t, f0, f1) -> dict:
     return {"html": dentro, "pieza": "adorno", "caja": [x - r, y - r - 50, x + lado * 1.6, y + r], "dice": [f"{minutos:g} minutos"], "pasa": [f0 + 15]}
 
 
+CORRE = 12  # cuadros que corre un número: más, y se lee uno falso que parece el dato
+
+
 def _cuenta(d, t, f0, f1) -> dict:
     """Un número que corre hasta su valor: `"como": "reloj"` son segundos en mm:ss; `llega`, la palabra en que se planta."""
     como = d._uno(t.get("como", "numero"), ("numero", "miles", "reloj"), "`como`")
@@ -168,17 +171,18 @@ def _cuenta(d, t, f0, f1) -> dict:
         raise Falla("`cuenta` lleva `a`, el número al que llega (y `de`, desde dónde)")
     b = _base(d)
     x, y = d.px(t.get("en", [.5, .18]))
-    fin = d.cuando(t.get("llega"), min(f1 - 20, f0 + 36))
+    fin = d.cuando(t.get("llega"), min(f1 - 20, f0 + (36 if como == "reloj" else CORRE)))
     texto = f"{int(a) // 60:02d}:{int(a) % 60:02d}" if como == "reloj" else f"{round(a):,}" if a >= 10000 or como == "miles" else f"{a:.1f}" if a % 1 else f"{round(a)}"
     como = "decimal" if como == "numero" and a % 1 else como
     tam = _cabe(texto, t.get("tamano", .195) * b, .62 * b)
     ancho, late = mide(texto, tam, LETRA), fin - f0
+    sale = 0 if como == "reloj" else max(0, late - CORRE)
     boom = puesta(x, y, estallido(0, 0, ancho * .84, tam * 1.05), f"rebota {max(0, late - 3)} 8 0", "sube") if t.get("estallido", True) else ""
     unidad = puesta(x, y + tam * .78, letra(esc(t["unidad"]), _cabe(t["unidad"], tam * .42, .8 * b), MOSTAZA), f"rebota {max(0, late - 2)} 8 -2", "sube") if t.get("unidad") else ""
-    numero = puesta(x, y, letra(texto, tam, CREMA, ROJO, attr=f' data-cuenta="{de} {a} 2 {late} {como}"'), "rebota 0 7 -4", "sube", f' data-late="{late}"')
-    d._suena("redoble", f0, .5)
+    numero = puesta(x, y, letra(texto, tam, CREMA, ROJO, attr=f' data-cuenta="{de} {a} {sale + 2} {late} {como}"'), f"rebota {sale} 7 -4", "sube", f' data-late="{late}"')
+    d._suena("redoble", f0 + sale, .5)
     d._suena("campana", fin, .6)
-    return {"html": boom + numero + unidad, "pieza": "adorno", "caja": _caja(x, y, ancho * 1.5, tam * 2), "dice": [f"{texto if como != 'reloj' else f'{int(a) // 60} {int(a) % 60}'} {t.get('unidad', '')}".strip()] if como != "reloj" else [], "pasa": [*range(f0, fin, 20), fin]}
+    return {"html": boom + numero + unidad, "pieza": "adorno", "caja": _caja(x, y, ancho * 1.5, tam * 2), "dice": [f"{texto if como != 'reloj' else f'{int(a) // 60} {int(a) % 60}'} {t.get('unidad', '')}".strip()] if como != "reloj" else [], "pasa": [*range(f0 + sale, fin, 20), fin]}
 
 
 def _frase(d, t, f0, f1) -> dict:

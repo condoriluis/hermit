@@ -625,7 +625,7 @@ class Direccion:
         o = {c: camara["de"][c] + (camara["a"][c] - camara["de"][c]) * k for c in camara["de"]}
         for t in camara["va"]:
             if f >= t["f0"]:
-                q = curva(t["como"], (f - t["f0"]) / max(1, t["f1"] - t["f0"]))
+                q = curva(t["como"], (f - t["f0"] + (t["como"] == "corte")) / max(1, t["f1"] - t["f0"]))
                 lleva = dict(t["a"])
                 if "mira" in t:
                     x, y, d = self._donde(t["mira"], f)
