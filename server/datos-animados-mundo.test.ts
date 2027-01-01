@@ -161,7 +161,10 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
         for (const t of textos) assert.ok(!cruzan(zona, t), `${donde}: la escena pisa un texto: ${zona} y ${t}`)
       for (let f = toma.f0; f < toma.f1; f += 7) {
         const e = plan.en(f)
-        const letras: Recuadro[] = textos.map(([x, y, w, h]) => ({
+        const zona = (e.plano.zona ?? toma.zona) as Caja
+        const [mx, my, mw, mh] = toma.marco as Caja
+        const marco: Caja = [mx, Math.min(my, zona[1]), mw, my + mh - Math.min(my, zona[1])]
+        const letras: Recuadro[] = ((e.plano.textos ?? textos) as Caja[]).map(([x, y, w, h]) => ({
           x0: x / W,
           y0: y / H,
           x1: (x + w) / W,
@@ -194,7 +197,7 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
           for (const q of e.cosas.filter((q) => q.contada && q.anda === undefined && !q.v)) {
             const p = proyecta(e.cam, [q.x, q.y + MEDIDAS[q.que].h / 2, q.z], W / H)
             assert.ok(
-              p.lejos > 0 && dentro([p.x * W, p.y * H, 0, 0], toma.marco as Caja, 6),
+              p.lejos > 0 && dentro([p.x * W, p.y * H, 0, 0], marco, 6),
               `${donde}, cuadro ${f}: algo que se cuenta no se ve entero`
             )
           }
@@ -277,13 +280,13 @@ test('lo de cerca enfoca a alguien, aunque la primera fila no esté llena', () =
   }
 })
 
-test('los planos: ninguno pasa de cuatro segundos, lo de cerca es breve y no cuenta, y dos videos no salen iguales', () => {
+test('los planos: ninguno pasa de tres segundos, lo de cerca es breve y no cuenta, y dos videos no salen iguales', () => {
   cadaCaso((que, ed) => {
     for (const toma of ed.mundo.tomas as Toma[]) {
       const ps = toma.planos
       for (const [i, p] of ps.entries()) {
         const dura = (ps[i + 1]?.f0 ?? toma.f1) - p.f0
-        assert.ok(dura <= 113, `${que}: un plano de ${dura} cuadros`)
+        assert.ok(dura <= 90, `${que}: un plano de ${dura} cuadros`)
         if (p.tipo !== 'cerca') continue
         assert.ok(dura <= 60 && i > 0 && i < ps.length - 1, `${que}: lo de cerca va en medio y dura poco`)
         assert.ok((toma.cuenta?.[1] ?? 0) < p.f0, `${que}: de cerca no se cuenta`)
@@ -316,7 +319,9 @@ test('de camino entre lo que se cuenta, el letrero llena el ancho, se lee entero
           [-1, 1].flatMap((a) => [-1, 1].map((b): V3 => [q.x + (a * q.w) / 2, q.y + (b * q.h) / 2, q.z])),
           W / H
         )
-        const [x, y, w, h] = toma.marco
+        const [x, , w] = toma.marco
+        const y = Math.min(toma.marco[1], p.zona?.[1] ?? toma.marco[1])
+        const h = toma.marco[1] + toma.marco[3] - y
         assert.ok(caja.x0 * W >= x - 8 && caja.x1 * W <= x + w + 8, `${que}, cuadro ${fin}: el letrero se sale de lado`)
         assert.ok(caja.y0 * H >= y - 8 && caja.y1 * H <= y + h + 8, `${que}, cuadro ${fin}: el letrero se sale`)
         assert.ok((caja.x1 - caja.x0) * W > w * 0.8, `${que}, cuadro ${fin}: el letrero no llena el ancho`)

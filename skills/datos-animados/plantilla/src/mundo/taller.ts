@@ -8,9 +8,9 @@ import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { toca } from "./encuadre.ts";
 import { bola, caja, cilindro, COMUN, mat, piel, Pieza, placa, type P3, type Pinta } from "./motor.ts";
-import { ponPersonaje, type Gesto } from "./personajes.ts";
-import type { Estado, Toma } from "./plan.ts";
-import { alSuelo, bulto, CASA, CAUSA, centroDe, DESFILE, letrasDe, MESA, RELIEVE, type Cuarto, type Origen, type Puesta } from "./puestas.ts";
+import { PALANCA, ponPersonaje, type Gesto, type Quien } from "./personajes.ts";
+import { PLANTA, type Estado, type Toma } from "./plan.ts";
+import { alSuelo, asomado, bulto, CASA, CAUSA, centroDe, DESFILE, letrasDe, MESA, pasoMesa, RELIEVE, type Cuarto, type Origen, type Puesta } from "./puestas.ts";
 
 const BLANCO: Pinta = { c: "#f5f1e6", r: 0.5 };
 const ACERO: Pinta = { c: "#5a6270", r: 0.35, m: 0.6 };
@@ -140,9 +140,28 @@ function pais(q: Puesta, d: string): THREE.BufferGeometry | null {
 }
 
 /* ---------- todo ---------- */
+/** El cable de la planta de la que le llega la luz a un foco enorme. */
+const HILO = new THREE.CatmullRomCurve3([[1.3, 0.42, 1.4], [1.5, 0.14, 2.6], [2.4, 0.13, 4], [2.6, 0.13, 9]].map((p) => new THREE.Vector3(...(p as P3))));
+/** Lo que corre por un cable, el humo y el agua. */
+function montaCausa(m: Elenco) {
+  m.grupo("t_pulso", new Pieza().pon(bola(1, 18, 12), { c: "#ffc24a", emi: 23, r: 0.3 }).junta(), 90, { sombra: false });
+  m.grupo("t_humo", new Pieza().pon(bola(1, 16, 12), { c: "#ffffff", z: 1, r: 1, ao: (_, y) => lerp(0.62, 1, suave(-1, 0.6, y)) }).junta(), 160, { clase: "pieza" });
+  m.grupo("t_gota", new Pieza().pon(bola(1, 8, 6), { c: "#f2fbff", r: 0.3, emi: 10.3 }).junta(), 160, { sombra: false });
+}
 export function montaTaller(m: Elenco, tomas: Toma[], color: string) {
   const ps = tomas.flatMap((t, k) => (t.puesta ? [[k, t.puesta] as const] : []));
   m.grupo("t_halo", new Pieza().pon(new THREE.PlaneGeometry(1, 1), { c: "#ffffff", z: 1 }).junta(), 60, { sombra: false, orden: 9, clase: "halo" });
+  if (tomas.some((t) => t.planos.some((p) => p.vista === "interruptor"))) {
+    const p = new Pieza();
+    p.pon(caja(0.13, 1, 0.1, 0.02), { c: "#3a4152", r: 0.5, m: 0.4 }, [0, 0.5, 0]); p.pon(caja(0.34, 0.46, 0.14, 0.04), { c: "#f2ede0", r: 0.45 }, [0, PALANCA.y, 0]); p.pon(caja(0.1, 0.34, 0.05, 0.02), OSCURO, [0, PALANCA.y, 0.07]); p.pon(placa(0.5, 0.4, 0.05, 0.08, 0.01, 6), { c: "#3a4152", r: 0.5 });
+    m.grupo("t_poste", p.junta(), 1);
+    m.grupo("t_palanca", new Pieza().pon(cilindro(0.022, 0.03, 0.24, 12), ACERO, [0, 0.12, 0]).pon(bola(0.055, 18, 14), { c: "#e8402a", r: 0.3 }, [0, 0.25, 0]).junta(), 1);
+  }
+  if (tomas.some((t) => t.gigante && t.planos.some((p) => p.vista === "humo"))) {
+    const p = new Pieza(); p.pon(placa(CAUSA.w, 4, 0.3, 0.5, 0.06, 6), { c: "#7ba653", r: 1 }); HACE.termica(p); m.grupo("t_planta", p.junta(), 1);
+    m.grupo("t_hilo", new Pieza().pon(new THREE.TubeGeometry(HILO, 60, 0.12, 14), { c: "#20242e", r: 0.5 }).junta(), 1);
+    if (!ps.some(([, q]) => q.tipo === "causa")) montaCausa(m);
+  }
   if (!ps.length) return;
   const hay = (q: Puesta["tipo"]) => ps.filter(([, p]) => p.tipo === q);
   m.grupo("t_tabla", new Pieza().pon(caja(1, 1, 1, 0.03), { c: "#131b2e", r: 0.5 }).junta(), 24);
@@ -159,9 +178,7 @@ export function montaTaller(m: Elenco, tomas: Toma[], color: string) {
   if (hay("causa").length) {
     for (const o of new Set(hay("causa").flatMap(([, p]) => p.filas.map((f) => f.origen ?? "termica")))) { const p = new Pieza(); p.pon(placa(CAUSA.w, 4, 0.3, 0.5, 0.06, 6), { c: "#7ba653", r: 1 }); p.pon(placa(CAUSA.w + 0.24, 4.24, 0.16, 0.55, 0.05, 6), BLANCO); HACE[o](p); m.grupo(`t_${o}`, p.junta(), 4); }
     for (const [k, p] of hay("causa")) p.filas.forEach((_, i) => { m.grupo(`t_cable${k}_${i}`, new Pieza().pon(new THREE.TubeGeometry(camino(p, i), 70, grueso(p, i), 18), { c: "#20242e", r: 0.5 }).junta(), 1); });
-    m.grupo("t_pulso", new Pieza().pon(bola(1, 18, 12), { c: "#ffc24a", emi: 23, r: 0.3 }).junta(), 90, { sombra: false });
-    m.grupo("t_humo", new Pieza().pon(bola(1, 16, 12), { c: "#ffffff", z: 1, r: 1, ao: (_, y) => lerp(0.62, 1, suave(-1, 0.6, y)) }).junta(), 160, { clase: "pieza" });
-    m.grupo("t_gota", new Pieza().pon(bola(1, 8, 6), { c: "#f2fbff", r: 0.3, emi: 10.3 }).junta(), 160, { sombra: false });
+    montaCausa(m);
     const d = new Pieza(); d.pon(placa(4, 4, 0.34, 1.9, 0.07, 14), BLANCO); d.pon(placa(3.3, 3.3, 0.5, 1.6, 0.05, 14), { c: color, r: 0.5 });
     m.grupo("t_peana", d.junta(), 1);
   }
@@ -211,6 +228,37 @@ export function brilla(m: Elenco, e: Estado, [x, y, z]: P3, mide: number, color:
 }
 const AMBAR = "#ffb13d";
 
+/** El humo de las dos chimeneas de una planta que está en `x`, `z`, `k` veces más grande. */
+function humea(m: Elenco, t: number, x: number, z: number, k0 = 1) {
+  const h = m.g.t_humo;
+  for (const [cx, alto, s] of [[-1.35, 4.3, 0], [-0.55, 3.7, 9]]) for (let k = 0; k < 34; k++) {
+    const u = (t * 0.2 + k / 34) % 1;
+    const j = h.cuantos;
+    h.pinta(j, `#${new THREE.Color("#3c3a40").lerp(new THREE.Color("#a7a4a6"), u).getHexString()}`);
+    const w = (0.15 + u * 0.62 + 0.05 * Math.sin(k * 7)) * suave(1, 0.72, u) * k0;
+    h.pon(j, mat(x + (cx + u * u * 1.5 + Math.sin(k * 3 + s) * 0.2 * u) * k0, 0.1 + (alto + u * 2.6 + Math.cos(k * 2.3) * 0.16 * u) * k0, z + (-0.75 - u * 3.4 + Math.cos(k * 5 + s) * 0.24 * u) * k0, k, [w, w * 0.9, w]));
+  }
+}
+/** El interruptor de quien prende: en su sitio, junto a su mano. */
+export function ponInterruptor(m: Elenco, q: Quien, t: number) {
+  const [lado, apaga] = q.hacia ?? [1, 0];
+  const l = lado * PALANCA.x;
+  const [s, c] = [Math.sin(q.ry), Math.cos(q.ry)];
+  const z = PALANCA.z - 0.1;
+  const [x, zz] = [q.x + (l * c + z * s) * q.s, q.z + (-l * s + z * c) * q.s];
+  m.g.t_poste.pon(0, mat(x, q.y, zz, q.ry, q.s));
+  const baja = suave(-0.14, 0.02, t - (q.desde ?? 0));
+  const u = apaga ? 1 - baja : baja;
+  m.g.t_palanca.pon(0, mat(x + 0.07 * s * q.s, q.y + PALANCA.y * q.s, zz + 0.07 * c * q.s, q.ry, q.s, lerp(0.62, Math.PI - 0.62, u)));
+}
+/** De dónde le llega la luz a un foco enorme: su planta, que echa humo, y el cable por el que corre. */
+export function ponPlanta(m: Elenco, e: Estado, t: number, de: number) {
+  m.g.t_planta.pon(0, mat(0, 0.1, 0, 0, PLANTA)); m.g.t_hilo.pon(0, mat(0, 0.1, 0, 0, PLANTA));
+  humea(m, t, 0, 0, PLANTA);
+  const g = m.g.t_pulso;
+  for (let k = 0; k < 7; k++) { const u = (de / 46 + k / 7) % 1; const p = HILO.getPoint(u); const T = HILO.getTangent(u); g.pon(g.cuantos, mat(p.x * PLANTA, 0.1 + (p.y + 0.02) * PLANTA, p.z * PLANTA, Math.atan2(T.x, T.z), [0.15 * PLANTA, 0.15 * PLANTA, 0.34 * PLANTA])); brilla(m, e, [p.x * PLANTA, 0.1 + p.y * PLANTA, p.z * PLANTA], 1.1 * PLANTA, AMBAR, 0.5); }
+}
+
 /** Lo que pasa en el cuadro. */
 export function ponTaller(m: Elenco, e: Estado, t: number) {
   for (const k of Object.keys(m.g)) if (/^[tp]_/.test(k)) m.g[k].vacia();
@@ -218,12 +266,15 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
   m.enciende([0, 0, 0], 0);
   const q = e.toma.puesta;
   if (!q) return;
-  const { foco, f } = e.puesta as NonNullable<Estado["puesta"]>;
+  const { foco, vista, f, antes, primera } = e.puesta as NonNullable<Estado["puesta"]>;
+  // Lo que pasa al llegar a una fila por primera vez: se llena, se vacía, se levanta.
+  const lleva = f - e.plano.f0;
+  const hace = primera && foco >= 0 ? sale((lleva - 3) / 24) : 1;
   const de = f - e.toma.f0;
   const ya = e.toma.f0 ? sale(de / 24) : 1;
   const color = m.color;
   const n = q.filas.length;
-  for (const a of letrasDe(q, foco).tablas) {
+  for (const a of letrasDe(q, foco, vista).tablas) {
     const g = m.g.t_tabla;
     m.g.t_marco.pon(m.g.t_marco.cuantos, mat(a.x, a.y, a.z - 0.02, a.ry, [a.w + 0.14, a.h + 0.14, 0.14]));
     g.pon(g.cuantos, mat(a.x, a.y, a.z + 0.03, a.ry, [a.w, a.h, 0.16]));
@@ -236,7 +287,8 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
     const ancho = m.g[`t_base_${c}`].raiz.userData.ancho as (u: number) => number;
     q.filas.forEach((r, i) => {
       const x = i * DESFILE.paso;
-      const u = r.u * ya;
+      // De un país al siguiente, el nivel sale de donde estaba el de antes.
+      const u = i === foco ? lerp(antes !== undefined && antes >= 0 ? q.filas[antes].u : 0, r.u, hace) : r.u;
       m.g[`t_base_${c}`].pon(i, mat(x, 0.1, 0, 0));
       m.g[`t_vidrio_${c}`].pon(i, mat(x, 0.1 + DESFILE.pie, 0));
       const d = m.g[`t_dentro_${c}`];
@@ -257,7 +309,7 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
       g.pon(g.cuantos, mat(x, 0.1, CAUSA.z));
       m.g[`t_cable${e.k}_${i}`].pon(0, mat(0, 0.1, 0));
       if (o === "viento") for (const [a, b, s, k] of [[-1.15, -0.5, 0.1, 0], [0.15, -0.9, 0.125, 1], [1.3, -0.3, 0.095, 2]]) m.molino(7600 + i * 4 + k, mat(x + a, 0.55, CAUSA.z + b, 0.15, s), t * 1.6);
-      if (o === "termica") for (const [cx, alto, s] of [[-1.35, 4.3, 0], [-0.55, 3.7, 9]]) for (let k = 0; k < 17; k++) { const u = (t * 0.16 + k / 17) % 1; const h = m.g.t_humo; const j = h.cuantos; h.pinta(j, `#${new THREE.Color("#3c3a40").lerp(new THREE.Color("#a7a4a6"), u).getHexString()}`); const w = (0.17 + u * 0.72) * suave(1, 0.72, u); h.pon(j, mat(x + cx + u * u * 1.5 + Math.sin(k * 3 + s) * 0.12 * u, 0.1 + alto + u * 2.6, CAUSA.z - 0.75 - u * 5 + Math.cos(k * 5 + s) * 0.16 * u, k, [w, w * 0.9, w])); }
+      if (o === "termica") humea(m, t, x, CAUSA.z);
       if (o === "rio") for (let k = 0; k < 90; k++) { const u = (t * 0.9 + azar(k, 4)) % 1; const h = m.g.t_gota; const s = (k % 3) - 1; h.pon(h.cuantos, mat(x + s + (azar(k, 5) - 0.5) * 0.7, 0.45 + 2.2 * (1 - u * u), CAUSA.z + 0.1 + u * 0.72, 0, 0.035 + 0.05 * u)); }
       // lo que corre por el cable, tan ancho como su parte
       const c = camino(q, i);
@@ -265,6 +317,8 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
       const nn = 9;
       for (let k = 0; k < nn; k++) { const u = (t * 0.22 + k / nn) % 1; if (!llego && u > de / 34) continue; const p = c.getPoint(u); const h = m.g.t_pulso; const T = c.getTangent(u); h.pon(h.cuantos, mat(p.x, p.y + 0.1, p.z, Math.atan2(T.x, T.z), [w * 1.12 + 0.012, w * 1.12 + 0.012, w * 1.2 + 0.24])); brilla(m, e, [p.x, p.y + 0.1, p.z], w * 5 + 0.7, AMBAR, 0.5); }
     });
+    // De cerca de una maqueta, lo de en medio estorba.
+    if (foco >= 0 && foco < n) return;
     m.g.t_peana.pon(0, mat(0, 0.1, CAUSA.destino));
     const [s, y] = [CAUSA.alto / 2.2, 0.6];
     if (q.cuerpo === "casa") m.pon("casa", 7710, mat(0, y, CAUSA.destino, 0.3, 0.46), { luz: llego });
@@ -274,19 +328,25 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
     m.g.t_mesa.pon(0, mat(0, Y, 0));
     m.enciende([0, Y + 2.2, 2.6], lerp(0, q.cuerpo === "luz" ? 15 : 9, suave(1.6, 2.6, e.hora)));
     const cam = (e.puesta as NonNullable<Estado["puesta"]>).abre;
-    for (const [id, sx, sy, gira, k] of (m.w < m.h ? [["cuaderno", 0.66, 0.86, 0.22, 1], ["taza", 0.15, 0.79, 0.5, 1], ["plato", 0.22, 0.95, 0, 1], ["foco", 0.9, 0.77, 0.4, 0.95], ["enchufe", 0.52, 0.765, 0.1, 0.8]] : [["cuaderno", 0.72, 0.94, 0.2, 0.9], ["taza", 0.36, 0.88, 0.5, 1], ["plato", 0.14, 0.9, 0, 1], ["foco", 0.94, 0.84, 0.4, 0.95], ["enchufe", 0.48, 0.97, 0.1, 0.8]]) as [string, number, number, number, number][]) { const p = toca(cam, sx, sy, m.w / m.h, Y); if (p) m.g[`t_cosa_${id}`].pon(0, mat(p[0], Y, p[2], gira, k)); }
+    const uno = foco >= 0 && foco < n;
+    for (const [id, sx, sy, gira, k] of (m.w < m.h ? [["cuaderno", 0.66, 0.86, 0.22, 1], ["taza", 0.15, uno ? 0.99 : 0.79, 0.5, 1], ["plato", uno ? 0.5 : 0.22, uno ? 1.04 : 0.95, 0, 1], ["foco", 0.9, uno ? 0.84 : 0.77, 0.4, 0.95], ["enchufe", 0.52, 0.765, 0.1, 0.8]] : [["cuaderno", 0.72, 0.94, 0.2, 0.9], ["taza", 0.36, 0.88, 0.5, 1], ["plato", 0.14, 0.9, 0, 1], ["foco", 0.94, 0.84, 0.4, 0.95], ["enchufe", 0.48, 0.97, 0.1, 0.8]]) as [string, number, number, number, number][]) { const p = toca(cam, sx, sy, m.w / m.h, Y); if (p) m.g[`t_cosa_${id}`].pon(0, mat(p[0], Y, p[2], gira, k)); }
     const suelta = m.g.t_suelta;
     q.filas.forEach((r, i) => {
-      const x = enFila(q, i, MESA.paso);
-      m.g.t_frasco.pon(i, mat(x, Y, 0)); m.g.t_corcho.pon(i, mat(x, Y, 0));
-      const alto = r.u * ya * MESA.h * 0.8;
+      const x = enFila(q, i, pasoMesa(q));
+      m.g.t_frasco.pon(i, mat(x, Y, 0));
+      // La tapa cae y cierra; quien se llena a la vista espera destapado.
+      const cae = vista === "corcho" ? 1 - lim((lleva - 6) / 13) ** 2 : i === foco && primera ? 1 - lim((lleva - 18) / 9) ** 2 : 0;
+      m.g.t_corcho.pon(i, mat(x, Y + cae * 2.6, 0, 0, 1, cae * 0.5));
+      const alto = r.u * (i === foco ? hace : ya) * MESA.h * 0.8;
       if (q.cuerpo === "luz") { const d = m.g.t_fuego; d.camina(i, alto + 0.02, 0, 0); d.pinta(i, AMBAR, undefined, undefined, undefined, 2.5); d.pon(i, mat(x, Y, 0)); brilla(m, e, [x, Y + alto / 2 + 0.1, 0], 1.6 + 2.6 * r.u, AMBAR, 0.35 + 0.4 * r.u); return; }
       const capas = Math.round(alto / (MESA.grueso * 1.35));
       for (let c = 0; c < capas && suelta.cuantos < 1250; c++) for (let k = 0; k < 8; k++) { const [a, d] = [k ? (k / 7) * 6.283 + c * 0.63 : 0, k ? 0.47 + azar(c * 8 + k, 2) * 0.06 : 0.05]; suelta.pon(suelta.cuantos, mat(x + Math.cos(a) * d, Y + 0.06 + (c + 0.5) * MESA.grueso * 1.35, Math.sin(a) * d, a, 1, (azar(c * 8 + k, 3) - 0.5) * 0.34, (azar(c * 8 + k, 4) - 0.5) * 0.34)); }
     });
     for (let k = 0; k < 34; k++) { const [x, z] = [(azar(k, 11) - 0.5) * 8.4, 1.9 + azar(k, 12) * 0.7]; const pila = k % 4 ? 1 : 2 + Math.floor(azar(k, 13) * 5); for (let j = 0; j < pila; j++) suelta.pon(suelta.cuantos, mat(x + azar(k * 9 + j, 14) * 0.05, Y + MESA.grueso * (j + 0.5), z, k + j, 1)); }
     const mayor = q.filas.reduce((a, r, i) => (r.u > q.filas[a].u ? i : a), 0);
-    persona(1, n > 2 ? MESA.paso / 2 : 0, Y - 1.86, -2.1, -0.1, "sorpresa", 3.3, [lim(enFila(q, mayor, 0.5), -1, 1), 0]);
+    const [nx, ny, nz] = asomado(q);
+    const visto = foco >= 0 && foco < n ? foco : mayor;
+    persona(1, nx, ny, nz, 0, vista === "cara" ? "celebra" : "sorpresa", 3, [lim((enFila(q, visto, pasoMesa(q)) - nx) * 0.7, -1, 1), 0]);
     // Una guirnalda de luces detrás: fuera de foco son círculos.
     for (let k = 0; k < 26; k++) { const x = (k - 12.5) * 0.92; const y = Y + 4.6 + 0.55 * Math.cos(x * 1.35) + (k % 2 ? 2.1 : 0); const g = m.g.t_fuegos; g.pon(k, mat(x, y, -5.5 - (k % 3) * 2.2, 0, 0.11)); }
   } else if (q.tipo === "interior") {
@@ -310,7 +370,7 @@ export function ponTaller(m: Elenco, e: Estado, t: number) {
       if (!g) return;
       const j = q.filas.findIndex((r) => r.id === p.id);
       const r = q.filas[j];
-      const crece = r ? (e.toma.f0 ? rebota((de - 4 - j * 2) / 20) : 1) : 1;
+      const crece = r ? (j === foco && primera ? rebota((lleva + 1) / 18) : e.toma.f0 ? rebota((de - 4 - j * 2) / 20) : 1) : 1;
       g.pinta(0, r ? caliente(r.u) : "#cfd6cf");
       g.pon(0, mat(0, 0.28, 0, 0, [1, r ? 0.17 + (RELIEVE.base + r.u * RELIEVE.sube - 0.17) * crece : 0.2, 1]));
     });

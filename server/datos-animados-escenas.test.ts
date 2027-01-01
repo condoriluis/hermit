@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { proyecta, rincones, type V3 } from '../skills/datos-animados/plantilla/src/mundo/encuadre.ts'
-import { estorbos } from '../skills/datos-animados/plantilla/src/mundo/estorbos.ts'
+import { estorbos, QUIETO } from '../skills/datos-animados/plantilla/src/mundo/estorbos.ts'
 import { Plan, type Toma } from '../skills/datos-animados/plantilla/src/mundo/plan.ts'
 import { letrasDe, type Puesta } from '../skills/datos-animados/plantilla/src/mundo/puestas.ts'
 import { edicionDePrueba, PROYECTOS, SKILL, type Suelto } from './datos-animados/proyecto.ts'
@@ -71,10 +71,8 @@ for (const formato of ['vertical', 'horizontal'])
         const fin = (t.planos[k + 1]?.f0 ?? t.f1) - 1
         const e = plan.en(fin)
         const foco = p.grupo ?? -1
-        const suyos = letrasDe(q, foco).renglones.filter((r) =>
-          foco < 0 ? q.tipo !== 'desfile' || r.fila === 0 : q.tipo === 'mesa' || r.fila === foco
-        )
-        const [x, y, w, h] = t.zona as Caja
+        const suyos = letrasDe(q, foco, p.vista).renglones
+        const [x, y, w, h] = (p.zona ?? t.zona) as Caja
         for (const r of suyos)
           for (const punto of rincones([r.x, r.y, r.z] as V3, r.ancho, r.alto, 0.1, r.ry)) {
             const v = proyecta(e.cam, punto, W / H)
@@ -87,15 +85,59 @@ for (const formato of ['vertical', 'horizontal'])
     }
   })
 
-test('dos planos seguidos nunca miran lo mismo, y ninguno pasa de cuatro segundos y medio', () => {
-  for (const t of edicion('vertical').mundo.tomas as Toma[]) {
-    if (!t.puesta) continue
-    for (const [k, p] of t.planos.entries()) {
-      assert.notEqual(p.grupo, t.planos[k - 1]?.grupo, `${t.forma}, plano ${k + 1}`)
-      const dura = ((t.planos[k + 1]?.f0 ?? t.f1) - p.f0) / 30
-      assert.ok(dura <= 4.5, `${t.forma}, plano ${k + 1}: dura ${dura.toFixed(1)} s`)
+test('ningún encuadre se queda más de tres segundos ni se repite, y el título se va a los dos', () => {
+  for (const nombre of ['mundo-escenas', 'mundo-campo', 'mundo-ciudad']) {
+    const ed = edicionDePrueba(nombre, 'vertical')
+    for (const t of ed.mundo.tomas as Toma[]) {
+      if (t.velo) continue
+      const como = t.planos.map((p) => [p.tipo, p.grupo, p.vista, p.gente, p.lado].join())
+      for (const [k, p] of t.planos.entries()) {
+        const donde = `${nombre}, ${t.forma}, plano ${k + 1}`
+        const dura = (t.planos[k + 1]?.f0 ?? t.f1) - p.f0
+        assert.ok(dura <= QUIETO, `${donde}: dura ${dura} cuadros`)
+        assert.notEqual(como[k], como[k - 1], donde)
+        // Ya sin título, lo que se cuenta crece hasta arriba.
+        if (p.textos && !p.gente && p.vista !== 'cara')
+          assert.ok((p.zona ?? t.zona)[3] > t.zona[3], `${donde}: no crece`)
+      }
     }
+    const quietas = (ed.mundo.tomas as Toma[]).filter((t) => t.velo || t.forma === 'paisaje')
+    const titulos = (ed.clips as Suelto[]).filter(
+      (c) => String(c.html).includes('class="da-titulo') && !quietas.some((t) => c.f0 >= t.f0 && c.f0 < t.f1)
+    )
+    assert.ok(titulos.length, nombre)
+    for (const c of titulos)
+      assert.ok(c.f1 - c.f0 <= QUIETO, `${nombre}: un título de ${c.f1 - c.f0} cuadros en ${c.f0}`)
   }
+})
+
+test('cada país se ve de otra manera, y lo que se llena sale de donde iba el anterior', () => {
+  const ed = edicion('vertical')
+  const t = (ed.mundo.tomas as Toma[]).find((x) => x.forma === 'desfile') as Toma
+  const suyos = t.planos.filter((p) => (p.grupo ?? -1) >= 0)
+  for (const [i, p] of suyos.entries())
+    assert.ok(p.vista && p.vista !== suyos[i - 1]?.vista, `plano ${i + 1}: ${p.vista}`)
+  const plan = new Plan(ed.mundo, ed.ancho, ed.alto, ed.duracion)
+  const otro = suyos.find((p, i) => i && p.grupo !== suyos[i - 1].grupo) as Toma['planos'][0]
+  const e = plan.en(otro.f0).puesta
+  assert.ok(e?.primera && (e.antes ?? -1) >= 0)
+})
+
+test('un foco enorme lo prende alguien en el primer segundo, se ve de dónde le llega y al final lo apaga', () => {
+  const ed = edicionDePrueba(
+    'mundo-escenas',
+    'vertical',
+    `doc["momentos"][0] |= {"objeto": "foco", "viene": "termica"}; doc["momentos"][-1] = {"palabra": doc["momentos"][-1]["palabra"], "forma": "tarjeta", "texto": "¿Y el tuyo?", "objeto": "foco"}`
+  )
+  const plan = new Plan(ed.mundo, ed.ancho, ed.alto, ed.duracion)
+  const tomas = ed.mundo.tomas as Toma[]
+  const [abre, cierra] = [tomas[0], tomas[tomas.length - 1]]
+  assert.ok((abre.gigante?.prende ?? 99) <= 20)
+  assert.equal(plan.en(2).gente[0]?.gesto, 'prende')
+  assert.ok(abre.planos.some((p) => p.vista === 'humo'))
+  assert.ok(cierra.gigante?.apaga && cierra.gigante.apaga > cierra.f1 - 30 && cierra.gigante.apaga < cierra.f1)
+  assert.equal(cierra.planos[cierra.planos.length - 1].vista, 'interruptor')
+  assert.ok(!cierra.planos.some((p) => p.textos), 'la pregunta se queda hasta el final')
 })
 
 test('quien reacciona a la cifra no es el mismo dos veces seguidas, y nunca sale a medias', () => {
@@ -108,7 +150,7 @@ test('quien reacciona a la cifra no es el mismo dos veces seguidas, y nunca sale
         const fin = (t.planos[i + 1]?.f0 ?? t.f1) - 1
         for (let f = p.f0; f <= fin; f += 9) {
           const e = plan.en(f)
-          assert.equal(e.gente.length, p.gente === 'cerca' ? 1 : 2)
+          assert.equal(e.gente.length, 1)
           for (const q of e.gente) {
             assert.ok(Math.abs(q.y - 0.12) < 0.4, `${formato}, cuadro ${f}: los pies en ${q.y.toFixed(2)}`)
             const c = proyecta(e.cam, [q.x, q.y + 1.47 * q.s, q.z], ed.ancho / ed.alto)
@@ -136,7 +178,11 @@ test('el tercio de abajo nunca es suelo pelón: cada plano lleva su primer plano
   for (const nombre of ['mundo-escenas', 'mundo-campo']) {
     const van = (edicionDePrueba(nombre, 'vertical').mundo.tomas as Toma[])
       .filter((t) => !t.velo && !['mesa', 'relieve', 'desfile'].includes(t.forma))
-      .flatMap((t) => t.planos.map((p) => p.primer))
+      .flatMap((t) =>
+        t.planos
+          .filter((p) => p.gente !== 'cara' && !['humo', 'filamento'].includes(p.vista ?? ''))
+          .map((p) => p.primer)
+      )
     for (const [i, p] of van.entries()) assert.ok(p && p !== van[i - 1], `${nombre}, plano ${i + 1}: ${p}`)
     assert.ok(van.filter((p) => p === 'flores').length <= 2, `${nombre}: ${van}`)
   }
@@ -166,6 +212,7 @@ test('--revisa: el proyecto de las escenas pasa, y lo que no se puede contar dic
     ['país', (m) => (m.momentos[7].tabla = 'casa'), /código de dos letras de un país/],
     ['objeto', (m) => (m.momentos[1].objeto = 'auto'), /en desfile, `objeto` es tanque o foco/],
     ['gesto', (m) => (m.momentos[9].gesto = 'baila'), /`gesto`, lo que hace quien ve la cifra/],
+    ['viene', (m) => (m.momentos[0].viene = 'luna'), /`viene`, de dónde le llega la luz al `foco`/],
     ['pocas filas', (m) => (m.momentos[5].filas = ['MX']), /`mesa` lleva de 2 a 3 `filas`/],
     [
       'fuera',

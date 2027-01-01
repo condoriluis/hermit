@@ -468,40 +468,46 @@ def valor_de(f: dict, g: dict) -> str:
     return T.escribe(v, T.limpio(v, g["tabla"]))
 
 
-# Lo más y lo menos que dura un plano, en cuadros: cada idea, de dos a cuatro segundos.
-PLANO_MAX = 112
-PLANO_MIN = 54
+# Lo más y lo menos que dura un plano, en cuadros: nada se queda quieto más de tres segundos, y una escena armada, ni eso.
+PLANO_MAX = 90
+PLANO_CORTO = 78
+PLANO_MIN = 42
+# Lo que se queda el título de una escena antes de dejarle el cuadro a lo que se cuenta; y lo menos que dura lo que la voz nombra.
+TITULAR = 58
+NOMBRADO = 30
 CERCA = {"persona": 44}
 
 
-def _cortes(entradas: list[int], f1: int) -> list[int]:
+def _cortes(entradas: list[int], f1: int, tope: int = PLANO_MAX) -> list[int]:
     """Dónde cambia el plano: en los momentos, si el de antes ya se vio, y en medio de lo que dura de más."""
     sale = [entradas[0]]
     for x in entradas[1:]:
         if x - sale[-1] >= PLANO_MIN and f1 - x >= PLANO_MIN:
             sale.append(x)
-    return [round(a + (b - a) * i / n) for a, b in zip(sale, [*sale[1:], f1]) for n in [math.ceil((b - a) / PLANO_MAX)] for i in range(n)]
+    return [round(a + (b - a) * i / n) for a, b in zip(sale, [*sale[1:], f1]) for n in [math.ceil((b - a) / tope)] for i in range(n)]
 
 
-def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str | None] | None = None) -> list[dict]:
-    """Los planos de una toma: cada dos a cuatro segundos, otra idea. Casi todo se ve desde en medio, a la altura de quien pasa
+def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str | None] | None = None,
+           dichos: list[tuple[int, str]] = (), cierra: bool = False) -> list[dict]:
+    """Los planos de una toma: cada dos o tres segundos, otra idea. Casi todo se ve desde en medio, a la altura de quien pasa
     (`calle`), y desde arriba solo cuando la cuenta ya está completa. Lo de cerca es breve y nunca mientras se cuenta."""
     r = random.Random(semilla)
     if g.get("puesta"):
-        return _planos_puesta(g, entradas, f1, r.choice((1, -1)), focos or [None] * len(entradas))
-    cortes = _cortes(entradas, f1)
+        return _planos_puesta(g, entradas, f1, r.choice((1, -1)), focos or [None] * len(entradas), dichos)
+    corto = g.get("gesto") or g.get("gigante") or es_barrio(g)
+    cortes = _cortes(entradas, f1, PLANO_CORTO if corto else PLANO_MAX)
+    if corto and len(cortes) > 1 and len(entradas) == 1:
+        # El primero dura lo que su título; el resto se lo reparten los demás.
+        a = entradas[0] + TITULAR
+        cortes = [entradas[0], *_cortes([a], f1, PLANO_CORTO)]
     if g.get("gesto"):
-        # Quien reacciona va pegado a la cámara: desde arriba no se le vería la cara.
+        # Quien reacciona va pegado a la cámara: desde arriba no se le vería la cara. Y luego, su cara llena el cuadro.
         lado = r.choice((1, -1))
-        # Uno de cerca, que reacciona; en el que sigue, otros dos la miran de cuerpo entero. Nunca dos veces la misma persona.
-        # Y dos cifras seguidas no empiezan igual: una abre con uno de cerca y la otra con los dos.
-        k = semilla % 2
-        return [{"f0": x, "tipo": ("bajo", "general")[(i + k) % 2], "lado": lado * (-1) ** i, "gente": ("cerca", "pareja")[(i + k) % 2]}
-                for i, x in enumerate(cortes)]
+        return [{"f0": x, "tipo": ("bajo", "general")[i % 2], "lado": lado * (-1) ** ((i + 1) // 2), "gente": ("cerca", "cara")[i % 2]} for i, x in enumerate(cortes)]
     if es_barrio(g):
         # Entre las casas y a su altura: de lejos serían unas cajitas en un prado.
         lado = r.choice((1, -1))
-        return [{"f0": x, "tipo": ("bajo", "calle")[i % 2], "lado": lado * (-1) ** i} for i, x in enumerate(cortes)]
+        return [{"f0": x, "tipo": (["bajo", "cerca", "calle"] if len(cortes) > 2 else ["bajo", "calle"])[i % 3], "lado": lado * (-1) ** i} for i, x in enumerate(cortes)]
     forma, bloques = g["forma"], g.get("bloques") or []
     una = forma == "multitud"
     if cabe_calle(g) and any(focos or []):
@@ -537,7 +543,16 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
     tipos = ["general", "bajo", "alto"] if una or forma == "cifra" else ["general", "alto"]
     r.shuffle(tipos)
     if g.get("gigante"):
+        lado = r.choice((1, -1))
         tipos = ["bajo", "alto", "general"]
+        if g["gigante"] != "foco":
+            vistas = [""] * 3
+        elif cierra:
+            # Lo último del video es lo primero al revés: alguien lo apaga.
+            vistas, tipos = [*[("abajo", "filamento")[i % 2] for i in range(len(cortes) - 1)], "interruptor"], ["bajo", "general"]
+        else:
+            vistas = ["interruptor", "humo", "abajo", "filamento"] if g.get("viene") else ["interruptor", "abajo", "filamento"]
+        return [{"f0": x, "tipo": tipos[i % len(tipos)], "lado": lado * (-1) ** i, **({"vista": v} if (v := vistas[i % len(vistas)]) else {})} for i, x in enumerate(cortes)]
     lado = r.choice((1, -1))
     fuera = []
     for i, (a, b) in enumerate(zip(cortes, [*cortes[1:], f1])):
@@ -551,34 +566,67 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
     return fuera
 
 
-def _planos_puesta(g: dict, entradas: list[int], f1: int, lado: int, focos: list[str | None]) -> list[dict]:
+# Cómo se mira cada escena armada cuando se habla de una fila, y cuando no se nombra ninguna: cada vez, lo que sigue.
+VISTAS = {"desfile": ("baja", "nivel", "cara"), "causa": ("placa", "cable"), "mesa": ("uno", "cara"), "interior": ("",), "relieve": ("uno", "ras")}
+
+
+def _planos_puesta(g: dict, entradas: list[int], f1: int, lado: int, focos: list[str | None], dichos: list[tuple[int, str]]) -> list[dict]:
     """Los planos de una escena armada: `grupo` es la fila de la que se habla, −1 todas y, en una causa, la cuenta de filas es a
-    dónde llega. Dos seguidos nunca miran lo mismo."""
+    dónde llega. Abre con todas, lo que dura el título; después corta a cada fila cuando la voz la nombra."""
     filas = g["puesta"]["filas"]
     ids, n, forma = [f["id"] for f in filas], len(filas), g["forma"]
     mayor, *otras = sorted(range(n), key=lambda i: -filas[i]["u"])
-    if forma == "desfile" and not any(focos):
+    menor = otras[-1] if otras else mayor
+    marcas = [(a, ids.index(x) if x else None) for a, x in zip(entradas, focos)]
+    for f, x in dichos:
+        if x in ids and all(abs(f - a) >= NOMBRADO for a, i in marcas if i is not None) and f1 - f >= NOMBRADO and f - entradas[0] >= NOMBRADO:
+            marcas.append((max(entradas[0], f - 4), ids.index(x)))
+    marcas.sort(key=lambda q: q[0])
+    f0 = entradas[0]
+    abre = min(f0 + TITULAR, next((a for a, i in marcas if a > f0 + NOMBRADO), f1))
+    if f1 - abre < NOMBRADO:
+        abre = f1
+    # Lo que se ve mientras no se nombra a nadie.
+    suelto = {"causa": [(mayor, "humo") if filas[mayor].get("origen") == "termica" else (mayor, "cable"), (mayor, "placa")],
+              "mesa": [(mayor, "corcho"), (menor, "uno")], "relieve": [(menor, "uno"), (otras[0] if otras else mayor, "ras")]}.get(forma, [(i, "") for i in (mayor, *otras)])
+    fuera = [{"f0": f0, "grupo": -1, "vista": ""}]
+    veces: dict[int, int] = {}
+    tramos = [(max(a, abre), i) for a, i in marcas if i is not None or a == f0]
+    tramos = [q for k, q in enumerate(tramos) if k + 1 == len(tramos) or tramos[k + 1][0] - q[0] >= NOMBRADO // 2]
+    if forma == "desfile" and not any(i is not None for _, i in tramos):
         # Sin nadie nombrado, se recorre entero a paso parejo.
-        return [{"f0": round(entradas[0] + (f1 - entradas[0]) * i / n), "tipo": "cerca", "lado": 1, "grupo": i} for i in range(n)]
-    fuera = []
-    for k, (foco, a, b) in enumerate(zip(focos, entradas, [*entradas[1:], f1])):
-        partes = math.ceil((b - a) / PLANO_MAX)
-        if foco:
-            uno = ids.index(foco)
-            # Un desfile que se abre con tiempo enseña antes la fila entera; después la cámara ya no vuelve atrás.
-            van = ([-1, uno] if not k and partes > 1 else [uno]) if forma == "desfile" else [uno, -1]
-        elif forma == "desfile":
-            van = [ids.index(next(x for x in focos if x))] if not k else []
-        else:
-            # En un mapa, el más alto y el más bajo: la diferencia es lo que se cuenta.
-            van = {"causa": [mayor, -1, n] if not k else [n, -1], "relieve": [-1, mayor, otras[-1]], "mesa": [-1, *range(n)]}.get(forma, [-1, mayor, -1, *otras[:1]])
-        for i in range(partes):
-            grupo = van[i % len(van)] if van else None
-            if grupo is None or (fuera and fuera[-1]["grupo"] == grupo):
-                continue
-            fuera.append({"f0": round(a + (b - a) * i / partes), "tipo": "general" if grupo < 0 else "cerca", "lado": lado, "grupo": grupo})
-            lado = -lado
-    return fuera
+        tramos = [(round(abre + (f1 - abre) * i / n), i) for i in range(n)]
+    for k, (a, i) in enumerate(tramos):
+        b = tramos[k + 1][0] if k + 1 < len(tramos) else f1
+        partes = math.ceil((b - a) / PLANO_CORTO)
+        for p in range(partes):
+            grupo, vista = suelto[p % len(suelto)] if i is None else (i, "")
+            if forma == "causa" and k + 1 == len(tramos) and p and p == partes - 1:
+                grupo, vista = n, ""  # acaba donde acaban los cables
+            elif i is not None or not vista:
+                van = VISTAS[forma]
+                v = veces.get(grupo, 0)
+                veces[grupo] = v + 1
+                # Cada fila empieza por otro lado que la de antes.
+                vista = van[(v + len({q["grupo"] for q in fuera if q["grupo"] not in (-1, grupo)})) % len(van)]
+                # Ni como se acaba de mirar, ni como ya se miró esa fila.
+                vistas = {q["vista"] for q in fuera if q["grupo"] == grupo}
+                orden = van[van.index(vista):] + van[:van.index(vista)]
+                antes = fuera[-1]["vista"]
+                vista = next((x for x in orden if x != antes and x not in vistas), None) or next((x for x in orden if x not in vistas and grupo != fuera[-1]["grupo"]), None) or next((x for x in orden if x != antes), vista)
+                if forma == "desfile" and filas[grupo]["u"] < 0.15 and p == partes - 1 and k + 1 == len(tramos):
+                    vista = "dentro"  # el casi vacío se mira desde dentro
+                if forma == "mesa" and v == 0:
+                    vista = van[0]
+            if (fuera[-1]["grupo"], fuera[-1]["vista"]) == (grupo, vista):
+                if len(VISTAS[forma]) < 2:
+                    grupo = -1
+                else:
+                    vista = next(x for x in VISTAS[forma] if x != vista)
+            fuera.append({"f0": round(a + (b - a) * p / partes), "grupo": grupo, "vista": vista})
+    fuera = [q for k, q in enumerate(fuera) if k + 1 == len(fuera) or fuera[k + 1]["f0"] > q["f0"]]
+    return [{"f0": q["f0"], "tipo": "general" if q["grupo"] < 0 else "cerca", "lado": lado * (-1) ** k, "grupo": q["grupo"], **({"vista": q["vista"]} if q["vista"] else {})}
+            for k, q in enumerate(fuera) if q["f0"] < f1]
 
 
 def cabe_calle(g: dict) -> bool:
@@ -630,35 +678,28 @@ def ancha(caja: list[int], vertical: bool) -> list[int]:
 
 
 def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: dict, textos: list[list[int]], vertical: bool,
-         semilla: int, colores: dict[str, int], rotulos: str = "", tramo: list[dict] | None = None) -> dict:
+         semilla: int, colores: dict[str, int], rotulos: str = "", tramo: list[dict] | None = None, dichos: list[tuple[int, str]] = (), cierra: bool = False) -> dict:
     """Una toma de la escena: lo que se ve, desde dónde, y los huecos que le dejan los textos."""
     f0, forma = entradas[0], g["forma"]
     caja = [zona[c] for c in "xywh"]
-    t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla, [(mo.get("enfoca") or [None])[0] for mo in tramo or []]),
+    t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla, [(mo.get("enfoca") or [None])[0] for mo in tramo or []], dichos, cierra),
          "bloques": [{**b, "color": colores.get(b["id"], i)} for i, b in enumerate(g.get("bloques") or [])],
          "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {}), **({"hora": g["hora"]} if "hora" in g else {})}
     if g.get("gigante"):
-        # Lo que abre el video se enciende al empezar. Una sola cosa bajo su texto, tan grande como quepa.
+        # Lo que abre el video lo enciende alguien al empezar; lo que lo cierra, lo apaga.
         t["zona"] = [caja[0], caja[1] - 44, caja[2], caja[3] + 64] if vertical else caja
-        return t | {"gigante": {"objeto": g["gigante"], "prende": 12 if f0 == 0 else f0}}
+        return t | {"gigante": {"objeto": g["gigante"], "prende": 15 if f0 == 0 else f0, **({"apaga": f1 - 20} if cierra and f0 and g["gigante"] == "foco" else {})}}
     if forma not in EN_ESCENA:
         return t | {"velo": forma != "tarjeta"}
     if g.get("puesta"):
-        # Sobre los frascos se asoma quien los mira.
-        asoma = (120 if vertical else 150) if forma == "mesa" else 0
-        x, w = (36, 1008) if vertical and forma != "desfile" else (caja[0], caja[2])
-        t["zona"] = [x, caja[1] + asoma, w, caja[3] - asoma]
+        if vertical:
+            t["zona"] = [36, caja[1], 1008, caja[3]]
         return t | {"puesta": g["puesta"], "anchos": anchos_de("".join(f["nombre"].upper() + f["dice"] for f in g["puesta"]["filas"]))}
     if forma in ("cifra", "multitud"):
         dice = cifra_de(g, texto, idioma)
         t["cifra"] = {"texto": dice, "anchos": anchos_de(dice)}
         if g.get("gesto"):
-            # Bajo la cifra, o a su derecha, va quien reacciona a ella: en ese plano la cifra tiene otro hueco.
-            def suya(p: dict) -> list:
-                if p["gente"] == "pareja":
-                    return [caja[0], caja[1], caja[2], round(caja[3] * (0.5 if vertical else 0.6))]
-                return [caja[0], caja[1], caja[2], round(caja[3] * 0.36)] if vertical else [caja[0], caja[1], round(caja[2] * 0.68), caja[3]]
-            t |= {"gesto": g["gesto"], "planos": [{**p, "zona": suya(p)} for p in t["planos"]]}
+            t["gesto"] = g["gesto"]
     if t["bloques"]:
         t["cuenta"] = list(cuenta(g, f0, t["planos"], f1))
     if any(p["tipo"] == "calle" for p in t["planos"]):
@@ -675,8 +716,39 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
 
 # Lo que llena el tercio de abajo del cuadro, entre quien mira y lo que se cuenta: la banda donde van los subtítulos.
 SIEMBRAS = ("trigo", "maiz", "col", "flores")
+# Tan cerca, o tan dentro, el cuadro ya está lleno.
+SIN_PRIMERO = ("nivel", "dentro", "humo", "filamento")
 DE_PIE = {"campo": ("muro", "agua", "trigo", "cerca", "camino", "puesto", "maiz", "flores"), "ciudad": ("jardinera", "camino", "puesto", "muro")}
 FLORES = 2
+
+
+def despeja(t: dict, titulos: list[int], arriba: int, unidad: list[int] | None, vertical: bool) -> list[tuple[int, int]]:
+    """El título de una escena se va a los dos segundos y lo que se cuenta crece hasta arriba, donde solo queda un renglón (lo
+    que se mide). Apunta en cada plano lo suyo y devuelve de cuándo a cuándo está cada título (`titulos`, cuándo entran)."""
+    van, ps = [], t["planos"]
+    for k, a in enumerate(titulos):
+        tope = titulos[k + 1] if k + 1 < len(titulos) else t["f1"]
+        van.append((a, next((p["f0"] for p in ps if p["f0"] >= a + PLANO_MIN and p["f0"] <= tope), tope)))
+    for p in ps:
+        con = any(a <= p["f0"] < b for a, b in van)
+        x, y, w, h = t["zona"]
+        if not con:
+            p["textos"] = [*([unidad] if unidad else []), t["textos"][-1]]
+            if vertical:
+                y, h = arriba, y + h - arriba
+        # Con alguien de cerca, la cifra va sobre su cabeza o, en horizontal, a su lado: hasta donde le llegan las manos.
+        cara = t.get("gesto") and p.get("gente") == "cara"
+        if cara or t.get("gesto") and p.get("gente") == "cerca" or t["forma"] == "desfile" and p.get("vista") == "cara":
+            if vertical:
+                h = round(h * (0.26 if cara else 0.36 if con else 0.44))
+            else:
+                fin = 1090 if cara else 1320
+                if not con:
+                    x, y, h = 180, arriba + 40, y + h - arriba - 40
+                w = fin - x
+        if [x, y, w, h] != t["zona"]:
+            p["zona"] = [x, y, w, h]
+    return van
 
 
 def reparte_primeros(doc: dict) -> None:
@@ -691,8 +763,10 @@ def reparte_primeros(doc: dict) -> None:
             continue
         corrida = t["forma"] == "desfile"
         for i, p in enumerate(t["planos"]):
-            if corrida:
-                # La cámara pasa de una fila a otra sin cortar: el camino corre a su lado.
+            if p.get("vista") in SIN_PRIMERO or p.get("gente") == "cara":
+                continue
+            if corrida and p.get("vista") != "cara":
+                # Las filas son un solo lugar: el mismo camino corre a su lado.
                 cual = "camino"
             elif t["forma"] == "multitud" and es_barrio(t):
                 # Una calle se mira desde una azotea de enfrente.
@@ -706,10 +780,13 @@ def reparte_primeros(doc: dict) -> None:
                 if t.get("con"):
                     van = [x for x in van if x in ("muro", "cerca", "puesto", "jardinera")]
                 # Quien reacciona de cerca lo hace detrás de algo; una cosa enorme no se tapa con nada de pie.
-                if p.get("gente") == "cerca":
+                if p.get("gente") == "cerca" or p.get("vista") == "cara":
                     van = [x for x in van if x in ("muro", "cerca", "puesto", "jardinera")]
                 elif p.get("gente") or t.get("gigante") or t["forma"] == "causa":
                     van = [x for x in van if x not in ("puesto", "jardinera")]
+                if t.get("gigante"):
+                    # Las matas altas, mirando desde el suelo, le ganarían.
+                    van = [x for x in van if x not in ("flores", "maiz", "trigo")]
                 cual = _menos(van, usos, antes, r)
             if not (corrida and i):
                 usos[cual] = usos.get(cual, 0) + 1
