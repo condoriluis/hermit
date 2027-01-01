@@ -1,0 +1,18 @@
+{
+  "hechos": [
+    {"id": "poros", "dato": "El barro sin esmalte tiene poros, y la tierra seca jala el agua hacia fuera; con la tierra húmeda pasa menos", "fuente": ["arizona", "ndsu"]},
+    {"id": "cuello", "dato": "La olla se entierra hasta el cuello, que queda fuera para rellenarla, y se tapa", "fuente": ["contracosta", "arizona"]},
+    {"id": "raices", "dato": "Las raíces crecen hacia la olla y la rodean", "fuente": ["arizona"]},
+    {"id": "evapora", "dato": "Con el agua bajo tierra y la boca tapada se evapora menos", "fuente": ["contracosta", "coastal"]}
+  ],
+  "fuentes": {
+    "arizona": {"nombre": "University of Arizona Cooperative Extension, AZ1911", "url": "https://extension.arizona.edu/sites/extension.arizona.edu/files/pubs/az1911-2021.pdf"},
+    "ndsu": {"nombre": "North Dakota State University Extension", "url": "https://www.ag.ndsu.edu/news/columns/dakota-gardener/dakota-gardener-olla-watering"},
+    "contracosta": {"nombre": "UC Master Gardeners, Contra Costa", "url": "https://ucanr.edu/node/146003"},
+    "coastal": {"nombre": "UC Agriculture and Natural Resources, Coastal Gardener", "url": "https://ucanr.edu/node/115003"}
+  },
+  "simplificado": [
+    {"que": "Las gotas que cruzan el barro se ven mucho más grandes de lo que son"},
+    {"que": "Cada cuánto se rellena depende de la tierra, del calor y de la olla"}
+  ]
+}

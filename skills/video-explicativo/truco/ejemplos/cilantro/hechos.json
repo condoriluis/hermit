@@ -1,0 +1,16 @@
+{
+  "hechos": [
+    {"id": "pierde", "dato": "Las hierbas de hoja grande, como el cilantro, pierden calidad sobre todo porque pierden agua", "fuente": ["davis"]},
+    {"id": "sube", "dato": "El agua entra por el corte del tallo y sube por el xilema, los tubos finísimos que la llevan a las hojas", "fuente": ["wsu", "okstate"]},
+    {"id": "guarda", "dato": "Se corta la punta de los tallos, se pone el ramo en un frasco con agua, con las hojas secas, y se cubre flojo con una bolsa en el refrigerador", "fuente": ["wsu"]}
+  ],
+  "fuentes": {
+    "davis": {"nombre": "UC Davis, Postharvest Center", "url": "https://postharvest.ucdavis.edu/node/8086"},
+    "wsu": {"nombre": "Washington State University Extension", "url": "https://wpcdn.web.wsu.edu/extension/uploads/sites/57/2020/06/6-storing-herbs-english.pdf"},
+    "okstate": {"nombre": "Oklahoma State University Extension", "url": "https://extension.okstate.edu/fact-sheets/the-care-and-handling-of-cut-flowers.html"}
+  },
+  "simplificado": [
+    {"que": "El cilantro suelto se marchita en segundos lo que le toma horas"},
+    {"que": "El tallo se ve más grueso, con pocos tubos, y el agua sube en segundos lo que le toma más tiempo"}
+  ]
+}

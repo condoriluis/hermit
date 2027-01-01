@@ -168,6 +168,33 @@ def marca() -> dict:
     return {}
 
 
+def frase_de_marca(m: dict, ingles: bool) -> list[str]:
+    """La frase con que cierra la marca, si tiene red: el guion termina con ella y queda en `cierre`."""
+    mc = marca()
+    if mc.get("cierre", {}).get("red", "ninguna") == "ninguna":
+        return []
+    frase = mc["cierre"].get("frase_en" if ingles else "frase", "")
+    if ingles and not frase:
+        from marca import del_proyecto
+        cual = del_proyecto(RAIZ)
+        return ["La marca no tiene frase de cierre en inglés. Propónsela al usuario, guárdala con marca.py guardar "
+                "'{\"cierre\": {\"frase_en\": \"…\"}}'" + (f' --marca "{cual}"' if cual else "")
+                + " desde la carpeta de la card y ponla al final de guion.md (INGLES.md)."]
+    if busca(palabras_de(texto_del_guion()), frase, 1) < 0:
+        return [f"El guion no termina con la frase de la marca: «{frase}»"]
+    m["cierre"] = " ".join(frase.split()[:3])
+    return []
+
+
+def largo_mal(n: int, dura: float) -> list[str]:
+    """Si las `n` palabras del guion no dan la duración pedida."""
+    quiere = round(dura * POR_SEGUNDO)
+    if abs(n - quiere) <= quiere * 0.12:
+        return []
+    return [f"El guion tiene {n} palabras (~{n / POR_SEGUNDO:.0f} s) y pidieron {dura:g} s (~{quiere} palabras con el cierre): "
+            + (f"quítale {n - quiere}." if n > quiere else f"súmale {quiere - n}.")]
+
+
 def texto_portada(m: dict) -> str:
     """
     El título de la portada: el `portada_titulo` que el agente escribe para la miniatura (2 a 5 palabras, la promesa
@@ -790,6 +817,15 @@ def main() -> None:
     ingles = idioma_de(m) == "en"
     if ingles and not (RAIZ / "src" / "idioma.ts").exists():
         sys.exit("✗ Este proyecto es de antes del inglés y su plantilla escribe en español: haz otro con nuevo.py.")
+    if m.get("aspecto") == "truco":
+        # El aspecto en 3D que pasa a la vista (TRUCO.md): comparte el proyecto, la marca y la voz; lo demás es suyo.
+        import truco
+        horizontal = json.loads((RAIZ / "src" / "datos" / "formato.json").read_text(encoding="utf-8")).get("formato") == "horizontal"
+        if errores := frase_de_marca(m, ingles) + (largo_mal(len(palabras_de(hablar(texto_del_guion(), ingles))), dura) if dura else []):
+            sys.exit("✗ " + "\n  ".join(errores))
+        return truco.hacer(RAIZ, m, texto_del_guion(), "horizontal" if horizontal else "vertical", args, revisa, voz)
+    if (RAIZ / "src" / "Truco.tsx").exists():
+        sys.exit("✗ Este proyecto ya lleva la plantilla de «truco»: para otro aspecto, haz otro con nuevo.py.")
     if errores := (comprobar(m, palabras_de(texto_del_guion()), "el guion") + sin_titular(m)
                    + portada_titulo_mal(m) + (en_espanol(m, texto_del_guion()) if ingles else [])):
         sys.exit("✗ momentos.json:\n  " + "\n  ".join(errores))
@@ -801,25 +837,12 @@ def main() -> None:
     escritas = reglas.es_nuevo(RAIZ)
     # El titular sale del guion, no de dónde haga la pausa la voz (sin_titular).
     m["titular"] = (m.get("titular") or "").strip() or gancho()
-    mc = marca()
-    if mc.get("cierre", {}).get("red", "ninguna") != "ninguna":
-        frase = mc["cierre"].get("frase_en" if ingles else "frase", "")
-        if ingles and not frase:
-            from marca import del_proyecto
-            cual = del_proyecto(RAIZ)
-            sys.exit("✗ La marca no tiene frase de cierre en inglés. Propónsela al usuario, guárdala con marca.py guardar "
-                     "'{\"cierre\": {\"frase_en\": \"…\"}}'" + (f' --marca "{cual}"' if cual else "")
-                     + " desde la carpeta de la card y ponla al final de guion.md (INGLES.md).")
-        if busca(palabras_de(texto_del_guion()), frase, 1) < 0:
-            sys.exit(f"✗ El guion no termina con la frase de la marca: «{frase}»")
-        m["cierre"] = " ".join(frase.split()[:3])
+    if errores := frase_de_marca(m, ingles):
+        sys.exit(f"✗ {errores[0]}")
     # Lo largo, antes de pagar la voz: el ajo del 6-nov salió de 37,7 s para 30 y se rehízo (otra voz, otro render, +3 min).
     if dura:
-        n = reglas.palabras_dichas(texto, m) if escritas else len(palabras_de(texto))
-        quiere = round(dura * POR_SEGUNDO)
-        if abs(n - quiere) > quiere * 0.12:
-            sys.exit(f"✗ El guion tiene {n} palabras (~{n / POR_SEGUNDO:.0f} s) y pidieron {dura:g} s (~{quiere} palabras con el cierre): "
-                     + (f"quítale {n - quiere}." if n > quiere else f"súmale {quiere - n}."))
+        if errores := largo_mal(reglas.palabras_dichas(texto, m) if escritas else len(palabras_de(texto)), dura):
+            sys.exit(f"✗ {errores[0]}")
     # En horizontal, la portada es la miniatura de YouTube (1280×720) y no entra en el video; en vertical, su primer cuadro.
     formato = RAIZ / "src" / "datos" / "formato.json"
     horizontal = formato.exists() and json.loads(formato.read_text(encoding="utf-8")).get("formato") == "horizontal"

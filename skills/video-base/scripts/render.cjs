@@ -4,7 +4,7 @@
 //
 //   node <base>/scripts/render.cjs <salida.mp4> --id=Documental [--muted] [--crf=18] [--x264-preset=veryfast]
 //        [--concurrency=8] [--scale=0.5] [--pixel-format=yuv420p] [--color-space=bt709] [--frames=0-299] [--3d]
-//        [--antes=<módulo.cjs>] [--props=<json>] [--navegadores=auto|N]
+//        [--antes=<módulo.cjs>] [--props=<json>] [--navegadores=auto|N] [--tope-kbps=9000]
 //
 // `--antes`: un módulo que exporta `async ({ serveUrl, raiz, op }) => {}` y corre con el paquete ya hecho, antes de
 // dibujar. `--props`: las `inputProps` de la composición.
@@ -147,6 +147,8 @@ async function repartido({ serveUrl, temporal, inputProps, comun, t }) {
     scale: op.scale ? Number(op.scale) : 1,
     crf: op.crf ? Number(op.crf) : undefined,
     x264Preset: op["x264-preset"],
+    // Con el `crf`, un tope en kbit/s: lo tranquilo sale con su calidad y lo que se mueve mucho no dispara el archivo.
+    ...(op["tope-kbps"] ? { encodingMaxRate: `${Number(op["tope-kbps"])}k`, encodingBufferSize: `${Number(op["tope-kbps"])}k` } : {}),
     pixelFormat: op["pixel-format"],
     colorSpace: op["color-space"],
     offthreadVideoThreads: op["video-threads"] ? Number(op["video-threads"]) : undefined,
