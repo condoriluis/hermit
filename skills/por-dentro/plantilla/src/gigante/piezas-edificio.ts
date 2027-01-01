@@ -127,7 +127,8 @@ export function acera(): THREE.BufferGeometry {
   p.pon(caja(48, 0.24, 0.34, 0.03), { c: "#e9dfcb", r: 0.85 }, [0, 0.1, 0]);
   for (let i = -4; i <= 4; i++) { const x = i * 5.2 + 1.3; p.pon(caja(1.7, 0.16, 1.7, 0.03), { c: "#8f8572", r: 0.95 }, [x, 0.19, -1.6]); p.pon(new THREE.BoxGeometry(1.4, 0.06, 1.4), { c: "#4a3322", r: 1 }, [x, 0.26, -1.6]); verde(p, x, 0.34, -1.6, 1.2, 6, 0.17); }
   for (const x of [-9, 9.6, 17]) { for (let i = 0; i < 4; i++) p.pon(caja(2.2, 0.05, 0.12, 0.01), { c: "#a8683a", r: 0.6 }, [x, 0.6, -3.2 + i * 0.15]); for (let i = 0; i < 2; i++) p.pon(caja(2.2, 0.12, 0.04, 0.01), { c: "#a8683a", r: 0.6 }, [x, 0.84 + i * 0.18, -3.32]); for (const s of [-1, 1]) p.pon(caja(0.07, 0.95, 0.5, 0.02), OSCURO, [x + s * 0.9, 0.5, -3.05]); }
-  for (let i = 0; i < 17; i++) { const x = -22 + i * 2.75; p.pon(cilindro(0.08, 0.08, 0.8, 12), OSCURO, [x, 0.5, -0.45]); p.pon(cilindro(0.085, 0.085, 0.1, 12), { c: "#ffc53a", r: 0.5 }, [x, 0.78, -0.45]); }
+  // frente a la puerta no hay: ahí se para la cámara
+  for (let i = 0; i < 17; i++) { const x = -22 + i * 2.75; if (Math.abs(x) < 4) continue; p.pon(cilindro(0.08, 0.08, 0.8, 12), OSCURO, [x, 0.5, -0.45]); p.pon(cilindro(0.085, 0.085, 0.1, 12), { c: "#ffc53a", r: 0.5 }, [x, 0.78, -0.45]); }
   for (let k = 0; k < 3; k++) { const x = -15 + k * 0.9; for (const s of [-1, 1]) p.pon(new THREE.TorusGeometry(0.33, 0.025, 8, 24), OSCURO, [x, 0.5, -2.6 + s * 0.52], [0, Math.PI / 2, 0]); const c: Pinta = { c: ["#e2401f", "#1f8f86", "#ffc53a"][k], r: 0.4 }; viga(p, [x, 0.5, -3.12], [x, 1, -2.5], 0.04, 0.04, c); viga(p, [x, 1, -2.5], [x, 0.5, -2.08], 0.04, 0.04, c); viga(p, [x, 0.5, -2.7], [x, 1, -2.95], 0.04, 0.04, c); p.pon(caja(0.14, 0.05, 0.26, 0.02), OSCURO, [x, 1.05, -2.96]); p.pon(caja(0.5, 0.03, 0.03, 0.01), OSCURO, [x, 1.1, -2.44]); }
   return p.junta();
 }

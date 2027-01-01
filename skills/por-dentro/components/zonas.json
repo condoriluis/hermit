@@ -1,5 +1,5 @@
 {
- "huella": "143af10b99bf6e71",
+ "huella": "c8aa94fc5c750132",
  "vertical": {
   "puente": {
    "autos": [{"techo":0.346,"piso":0.422},{"techo":0.339,"piso":0.42},{"techo":0.348,"piso":0.427}],
@@ -46,7 +46,7 @@
   },
   "edificio": {
    "oficina": [{"techo":0.385,"piso":0.496},{"techo":0.378,"piso":0.49},{"techo":0.391,"piso":0.502}],
-   "calle": [{"techo":0.506,"piso":0.601},{"techo":0.52,"piso":0.605},{"techo":0.487,"piso":0.592}],
+   "calle": [{"techo":0.506,"piso":0.601},{"techo":0.518,"piso":0.6},{"techo":0.487,"piso":0.592}],
    "avenida": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "foso": [{"techo":0.173,"piso":0.702},{"techo":0.161,"piso":0.716},{"techo":0.167,"piso":0.702}],
    "zapatos": [{"techo":0.605,"piso":0.703},{"techo":0.625,"piso":0.703},{"techo":0.576,"piso":0.732}],
@@ -58,7 +58,7 @@
    "derrumbe": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "capas": [{"techo":0.26,"piso":0.359},{"techo":0.258,"piso":0.36},{"techo":0.257,"piso":0.361}],
    "pendulo": [{"techo":0.627,"piso":0.725},{"techo":0.626,"piso":0.715},{"techo":0.627,"piso":0.712}],
-   "calma": [{"techo":0.502,"piso":0.605},{"techo":0.519,"piso":0.613},{"techo":0.483,"piso":0.585}]
+   "calma": [{"techo":0.502,"piso":0.605},{"techo":0.521,"piso":0.615},{"techo":0.483,"piso":0.585}]
   }
  },
  "horizontal": {
@@ -107,7 +107,7 @@
   },
   "edificio": {
    "oficina": [{"techo":0.358,"piso":0.495},{"techo":0.363,"piso":0.485},{"techo":1,"piso":0.503}],
-   "calle": [{"techo":1,"piso":0.718},{"techo":1,"piso":0.723},{"techo":0.658,"piso":0.73}],
+   "calle": [{"techo":1,"piso":0.718},{"techo":1,"piso":0.727},{"techo":0.658,"piso":0.73}],
    "avenida": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "foso": [{"techo":1,"piso":0.773},{"techo":1,"piso":0.79},{"techo":1,"piso":0.772}],
    "zapatos": [{"techo":0.624,"piso":0.714},{"techo":1,"piso":0.725},{"techo":0.54,"piso":0.768}],
@@ -119,7 +119,7 @@
    "derrumbe": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "capas": [{"techo":1,"piso":0.305},{"techo":1,"piso":0.307},{"techo":0.163,"piso":0.307}],
    "pendulo": [{"techo":1,"piso":0.813},{"techo":1,"piso":0.802},{"techo":1,"piso":0.797}],
-   "calma": [{"techo":0.682,"piso":0.73},{"techo":1,"piso":0.709},{"techo":0.663,"piso":0.734}]
+   "calma": [{"techo":0.682,"piso":0.73},{"techo":1,"piso":0.713},{"techo":0.663,"piso":0.734}]
   }
  }
 }
