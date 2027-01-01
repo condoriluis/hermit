@@ -29,12 +29,12 @@ CAMPOS = {
     "duelo": {"lados", "rondas", "ronda"},
     "partes": {"tabla", "periodo", "resalta", "enfoca"},
     "cifra": {"tabla", "fila", "periodo", "texto", "con"},
-    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta"},
+    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "destaca"},
     **M.CAMPOS,
 }
 # Lo que un momento sin `forma` puede cambiar de la gráfica que sigue en pantalla.
 SIGUE = {"ranking": {"hasta", "enfoca"}, "linea": {"hasta", "enfoca", "ventana"}, "tamanos": {"hasta"},
-         "mapa": {"enfoca"}, "duelo": {"ronda"}, "partes": {"enfoca"}, "cifra": set(), "tarjeta": set(), **{f: set() for f in M.FORMAS}}
+         "mapa": {"enfoca"}, "duelo": {"ronda"}, "partes": {"enfoca"}, "cifra": set(), "tarjeta": set(), **{f: set() for f in M.FORMAS}, "multitud": {"fila", "letrero"}, "grupos": {"enfoca"}}
 VISIBLES = 10
 SIN_NEGATIVOS = {"tamanos": "un área", "duelo": "una barra de duelo", "partes": "una parte de un total"}
 
@@ -278,6 +278,9 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                 mo["texto"], mo["sub"] = (" ".join(str(crudo.get(c) or "").split()) for c in ("texto", "sub"))
                 if not mo["texto"]:
                     mal("la tarjeta lleva `texto`")
+                mo["destaca"] = str(crudo.get("destaca") or "").strip()
+                if mo["destaca"] and (aspecto != "mundo" or mo["destaca"] not in mo["texto"]):
+                    mal("`destaca` son las palabras del `texto` que van en color, escritas igual, y es del aspecto mundo")
             elif not mo["titulo"]:
                 mal("falta `titulo`: el hallazgo en una frase corta («México bebe el doble»), no el nombre de la tabla")
             if forma == "cifra":
@@ -289,6 +292,12 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         g = mo["g"]
         if g.get("malo"):
             continue
+        if la == "multitud":
+            mo["letrero"] = " ".join(str(crudo.get("letrero") or "").split())
+            if mo["letrero"] and (larga := M.error_de_letrero(mo["letrero"])):
+                mal(larga)
+            if not forma:
+                mo["cambio"] = M.cambio(crudo, g, str(doc.get("lugar")), mal)
         # Lo que un momento mueve: hasta dónde, en quién.
         if la in ("ranking", "linea", "tamanos") and crudo.get("hasta") is not None:
             if la == "tamanos":
@@ -306,8 +315,8 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                 mo["meta"] = r - 1
             else:
                 mal(f"`ronda` va de 1 a {len(g['rondas'])}")
-        if crudo.get("enfoca") is not None and la in ("ranking", "linea", "mapa", "partes"):
-            mo["enfoca"] = _ids(crudo, "enfoca", g["tabla"], mal, {"partes": 1, "mapa": 5}.get(la, VISIBLES), 2 if la == "ranking" else 1)
+        if crudo.get("enfoca") is not None and la in ("ranking", "linea", "mapa", "partes", "grupos"):
+            mo["enfoca"] = _ids(crudo, "enfoca", g["tabla"], mal, {"partes": 1, "grupos": 1, "mapa": 5}.get(la, VISIBLES), 2 if la == "ranking" else 1)
             if any(x not in [f["id"] for f in g["filas"]] for x in mo["enfoca"]):
                 mal("`enfoca` una fila que no se dibuja")
             if la == "linea" and not set(mo["enfoca"]) & set(g["resalta"]):
@@ -392,11 +401,17 @@ def _se_ven(tramo: list[dict], g: dict) -> None:
             tramo[0]["mal"](f"«{x}» nunca entra entre las {g['cuantas']} que se ven: quítala de `resalta` o elige las `filas`")
 
 
+def contadas(tramos: list[list[dict]]) -> set[int]:
+    """Cuántas cosas se ven en la escena cuando se dice «de tantas»: las que cuentan, las demás y todas."""
+    return {n for tr in tramos for mo in tr for g in (mo["g"], (mo.get("cambio") or {}).get("g")) if g
+            for b in g.get("bloques") or [] if b.get("de") for n in (b["n"], b["de"] - b["n"], b["de"])}
+
+
 def textos_de(doc: dict, tramos: list[list[dict]]) -> list[tuple[str, str]]:
     """Lo que se lee en pantalla y no sale directo de una tabla, con dónde está: lo mira `cifras.errores_de`."""
     fuera = [("portada_titulo", str(doc.get("portada_titulo") or ""))]
     for tramo in tramos:
         for mo in tramo:
-            fuera += [(f"momento {mo['k'] + 1}, `{c}`", mo[c]) for c in ("titulo", "nota", "texto", "sub") if mo.get(c)]
+            fuera += [(f"momento {mo['k'] + 1}, `{c}`", mo[c]) for c in ("titulo", "nota", "texto", "sub", "letrero") if mo.get(c)]
         fuera += [(f"momento {tramo[0]['k'] + 1}, evento", e["texto"]) for e in tramo[0]["g"].get("eventos", [])]
     return fuera

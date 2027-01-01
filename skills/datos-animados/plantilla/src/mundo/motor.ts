@@ -171,7 +171,8 @@ vec2 paso(vec2 q, vec3 p, vec3 f, float es) {
 /** Los suelos, pintados por dónde caen en el mundo: así un plano estirado no estira su dibujo. */
 const SUELOS: Record<string, string> = {
   tierra: `vec2 pt = vSuyo.xz + vSuyo.y * vec2(0.8, -0.7); vec4 grano = texture2D(uRuido, pt * 0.05); vec4 gr2 = texture2D(uRuido, pt.yx * 0.0071); vec4 gr3 = texture2D(uRuido, pt * 0.19 + 0.3);
-diffuseColor.rgb *= vTinte * (0.55 + 0.5 * grano.a + 0.35 * gr3.g) * (0.6 + 0.8 * gr2.r); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.07, 0.8), smoothstep(0.45, 0.65, gr2.a));`,
+diffuseColor.rgb *= vTinte * (0.55 + 0.5 * grano.a + 0.35 * gr3.g) * (0.6 + 0.8 * gr2.r); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.07, 0.8), smoothstep(0.45, 0.65, gr2.a));
+if (vAz > 1.5) { float fr = sin(pt.x * 0.6283); float an = fwidth(pt.x) * 0.63; diffuseColor.rgb *= mix(0.86, 1.16, smoothstep(-0.12 - an, 0.12 + an, fr)); } // un prado recién cortado, en franjas`,
   asfalto: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.11); vec4 gr2 = texture2D(uRuido, pt.yx * vec2(0.004, 0.019)); vec4 gr3 = texture2D(uRuido, pt * 0.9);
 diffuseColor.rgb *= vTinte * (0.72 + 0.2 * gr3.b + 0.3 * grano.g) * (0.75 + 0.5 * gr2.r);`,
   losa: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.07); vec4 gr2 = texture2D(uRuido, pt.yx * 0.009); vec2 cu = pt / 1.6; vec2 an = fwidth(cu); vec2 jb = abs(fract(cu) - 0.5);
@@ -180,7 +181,7 @@ float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); diffuseCo
   cultivo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.09); vec4 gr2 = texture2D(uRuido, pt.yx * 0.011); float cu = (vAz > 0.5 ? pt.x : pt.y) * 0.62 + (grano.r - 0.5) * 0.35; float an = fwidth(cu);
 float raya = mix(smoothstep(0.1, 0.42, abs(fract(cu) - 0.5)), 0.55, smoothstep(0.15, 0.5, an)); diffuseColor.rgb *= mix(vec3(0.42, 0.3, 0.19), vTinte, raya) * (0.6 + 0.55 * grano.a) * (0.72 + 0.55 * gr2.r);`,
 };
-const PIEZA = "vec4 grano = texture2D(uRuido, vec2(vSuyo.x + vSuyo.z * 0.7, vSuyo.y + vSuyo.z * 0.3) * 0.11 + vAz);\ndiffuseColor.rgb *= vTinte * (0.9 + 0.2 * mix(grano.r, grano.g, 0.4));";
+const PIEZA = "vec4 grano = texture2D(uRuido, vec2(vSuyo.x + vSuyo.z * 0.7, vSuyo.y + vSuyo.z * 0.3) * 0.11 + vAz);\ndiffuseColor.rgb *= vTinte * (0.9 + 0.2 * mix(grano.r, grano.g, 0.4));\nif (vAz < -0.5 && vP.y > 9.5) diffuseColor.rgb = vec3(0.13, 0.15, 0.19);";
 
 export type Clase = "pieza" | "gente" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo";
 export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
@@ -203,9 +204,11 @@ ${SUELOS[clase] ?? PIEZA}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vP.z + (grano.a - 0.5) * 0.16, 0.05, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vP.w;")
       .replace("#include <emissivemap_fragment>", `
-if (vP.y > 9.5) totalEmissiveRadiance += vTinte * (vP.y - 10.0) * mix(0.4, 1.0, uNoche);
+// vAz: -1, apagado del todo; de 2 a 3, todo encendido.
+if (vAz < -0.5) {}
+else if (vP.y > 9.5) totalEmissiveRadiance += vTinte * (vP.y - 10.0) * mix(0.4, 1.0, uNoche);
 else if (vP.y > 0.0) { float id = floor(vP.y * 1000.0 + 0.5); vec3 q = mod(id, 100.0) < 0.5 ? floor(vSuyo * 0.62 + 0.31) : vec3(id, 0.0, 0.0); float h = fract(sin(dot(q, vec3(12.98, 78.23, 37.7)) + vAz * 91.7) * 43758.5);
-  float enc = vP.y > 1.5 ? 1.0 : smoothstep(0.0, 0.08, uNoche * 0.66 - h); totalEmissiveRadiance += (vP.y > 1.5 ? vTinte : mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.6, 0.24), fract(h * 7.0))) * enc * vP.y * mix(0.8, 1.0, uNoche) * 1.25; }`);
+  float enc = vP.y > 1.5 || vAz > 1.5 ? 1.0 : smoothstep(0.0, 0.08, uNoche * 0.66 - h); totalEmissiveRadiance += (vP.y > 1.5 ? vTinte : mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.6, 0.24), fract(h * 7.0))) * enc * vP.y * mix(0.8, 1.0, uNoche) * 1.25; }`);
     if (clase === "luz") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float lz = max(0.0, 1.0 - length(vSuyo.xz) * 2.0); gl_FragColor = vec4(vTinte * lz * lz * uNoche * 0.5, 1.0);").replace("#include <fog_fragment>", "");
   };
   // El charco de luz de un farol en el suelo: solo se ve de noche.

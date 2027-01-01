@@ -102,7 +102,8 @@ def quietos(tramos: list, guion: list[str]) -> list[str]:
         if forma in ("cifra", "tarjeta") and s > 9:
             fuera.append(f"momento {k + 1} («{mo['palabra']}»): la {forma} se quedaría unos {s:.0f} s quieta. "
                          "Hasta 8: pon otra forma en medio")
-        elif s < 1.6 and "g" in mo and mo is not momentos[-1]:
+        # Una cifra nueva en el mismo letrero se lee de un golpe.
+        elif s < (0.6 if mo.get("cambio") else 1.6) and "g" in mo and mo is not momentos[-1]:
             fuera.append(f"momento {k + 1} («{mo['palabra']}»): dura unos {s:.1f} s y no da tiempo a leerlo: júntalo con el siguiente")
     return fuera
 
@@ -134,7 +135,7 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
     idioma = doc.get("idioma", "es-419")
     if idioma in director.FIJOS:
         textos = [("el guion", guion)] + montaje.textos_de(doc, tramos)
-        errores += cifras.errores_de(textos, tabs, doc.get("cuentas") or [], idioma)
+        errores += cifras.errores_de(textos, tabs, doc.get("cuentas") or [], idioma, montaje.contadas(tramos))
     parar(errores)
     return doc, tramos, paises, formato
 
@@ -205,6 +206,11 @@ def dibujar(raiz: Path, salida: Path, composicion: str, *mas: str) -> None:
                     "--color-space=bt709", *mas], cwd=raiz, check=True)
 
 
+def calidad(edicion: dict) -> tuple[str, ...]:
+    """Las opciones de `render.cjs` de un video del mundo: la escena en 3D va repartida entre varios navegadores."""
+    return ("--navegadores=auto",) if edicion.get("mundo") else ()
+
+
 def portada(raiz: Path, doc: dict, edicion: dict, ia: Path | None) -> Path:
     """`portada.png` (y su portada.json): la que hizo la IA si llegó, la que dejó el usuario, o la del estilo con sus datos."""
     png, ficha = raiz / "portada.png", raiz / "portada.json"
@@ -219,7 +225,7 @@ def portada(raiz: Path, doc: dict, edicion: dict, ia: Path | None) -> Path:
         return png  # la puso el usuario, o el agente a mano: se queda
     else:
         tmp = raiz / "out" / "_portada.mp4"
-        dibujar(raiz, tmp, "Portada", "--crf=4")
+        dibujar(raiz, tmp, "Portada", "--crf=4", *(["--navegadores=1"] if edicion.get("mundo") else []))
         ffmpeg("-i", str(tmp), "-frames:v", "1", "-update", "1", str(png))
         tmp.unlink(missing_ok=True)
     aspecto = doc.get("aspecto", "noche")
@@ -304,7 +310,7 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     reloj.paso("render…")
     comprobar_disco(raiz)
     mudo, final = out / f"_{nombre_de(raiz)}-video.mp4", out / f"{nombre_de(raiz)}.mp4"
-    dibujar(raiz, mudo, "Datos", "--concurrency=66%", "--crf=18", "--x264-preset=veryfast")
+    dibujar(raiz, mudo, "Datos", *(calidad(edicion) or ("--concurrency=66%",)), "--crf=18", "--x264-preset=veryfast")
     ffmpeg("-i", str(mudo), "-i", str(sonido), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
            "-ar", "48000", "-movflags", "+faststart", str(final))
     mudo.unlink()

@@ -553,7 +553,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
         y_unidad = bajo_titulo + 20
         escala = M.dice_escala(g, idioma) if en_mundo else ""
         if forma == "tarjeta":
-            hueco = letras.hueco_tarjeta(m.v)
+            hueco = letras.hueco_apertura(tramo[0]["texto"], m.v) if en_mundo else letras.hueco_tarjeta(m.v)
             tam, renglones, _ = letras.cabe(tramo[0]["texto"], hueco[0], hueco[1], titular, hueco[2])
             alto_1 = len(renglones) * tam * 1.06
             y_1 = m.arriba if m.v else round(max(130, (alto - 200 - alto_1) / 2))
@@ -566,7 +566,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             if con_reloj:
                 # El año, a la altura del título, y su pista bajo la unidad.
                 bajo_titulo = max(bajo_titulo, m.arriba + 104)
-            y_unidad = bajo_titulo + 14
+            y_unidad = bajo_titulo + (22 if en_mundo else 14)
             y = y_unidad + round(_renglones(unidad, letras.hueco_unidad(True), "inter-700", letras.FIJA) * 43.2) + 22
             if con_reloj:
                 reloj = {"x": 920, "y": bajo_titulo - 8, "tam": 130, "derecha": True, "pista": {"x": 80, "y": y - 4, "w": 840}}
@@ -619,10 +619,9 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                 cajas.append([m.x, m.y_nota or piso - round(notas * 43.2), letras.hueco_nota(m.v)[0], round(notas * 43.2)])
             cajas.append([80 if m.v else 310, m.y_subtitulo, 840 if m.v else 1300, math.ceil(m.tam_subtitulo * 1.2)])
             color = _pinta([f["id"] for f in g["filas"]], de) if forma_de(g) else {}
-            t = M.toma(g, tramo[0].get("texto") or "", idioma, [a for a, _ in momentos], f1, zona, cajas, m.v, sale["mundo"]["semilla"] + n, color, capa)
+            t = M.toma(g, tramo[0].get("texto") or "", idioma, [a for a, _ in momentos], f1, zona, cajas, m.v, sale["mundo"]["semilla"] + n, color, capa, tramo)
             sale["mundo"]["tomas"].append(t)
-            if t.get("cuenta"):
-                golpes.append((t["cuenta"][1] / FPS, "click_1", 0.1))
+            golpes += [(f / FPS, que, v) for f, que, v in M.golpes(t)]
             if escala:
                 html = _bloque(escala, "da-escala", m.x, letras.hueco_unidad(m.v), "inter-700", entra("aparece 0 12"), y=y_escala, minima=letras.FIJA)[0]
                 _capa(sale, f0, f1, _justa(html, escala, letras.hueco_unidad(m.v)), "texto", 20)
@@ -630,6 +629,8 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             html, _ = _bloque(tramo[0]["texto"], "da-tarjeta-1", m.x, hueco, titular, entra("sube 0 14"), y=y_1)
             if en_mundo:
                 html = _firme(html, tramo[0]["texto"], hueco, titular, letras.MINIMA)
+                if clave := tramo[0].get("destaca"):
+                    html = html.replace(esc(clave) + "", f'<span class="da-clave">{esc(clave)}</span>', 1)
             else:
                 html = html.replace(f"width:{hueco[0]}px", f"width:{letras.holgado(tramo[0]['texto'], hueco, titular, letras.MINIMA)}px", 1)
             if tramo[0]["sub"]:
@@ -648,8 +649,8 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             if mo["nota"]:
                 _capa(sale, a, b, _bloque(mo["nota"], "da-nota", m.x, letras.hueco_nota(m.v), "inter-700", "sube 10 14" if a else "", y=m.y_nota or piso - round(notas * 43.2), minima=letras.FIJA, sale=5 if b < f1 else 0)[0], "texto", 20)
         if unidad:
-            _capa(sale, f0, f1, _bloque(unidad, "da-unidad", m.x, letras.hueco_unidad(m.v), "inter-700", entra("aparece 0 12"),
-                                        y=y_unidad, minima=letras.FIJA)[0], "texto", 20)
+            html = _bloque(unidad, "da-unidad", m.x, letras.hueco_unidad(m.v), "inter-700", entra("aparece 0 12"), y=y_unidad, minima=letras.FIJA)[0]
+            _capa(sale, f0, f1, _justa(html, unidad, letras.hueco_unidad(m.v)) if en_mundo else html, "texto", 20)
         if ts:
             html = _bloque(fuente, "da-fuente", m.x, letras.hueco_fuente(m.v), "inter-700", entra("aparece 0 8"), y=m.y_fuente(en_fuente), minima=letras.FIJA)[0]
             if en_mundo:

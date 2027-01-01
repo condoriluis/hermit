@@ -99,6 +99,12 @@ def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:
     return (840, 116, 5) if vertical else (1060, 124, 4)
 
 
+def hueco_apertura(texto: str, vertical: bool) -> tuple[int, int, int]:
+    """Una tarjeta sobre el lugar: hasta tres renglones enormes; lo más largo, como en los demás aspectos."""
+    grande = (840, 176, 3) if vertical else (1060, 168, 3)
+    return grande if cabe(texto, *grande[:2], "archivo", 3)[2] else hueco_tarjeta(vertical)
+
+
 def hueco_sub(vertical: bool) -> tuple[int, int, int]:
     return (840, 42, 3) if vertical else (1000, 42, 2)
 

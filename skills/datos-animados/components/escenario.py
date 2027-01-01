@@ -33,13 +33,13 @@ OBJETOS = {
     "arbol": ("árbol", "tree", TIERRA, 400), "moneda": ("moneda", "coin", TIERRA, 1000),
     "billete": ("billete", "bill", TIERRA, 1000), "telefono": ("teléfono", "phone", TIERRA, 300),
     "foco": ("foco", "light bulb", TIERRA, 300), "refrigerador": ("refrigerador", "fridge", TIERRA, 300),
-    "antena": ("antena", "antenna", TIERRA, 60),
+    "antena": ("antena", "antenna", TIERRA, 60), "molino": ("molino", "wind turbine", ("campo",), 60),
 }
 FORMAS = ("paisaje", "multitud", "grupos", "escala")
 CAMPOS = {
     "paisaje": set(),
-    "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de", "con"},
-    "grupos": {"tabla", "filas", "periodo", "objeto", "cada"},
+    "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de", "con", "letrero"},
+    "grupos": {"tabla", "filas", "periodo", "objeto", "cada", "de"},
     "escala": {"tabla", "filas", "periodo", "objeto", "cada"},
 }
 # Lo que dibuja el lugar por sí mismo: las demás formas van sobre él, quieto y oscuro.
@@ -225,6 +225,16 @@ def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal) -> dict |
             return None
         b |= {"n": n, "de": de}
         g |= {"justa": _justa(ideal, n)}
+        if not una:
+            if de * len(vs) > tope:
+                mal(f"serían {de * len(vs)} {que} y caben hasta {tope}: baja `de`")
+                return None
+            for q, x in zip(bloques, vs):
+                suyas = x / 100 * de if "%" in t["unidad"] + t["despues"] else x
+                if not _justa(suyas, round(suyas)) or not 1 <= suyas <= de:
+                    mal(f"{_n(x)} no son cosas enteras de {de}: al comparar, cada fila sale justa. Cambia `de` o usa `cada`")
+                    return None
+                q |= {"n": round(suyas), "de": de}
     elif por is not None:
         if not _numero(por, 2) or por > (POR_LANCHA if objetos[0] == "lancha" else 12):
             mal(f"`por` es cuántas van juntas: de 2 a {POR_LANCHA if objetos[0] == 'lancha' else 12}")
@@ -246,6 +256,30 @@ def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal) -> dict |
         g |= {"cada": cada or 1, "justa": r[1]}
     g |= {"filas": filas, "bloques": bloques, "objetos": objetos, **({"fila": ids[0]} if una else {})}
     return g | ({"con": con_de(mo, g, lugar, mal)} if una else {})
+
+
+def cambio(crudo: dict, g: dict, lugar: str, mal) -> dict | None:
+    """Lo que trae un momento que sigue en una `multitud`: otra fila, contada con las mismas cosas, o lo que dice el letrero."""
+    if crudo.get("fila") is None:
+        return None
+    b, t = g["bloques"][0], g["tabla"]
+    if not b.get("de"):
+        mal("cambiar de `fila` sin otra `forma` va en una multitud con `de`: las mismas cosas, y cambian las que cuentan")
+        return None
+    otra = abre({"tabla": t["id"], "fila": crudo["fila"], "objeto": b["objeto"], "de": b["de"], "periodo": t["periodos"][g["p"]] if t["periodos"] else None},
+                "multitud", {t["id"]: t}, lugar, lambda _mo, _t: g["p"], mal)
+    return otra and {"g": otra, "n": otra["bloques"][0]["n"], "fila": otra["filas"][0]}
+
+
+LETRERO_MAX = 12
+
+
+def error_de_letrero(texto: str) -> str | None:
+    anchos, _ = letras.tabla("archivo")
+    if len(texto) > LETRERO_MAX:
+        return f"`letrero` se lee en medio segundo: hasta {LETRERO_MAX} letras («{texto}» tiene {len(texto)})"
+    raras = [c for c in texto.upper() if c not in anchos and c not in " −"]
+    return f"`letrero` lleva letras que no se pueden levantar en la escena: {' '.join(raras)}" if raras else None
 
 
 def cifra_de(g: dict, texto: str, idioma: str) -> tuple[str, dict | None]:
@@ -330,20 +364,55 @@ def valor_de(f: dict, g: dict) -> str:
     return T.escribe(v, T.limpio(v, g["tabla"]))
 
 
-PLANO_MAX = 150
+# Lo más y lo menos que dura un plano, en cuadros: cada idea, de dos a cuatro segundos.
+PLANO_MAX = 112
+PLANO_MIN = 54
 CERCA = {"persona": 44}
 
 
-def planos(g: dict, entradas: list[int], f1: int, semilla: int) -> list[dict]:
-    """Los planos de una toma: cambia con cada momento y nunca se queda más de cinco segundos. Lo de cerca es breve, va en
-    medio y nunca mientras se cuenta; el último enseña la cifra."""
+def _cortes(entradas: list[int], f1: int) -> list[int]:
+    """Dónde cambia el plano: en los momentos, si el de antes ya se vio, y en medio de lo que dura de más."""
+    sale = [entradas[0]]
+    for x in entradas[1:]:
+        if x - sale[-1] >= PLANO_MIN and f1 - x >= PLANO_MIN:
+            sale.append(x)
+    return [round(a + (b - a) * i / n) for a, b in zip(sale, [*sale[1:], f1]) for n in [math.ceil((b - a) / PLANO_MAX)] for i in range(n)]
+
+
+def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str | None] | None = None) -> list[dict]:
+    """Los planos de una toma: cada dos a cuatro segundos, otra idea. Casi todo se ve desde en medio, a la altura de quien pasa
+    (`calle`), y desde arriba solo cuando la cuenta ya está completa. Lo de cerca es breve y nunca mientras se cuenta."""
     r = random.Random(semilla)
-    cortes = []
-    for a, b in zip(entradas, [*entradas[1:], f1]):
-        n = max(1, math.ceil((b - a) / PLANO_MAX))
-        cortes += [round(a + (b - a) * i / n) for i in range(n)]
+    cortes = _cortes(entradas, f1)
     forma, bloques = g["forma"], g.get("bloques") or []
     una = forma == "multitud"
+    if cabe_calle(g) and any(focos or []):
+        # Quien cuenta dice de quién habla: se camina entre las suyas en ese momento, y lo demás se ve desde arriba.
+        ids, lado = [b["id"] for b in bloques], r.choice((1, -1))
+        fuera = []
+        for foco, a, b in zip(focos or [], entradas, [*entradas[1:], f1]):
+            n = math.ceil((b - a) / PLANO_MAX)
+            for i in range(n):
+                calle = {"tipo": "calle", "grupo": ids.index(foco)} if foco and (not i or i == n - 1 > 1) else {"tipo": "general" if len(fuera) % 2 == 0 else "alto"}
+                fuera.append({"f0": round(a + (b - a) * i / n), "lado": lado, **calle})
+                lado = -lado
+        return fuera
+    if cabe_calle(g):
+        lado = r.choice((1, -1))
+        # Con un solo plano, el que cuenta. Con más, se entra por la calle y se sube a contar.
+        giros = [["calle", "alto", "calle", "bajo"], ["calle", "general", "calle", "alto"]][r.randrange(2)] if una else [*["calle"] * min(len(bloques), len(cortes) - 1), "general", "alto"]
+        if len(cortes) < 2:
+            giros = ["alto", "general"]
+        fuera = []
+        for i, (a, b) in enumerate(zip(cortes, [*cortes[1:], f1])):
+            breve = CERCA.get(bloques[0]["objeto"], 48)
+            if una and i >= 2 and a not in entradas and bloques[0]["n"] >= 8 and b - a >= breve + 50 and not any(p["tipo"] == "cerca" for p in fuera):
+                fuera.append({"f0": a, "tipo": "cerca", "lado": lado})
+                a += breve
+            tipo = giros[i % len(giros)] if una or i < len(giros) else giros[-2 + i % 2]
+            fuera.append({"f0": a, "tipo": tipo, "lado": lado, **({"grupo": i} if tipo == "calle" and not una else {})})
+            lado = -lado
+        return fuera
     tipos = ["general", "bajo", "alto"] if una or forma == "cifra" else ["general", "alto"]
     r.shuffle(tipos)
     lado = r.choice((1, -1))
@@ -356,6 +425,27 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int) -> list[dict]:
             a += breve
         fuera.append({"f0": a, "tipo": tipos[i % len(tipos)], "lado": lado})
         lado = -lado
+    return fuera
+
+
+def cabe_calle(g: dict) -> bool:
+    """Si se puede estar en medio de lo que se cuenta: varias filas de lo mismo. A escala, cada cosa se ve mejor entera."""
+    return g["forma"] in ("multitud", "grupos") and not g.get("con") and min(b.get("de") or b["n"] for b in g["bloques"]) >= 6 and "persona" not in g["objetos"] or \
+        g["forma"] == "multitud" and not g.get("con") and g["objetos"][0] == "persona" and (g["bloques"][0].get("de") or g["bloques"][0]["n"]) >= 30
+
+
+def _letreros(g: dict, tramo: list[dict], entradas: list[int], ps: list[dict]) -> list[dict]:
+    """Lo que dice el letrero de los planos de calle: la cifra o la palabra del momento y, encima, de quién es."""
+    if g["forma"] == "grupos":
+        return [{"f": p["f0"], "grande": valor_de(g["filas"][p["grupo"]], g), "chico": g["filas"][p["grupo"]]["nombre"].upper(), "grupo": p["grupo"]}
+                for p in ps if p["tipo"] == "calle"]
+    fuera, fila = [], g["filas"][0]
+    for mo, a in zip(tramo, entradas):
+        fila = (mo.get("cambio") or {}).get("fila") or fila
+        dice = mo.get("letrero") or (valor_de(fila, g) if g["bloques"][0].get("de") else None)
+        este = {"f": a, "chico": "" if mo.get("letrero") else fila["nombre"].upper(), **({"grande": dice.upper()} if dice else {})}
+        if not fuera or {**este, "f": 0} != {**fuera[-1], "f": 0}:
+            fuera.append(este)
     return fuera
 
 
@@ -380,11 +470,11 @@ def ancha(caja: list[int], vertical: bool) -> list[int]:
 
 
 def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: dict, textos: list[list[int]], vertical: bool,
-         semilla: int, colores: dict[str, int], rotulos: str = "") -> dict:
+         semilla: int, colores: dict[str, int], rotulos: str = "", tramo: list[dict] | None = None) -> dict:
     """Una toma de la escena: lo que se ve, desde dónde, y los huecos que le dejan los textos."""
     f0, forma = entradas[0], g["forma"]
     caja = [zona[c] for c in "xywh"]
-    t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla),
+    t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla, [(mo.get("enfoca") or [None])[0] for mo in tramo or []]),
          "bloques": [{**b, "color": colores.get(b["id"], i)} for i, b in enumerate(g.get("bloques") or [])],
          "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {})}
     if forma not in EN_ESCENA:
@@ -396,9 +486,32 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
             t["cuenta"] = [f0 + 4, min(f1 - 1, f0 + 34)]
     if t["bloques"]:
         t["cuenta"] = list(cuenta(g, f0, t["planos"], f1))
+    if any(p["tipo"] == "calle" for p in t["planos"]):
+        t["letreros"] = _letreros(g, tramo or [{}], entradas, t["planos"])
+        t["anchos"] = anchos_de("".join(x["chico"] + x.get("grande", "") for x in t["letreros"]))
+    cambios = [{"f": a, "n": mo["cambio"]["n"], "texto": cifra_de(mo["cambio"]["g"], "", idioma)[0]} for mo, a in zip(tramo or [], entradas) if mo.get("cambio")]
+    if cambios:
+        t["cambios"] = cambios
+        t["cifra"]["anchos"] |= anchos_de("".join(c["texto"] for c in cambios))
     if forma in ("grupos", "escala"):
         t |= {"rotulo": list(rotulo_de(g, vertical)), "rotulos": rotulos}
     return t
+
+
+def golpes(t: dict) -> list[tuple[int, str, float]]:
+    """Lo que suena en una toma: cada tanda que llega, la cuenta completa, el letrero que cae y el que se voltea."""
+    fuera = []
+    if t.get("cuenta"):
+        a, b = t["cuenta"]
+        n = min(12, max(1, (b - a) // 6), sum(q.get("de") or q["n"] for q in t["bloques"]) or 12)
+        fuera += [(round(a + (b - a) * (i / n) ** 1.15), "tick_1", 0.05) for i in range(n)] + [(b, "click_1", 0.1)]
+    vistos = set()
+    for p in t["planos"]:
+        if p["tipo"] == "calle" and p.get("grupo") not in vistos:
+            vistos.add(p.get("grupo"))
+            if t["f0"]:
+                fuera.append((p["f0"] + 6, "impact_1", 0.05))
+    return fuera + [(c["f"] + 4, "click_1", 0.09) for c in t.get("cambios", [])]
 
 
 def de_portada(doc: dict, tomas: list[dict], vertical: bool) -> dict:
@@ -408,6 +521,6 @@ def de_portada(doc: dict, tomas: list[dict], vertical: bool) -> dict:
     zona = [100, 880, 860, 620] if vertical else [640, 40, 610, 640]
     marco = [40, 880, 1000, 660] if vertical else [620, 40, 650, 660]
     titulo = [120, 310, 740, 550] if vertical else [60, 60, 560, 600]
-    t = {c: v for c, v in mejor.items() if c not in ("cuenta", "velo", "rotulo", "rotulos")}
+    t = {c: v for c, v in mejor.items() if c not in ("cuenta", "letreros", "cambios", "velo", "rotulo", "rotulos")}
     return {**doc, "hora": [doc["hora"][0]] * 2, "tomas": [{**t, "f0": 0, "f1": 2, "zona": zona, "marco": marco, "textos": [titulo],
             "planos": [{"f0": 0, "tipo": "general", "lado": 1}]}]}
