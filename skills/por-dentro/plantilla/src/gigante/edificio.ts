@@ -167,7 +167,7 @@ function calleQueMira({ m, t, T }: Ctx<Edificio>, calma: boolean): Mirada {
   for (let k = 0; k < 7; k++) m.gente({ i: k + 12, x: -15 + k * 5 + azar(k, 1) * 2, y: 0.2, z: 13 + azar(k, 2) * 3, ry: (azar(k, 3) - 0.5) * 2, gesto: calma ? "pie" : (["sorpresa", "equilibra"] as const)[k % 2] }, T + k);
   if (calma) m.aves(T, [-8, 44, -6], 22, 2);
   const u = viaje(t / 2.5);
-  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, ancha: { corre: [0.16, 0.2] }, hora: calma ? 1.05 : 0.88, sol: calma ? [-148, 20] : [-136, 26], r: 46, centro: [0, 12, 10], cerca: 0.3 });
+  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, corre: [0, 0.24], gira: { eje: [0.3, 1, 20] }, ancha: { corre: [0.16, 0.2] }, hora: calma ? 1.05 : 0.88, sol: calma ? [-148, 20] : [-136, 26], r: 46, centro: [0, 12, 10], cerca: 0.3 });
 }
 
 /** La orilla de la torre, su junta abierta y la regla: se corre lo que dice el hecho. `zapatos`: ese mismo hueco, medido a zapatos. */
@@ -201,11 +201,11 @@ function junta({ m, t, T, valor }: Ctx<Edificio>, zapatos: boolean): Mirada {
     m.mas("losa", mat(c, 0.215, Z, 0, [valor + 0.5, 0.03, 0.27]), "#a8683a");
     const n = Math.max(1, Math.floor(valor / 0.3 + 1e-6));
     for (let i = 0; i < n; i++) { const d = t - 0.12 - i * 0.45; if (d < 0) continue; const alto = d < 0.2 ? 0.45 * (1 - (d / 0.2) ** 2) : 0.03 * Math.max(0, Math.sin((d - 0.2) * 22)) * Math.exp(-9 * (d - 0.2)); m.mas("zapato", mat(i * 0.3, 0.23 + alto, Z, 0, [1, 1, 1.1], 0, d < 0.2 ? 0.25 : 0), i % 2 ? "#1f8f9a" : "#e2401f"); m.polvo(d - 0.2, [i * 0.3 + 0.15, 0.24, Z + 0.1], 7, 0.08, "#e0cfae", i * 9, 0.5); }
-    return mira(mas([c + lerp(0.34, 0.16, k), lerp(1.3, 1.16, k), FRENTE + lerp(1.62, 1.44, k)], pulso(T, 0.004)), [c - 0.01, 0.17, FRENTE - 0.16], 44, { ancha: { fov: 31, corre: [0.24, 0.14] }, hora: 0.85, sol: [142, 34], r: 4, centro: [c, 0, FRENTE], cerca: 0.05, foco: [1.75, 4] });
+    return mira(mas([c + lerp(0.34, 0.16, k), lerp(1.3, 1.16, k), FRENTE + lerp(1.62, 1.44, k)], pulso(T, 0.004)), [c - 0.01, 0.17, FRENTE - 0.16], 44, { ancha: { fov: 31, corre: [0.24, 0.14] }, hora: 0.85, sol: [142, 34], r: 4, centro: [c, 0, FRENTE], cerca: 0.05, foco: [1.75, 4], gira: { da: [-0.24, 0.2] } });
   }
   m.gente({ i: 4, x: hueco + 0.3, y: 0.12, z: FRENTE - 1.15, ry: -0.3, gesto: "sorpresa" }, T);
   const l = 0.55 + valor * 1.1;
-  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.37, 0.31, k), FRENTE - 0.7], 53, { ancha: { fov: 31, corre: [0.2, 0.28] }, hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
+  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.37, 0.31, k), FRENTE - 0.7], 53, { ancha: { fov: 31, corre: [0.2, 0.28] }, hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1, gira: { da: [-0.3, -0.16] } });
 }
 
 export const VISTAS: Vistas<Edificio> = {
@@ -297,7 +297,7 @@ export const VISTAS: Vistas<Edificio> = {
     for (const [i, x] of [[4, -14.8], [11, 15.3], [10, 17.4]] as const) m.gente({ i, x: x + s, y: 0.32, z: 7, ry: x < 0 ? 0.5 : -0.5, gesto: "equilibra" }, T + i);
     m.mas("auto1", mat(-19 + s, 0.32, 4.4, Math.PI / 2), "#2f6fe0"); m.mas("auto0", mat(22 + s, 0.32, 4.4, -Math.PI / 2), "#f3eedd");
     const k = viaje(t / 2.5);
-    const v = mira(mas([lerp(-11.5, -9.5, k), lerp(1.4, 0.6, k), lerp(32, 29, k)], pulso(T, 0.04)), [lerp(-7.6, -6.6, k), -0.8, 0], 50, { ...DIA, sol: [-164, 32], expo: 1.1, r: 30, centro: [0, -1, 4], cerca: 0.5 });
+    const v = mira(mas([lerp(-11.5, -9.5, k), lerp(1.4, 0.6, k), lerp(32, 29, k)], pulso(T, 0.04)), [lerp(-7.6, -6.6, k), -0.8, 0], 50, { ...DIA, sol: [-164, 32], expo: 1.1, r: 30, centro: [0, -1, 4], cerca: 0.5, gira: { da: [0.42, -0.2] } });
     const d = Math.sign(sismo(T + 0.05) - sismo(T - 0.05)) || 1;
     for (const x of [-16.5, -5.5, 5.5, 16.5]) { m.mas("flecha", mat(x + s + d * 0.6, -6.6, 10.5, 0, [1, 1.3, 1], 0, d > 0 ? Math.PI / 2 : -Math.PI / 2), FUERZA); m.resplandor(v, [x + s, -6.6, 11], 5, "#ff9a1e", 0.3); }
     return v;
@@ -347,7 +347,7 @@ export const VISTAS: Vistas<Edificio> = {
     pon("balcon", mat(0, -3.5, 3.4), undefined);
     for (const [i, px, g, r] of [[6, -2.5, "senala", 2.6], [16, -0.6, "sorpresa", 3.3], [10, 1.5, "celebra", 2.9], [4, 3, "sorpresa", 3.6]] as const) m.gente({ i, x: px, y: -3.5, z: 3.3, ry: r, gesto: g, hacia: [0.3, 0.6], en: M }, T);
     const k = viaje(t / 2.5);
-    const v = mira(mas([lerp(-2.6, -1.2, k), A0 + lerp(-0.4, 0.4, k), lerp(18.5, 16.5, k)], pulso(T, 0.03)), [0.45 * w, A0 + 0.9, -2], 56, { hora: 0.95, expo: 1.1, sol: [-150, 24], r: 20, centro: [0, A0, 0], cerca: 0.3 });
+    const v = mira(mas([lerp(-2.6, -1.2, k), A0 + lerp(-0.4, 0.4, k), lerp(18.5, 16.5, k)], pulso(T, 0.03)), [0.45 * w, A0 + 0.9, -2], 56, { hora: 0.95, expo: 1.1, sol: [-150, 24], r: 20, centro: [0, A0, 0], cerca: 0.3, gira: { da: [-0.26, -0.13] } });
     m.resplandor(v, P(c[0], c[1], c[2] + 2.6), 7, "#ffb04a", 0.22);
     return v;
   },
@@ -386,7 +386,7 @@ export const VISTAS: Vistas<Edificio> = {
     }
     for (let i = 0; i < 40; i++) { const d = (t + azar(i, 4)) % 1.1; m.mas("cascote", mat(-29 + azar(i, 5) * 10, Math.max(0.2, 3 + azar(i, 6) * 7 - 4.9 * d * d * 1.6), 18.4 + azar(i, 7) * 0.7, i + d * 5, 0.05 + 0.09 * azar(i, 8)), i % 3 ? "#b85a3c" : "#d9c6ae"); }
     const k = viaje(t / 1.8);
-    return mira(mas([lerp(-12.5, -14, k), lerp(2.2, 2.6, k), lerp(37, 34.5, k)], pulso(T, 0.06)), [-21.6, lerp(7.4, 7.2, k), 17], 56, { ...DIA, sol: [-128, 40], r: 30, centro: [-23, 5, 18], cerca: 0.2 });
+    return mira(mas([lerp(-12.5, -14, k), lerp(2.2, 2.6, k), lerp(37, 34.5, k)], pulso(T, 0.06)), [-21.6, lerp(7.4, 7.2, k), 17], 56, { ...DIA, sol: [-128, 40], r: 30, centro: [-23, 5, 18], cerca: 0.2, gira: { da: [0.38, -0.2] } });
   },
   derrumbe: ({ m, t, T }) => {
     m.ladrillo(-24, 18, 1, t + 0.1, T);
@@ -394,7 +394,7 @@ export const VISTAS: Vistas<Edificio> = {
     for (let i = 0; i < 5; i++) m.polvo(t - 0.35 - i * 0.14, [-30 + i * 3, 1, 21], 46, 5.4, "#d9c9b2", i * 31, 2.4);
     m.torre({ curva: 2 * mece(T) });
     const k = viaje(t / 2);
-    return mira(mas([lerp(-38, -36, k), lerp(5.6, 5, k), lerp(50, 47.5, k)], pulso(T, 0.05 + 0.14 * Math.exp(-2 * Math.abs(t - 0.9)))), [-20, 7.4, 14], 56, { ...DIA, sol: [-130, 36], r: 46, centro: [-20, 5, 16], cerca: 0.6 });
+    return mira(mas([lerp(-38, -36, k), lerp(5.6, 5, k), lerp(50, 47.5, k)], pulso(T, 0.05 + 0.14 * Math.exp(-2 * Math.abs(t - 0.9)))), [-20, 7.4, 14], 56, { ...DIA, sol: [-130, 36], r: 46, centro: [-20, 5, 16], cerca: 0.6, gira: { da: [-0.38, 0.16] } });
   },
   calma: (c) => calleQueMira(c, true),
 };

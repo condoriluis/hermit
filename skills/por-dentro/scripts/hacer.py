@@ -100,8 +100,9 @@ def al_dia(raiz: Path) -> None:
 
 
 def calidad(leido: dict) -> tuple[str, ...]:
-    """Las opciones de `render.cjs` de un gigante: su mundo en 3D va repartido entre varios navegadores."""
-    return ("--navegadores=auto",) if leido["aspecto"] == gigante.ASPECTO else ()
+    """Las opciones de `render.cjs` de un gigante: su mundo en 3D va repartido entre varios navegadores. Todo se mueve en todo el
+    cuadro: con lo que traen los demás, un minuto pasa de 130 MB. Así queda en la mitad y se ve igual."""
+    return ("--navegadores=auto", "--crf=22", "--x264-preset=medium") if leido["aspecto"] == gigante.ASPECTO else ()
 
 
 def anotar_fuentes(raiz: Path, leido: dict) -> None:

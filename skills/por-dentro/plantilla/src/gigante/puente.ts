@@ -289,7 +289,7 @@ export const VISTAS: Vistas<Puente> = {
     m.protagonistas(A, T, { pov: true });
     m.viento(T, en(A, [0, 3, 22]), [50, 8, 26], 14, 0.8, 26);
     const p = en(A, mas([0.36, 1.74, -0.47], pulso(T, 0.02)));
-    return mira(p, en(F.en(z0 + 30), [-1.9 + 0.5 * t, -0.6, 0]), 76, { ...TARDE, sol: [150, 20], r: 60, centro: en(A, [0, 0, 30]), cerca: 0.06 });
+    return mira(p, en(F.en(z0 + 30), [-1.9 + 0.5 * t, -0.6, 0]), 76, { ...TARDE, sol: [150, 20], r: 60, centro: en(A, [0, 0, 30]), cerca: 0.06, gira: { eje: p, da: [0.24, -0.2] } });
   },
   // entero, de lado y desde arriba
   entero: ({ m, t, T }) => {
@@ -319,7 +319,7 @@ export const VISTAS: Vistas<Puente> = {
     m.barco("lancha", -19 + t * 0.6, 12 - t * 5, Math.PI + 0.1, T, "#2f6fe0");
     const k = viaje(t / 3);
     const p: P3 = mas([lerp(-11.5, -10.8, k), y + lerp(50, 39, k), lerp(13, 10, k)], pulso(T, 0.1));
-    return mira(p, [lerp(-9.3, -8.7, k), y, lerp(0.2, 0.4, k)], 42, { hora: 0.6, sol: [-60, 38], r: 60, centro: [-4, 50, 0], cerca: 8 });
+    return mira(p, [lerp(-9.3, -8.7, k), y, lerp(0.2, 0.4, k)], 42, { hora: 0.6, sol: [-60, 38], r: 60, centro: [-4, 50, 0], cerca: 8, gira: { da: [0.24, -0.24] } });
   },
   // los dos autos en fila, de lado, sobre la misma medida
   medida: ({ m, t, T, valor }) => {
@@ -496,7 +496,7 @@ export const VISTAS: Vistas<Puente> = {
     m.puente(F);
     m.trafico(F, T, 9);
     const z0 = -60 - t * 15;
-    const v = mira(mas(F.punto(lerp(-6.5, -4.5, t / 2.5), -5.1, z0), pulso(T, 0.06)), F.punto(3.2, -3.5, z0 - 24), 66, { expo: 1.55, hora: 0.5, clima: lerp(0.35, 0, t / 2.5), sol: [-96, 16], r: 60, centro: [0, 48, z0 - 30], cerca: 0.3 });
+    const v = mira(mas(F.punto(lerp(-6.5, -4.5, t / 2.5), -5.1, z0), pulso(T, 0.06)), F.punto(3.2, -3.5, z0 - 24), 66, { expo: 1.55, hora: 0.5, clima: lerp(0.35, 0, t / 2.5), sol: [-96, 16], r: 60, centro: [0, 48, z0 - 30], cerca: 0.3, gira: { da: [0.3, -0.12] } });
     // los triángulos se prenden en fila, por los dos lados
     const x = PUENTE.medio - 0.55;
     const va = t * 60;
@@ -524,7 +524,7 @@ export const VISTAS: Vistas<Puente> = {
     m.mas("rueda", mat(-1.45, Y0 + 0.37 - h0, Z0 + z, 0, 1, z / 0.36));
     m.mas("rueda", mat(-1.45, Y0 + 0.37 - h1, Z0 + z - 2.68, 0, 1, z / 0.36));
     const k = viaje(t / 1.5);
-    return mira(mas([lerp(1.75, 1.5, k), Y0 + lerp(1.05, 1.2, k), Z0 + lerp(3.9, 3.7, k)], pulso(T, 0.012)), [-1.5, Y0 + 0.72, Z0 - 0.2], 50, { hora: 0.9, sol: [74, 24], r: 12, cerca: 0.05, centro: [-1, Y0, Z0], foco: [5, 5] });
+    return mira(mas([lerp(1.75, 1.5, k), Y0 + lerp(1.05, 1.2, k), Z0 + lerp(3.9, 3.7, k)], pulso(T, 0.012)), [-1.5, Y0 + 0.72, Z0 - 0.2], 50, { hora: 0.9, sol: [74, 24], r: 12, cerca: 0.05, centro: [-1, Y0, Z0], foco: [5, 5], gira: { da: [0.42, -0.2] } });
   },
   dientes: ({ m, t, T }) => {
     const frio = suave(1.35, 1.75, t);

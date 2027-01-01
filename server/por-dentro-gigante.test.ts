@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { cae, corre, ladea } from '../skills/por-dentro/plantilla/src/gigante/mide.ts'
+import { cae, corre, ladea, tabla } from '../skills/por-dentro/plantilla/src/gigante/mide.ts'
 import { encuadra, planoEn, reloj } from '../skills/por-dentro/plantilla/src/gigante/plan.ts'
 import { conCapas, huellaDeCapa, piezasDeTexto } from '../skills/video-base/capas/edicion.ts'
 import { rutaPython } from './medios.ts'
@@ -20,6 +20,8 @@ const GIGANTES = ['puente', 'ascensor', 'edificio'] as const
 type Cual = (typeof GIGANTES)[number]
 const FORMATOS = ['vertical', 'horizontal'] as const
 type Zona = { techo: number; piso: number }
+/** Lo más abajo que puede quedar una barbilla o una cifra: la caja de lo que se dice empieza en 1432 y en 936. */
+const TOPE = { vertical: 1432 - 26, horizontal: 936 - 15 }
 type Vista = {
   nombre: { es: string; en: string }
   dura: number
@@ -35,13 +37,22 @@ type Catalogo = {
 }
 const json = <T>(...ruta: string[]) => JSON.parse(readFileSync(join(SKILL, ...ruta), 'utf8')) as T
 const CATALOGO = json<Catalogo>('components', 'gigantes.json')
-const ZONAS = json<{ huella: string } & Record<(typeof FORMATOS)[number], Record<Cual, Record<string, Zona>>>>(
+const ZONAS = json<{ huella: string } & Record<(typeof FORMATOS)[number], Record<Cual, Record<string, Zona[]>>>>(
   'components',
   'zonas.json'
 )
 
 type Capa = { id: string; f0: number; f1: number; z: number; html: string; pieza: string; editable?: boolean }
-type Plano = { f0: number; f1: number; forma: string; vista: string; valor: number; acerca?: number; letrero?: boolean }
+type Plano = {
+  f0: number
+  f1: number
+  forma: string
+  vista: string
+  valor: number
+  acerca?: number
+  otra?: number
+  letrero?: boolean
+}
 type Armado = {
   avisos: string[]
   golpes: [number, string, number][]
@@ -232,7 +243,10 @@ test('gigante: con cualquier voz, ningún encuadre pasa de tres segundos ni se r
           if (CATALOGO.gigantes[cual].formas.regla.includes(p.vista)) assert.equal(p.forma, 'regla', q)
         }
         const veces = new Map<string, number[]>()
-        for (const p of planos) veces.set(p.vista, [...(veces.get(p.vista) ?? []), p.acerca ?? 1])
+        for (const p of planos) veces.set(p.vista, [...(veces.get(p.vista) ?? []), p.otra ?? 0])
+        for (const [v, lados] of veces)
+          for (const [i, l] of lados.entries())
+            if (i) assert.notEqual(l, lados[i - 1], `${q}: «${v}» vuelve desde el mismo lado`)
         assert.ok(veces.size >= 12, `${q}: solo ${veces.size} vistas distintas`)
       }
     })
@@ -248,7 +262,7 @@ test('gigante: nada tapa una cara ni una cifra, en los dos formatos, y cada letr
         for (const c of ed.clips.filter((x) => /pd-placa/.test(x.html))) {
           const p = ed.gigante.planos.find((x) => c.f0 >= x.f0 && c.f0 < x.f1)
           assert.ok(p?.letrero, `${cual} ${formato}: un letrero en un plano que no le deja sitio`)
-          const techo = medio + (ZONAS[formato][cual][p.vista].techo * ed.alto - medio) * (p.acerca ?? 1)
+          const techo = medio + (ZONAS[formato][cual][p.vista][p.otra ?? 0].techo * ed.alto - medio) * (p.acerca ?? 1)
           assert.ok(
             px(c.html, 'top') < techo,
             `${cual} ${formato}: «${piezasDeTexto(c.html)}» cae sobre una cara en ${p.vista}`
@@ -256,16 +270,42 @@ test('gigante: nada tapa una cara ni una cifra, en los dos formatos, y cada letr
         }
         for (const c of ed.clips.filter((x) => x.pieza === 'subtitulo'))
           for (const p of ed.gigante.planos.filter((x) => x.f0 < c.f1 && x.f1 > c.f0)) {
-            const piso = medio + (ZONAS[formato][cual][p.vista].piso * ed.alto - medio) * (p.acerca ?? 1)
-            assert.ok(
-              piso <= (formato === 'vertical' ? 1432 : 936),
-              `${cual} ${formato}: lo que se dice tapa ${p.vista}`
-            )
+            const piso = medio + (ZONAS[formato][cual][p.vista][p.otra ?? 0].piso * ed.alto - medio) * (p.acerca ?? 1)
+            assert.ok(piso <= TOPE[formato], `${cual} ${formato}: lo que se dice tapa ${p.vista}`)
           }
         for (const [, suena] of golpes) assert.ok(suenan(suena), `falta ${suena}.wav`)
         assert.ok(ed.portada.v.renglones.length && ed.portada.h.renglones.length)
       }
     })
+})
+
+test('gigante: en ninguna vista, tampoco cuando vuelve, queda una cara o una cifra bajo el subtítulo', () => {
+  for (const f of FORMATOS)
+    for (const cual of GIGANTES)
+      for (const [v, lados] of Object.entries(ZONAS[f][cual])) {
+        assert.equal(lados.length, 3, v)
+        for (const [k, z] of lados.entries())
+          assert.ok(z.piso * (f === 'vertical' ? 1920 : 1080) <= TOPE[f], `${cual} ${v}, vez ${k + 1}, ${f}: la tapa`)
+      }
+})
+
+test('gigante: cada número de una regla va en su raya, y la tabla lo lleva entero', () => {
+  const ancho = (x: string) => x.length * 0.6
+  for (const [valor, dice] of [
+    [0.03, '0 1 2 3'],
+    [0.6, '0 20 40 60'],
+    [8.4, '0 2 4 6 8']
+  ] as const) {
+    const r = tabla(valor, valor * 0.3, ancho)
+    assert.equal(r.numeros.map((n) => n.dice).join(' '), dice)
+    for (const [i, n] of r.numeros.entries()) {
+      assert.ok(Math.abs(n.x - Number(n.dice) / (valor < 1 ? 100 : 1)) < 1e-9, `${n.dice} no está en su raya`)
+      const medio = (ancho(n.dice) * r.k) / 2
+      assert.ok(n.x - medio > -r.sobra && n.x + medio < valor + r.sobra, `${n.dice} se sale de la tabla`)
+      const antes = r.numeros[i - 1]
+      if (antes) assert.ok(n.x - medio > antes.x + (ancho(antes.dice) * r.k) / 2, `${n.dice} choca con el de antes`)
+    }
+  }
 })
 
 test('gigante: lo que se ve junto a una regla llega a la medida de su hecho y no pasa de ahí', () => {
@@ -296,6 +336,11 @@ test('gigante: el plan dice qué se ve en cada cuadro, y a lo ancho le deja siti
   assert.ok(Math.abs(vuelta - Math.round(vuelta)) < 1e-9)
   const c = { pos: [0, 0, 5], mira: [0, 0, 0], fov: 50, corre: [0, 0] } as Parameters<typeof encuadra>[0]
   assert.ok(encuadra(c, { letrero: true }, 1920, 1080).corre[0] > encuadra(c, {}, 1920, 1080).corre[0])
+  // Una vista que vuelve rodea lo que mira, a la misma distancia.
+  for (const otra of [1, 2]) {
+    const q = encuadra(c, { otra }, 1080, 1920)
+    assert.ok(Math.abs(q.pos[0]) > 1 && Math.abs(Math.hypot(...q.pos) - 5) < 1e-9)
+  }
   assert.ok(encuadra(c, { acerca: 1.3 }, 1080, 1920).fov < encuadra(c, {}, 1080, 1920).fov)
 })
 

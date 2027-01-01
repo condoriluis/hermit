@@ -5,6 +5,9 @@
  */
 export type V3 = [number, number, number];
 export type Camara = { pos: V3; mira: V3; fov: number; corre: [number, number] };
+/** Cuando una vista vuelve, la cámara rodea `eje` (si no, lo que mira): lo que gira la segunda vez y la tercera, en radianes. */
+export type Giro = { eje?: V3; da?: [number, number] };
+export const GIRO: [number, number] = [0.42, -0.38];
 export type Cual = "puente" | "ascensor" | "edificio";
 export type Plano = {
   f0: number;
@@ -18,6 +21,8 @@ export type Plano = {
   clima?: number;
   /** Cuánto se cierra el lente: 1, como está; 1.3, más cerca. */
   acerca?: number;
+  /** Cuántas veces salió ya esa vista, hasta dos: vuelve desde otro lado. */
+  otra?: number;
   /** Lo que mide de verdad lo que se enseña, en metros (`medida` de su hecho). */
   valor?: number;
   /** Como una película de entonces. */
@@ -36,8 +41,11 @@ export function reloj(f: number, fps: number, dura: number): number {
 }
 
 /** La cámara de una vista, compuesta para un cuadro alto, en el que toca: a lo ancho se cierra y le deja sitio a las letras. */
-export function encuadra(c: Camara, p: Pick<Plano, "letrero" | "acerca">, ancho: number, alto: number, ancha?: Partial<Camara>): Camara {
+export function encuadra(c: Camara, p: Pick<Plano, "letrero" | "acerca" | "otra">, ancho: number, alto: number, ancha?: Partial<Camara>, gira?: Giro): Camara {
   const q = ancho > alto ? { ...c, fov: c.fov * 0.74, corre: [c.corre[0] + (p.letrero ? 0.2 : 0), c.corre[1]] as [number, number], ...ancha } : c;
   const t = Math.tan((q.fov * Math.PI) / 360) / (p.acerca ?? 1);
-  return { ...q, fov: (Math.atan(t) * 360) / Math.PI };
+  const a = p.otra ? (gira?.da ?? GIRO)[Math.min(p.otra, 2) - 1] : 0;
+  const [x, , z] = gira?.eje ?? q.mira;
+  const vuelta = (v: V3): V3 => [x + (v[0] - x) * Math.cos(a) + (v[2] - z) * Math.sin(a), v[1], z - (v[0] - x) * Math.sin(a) + (v[2] - z) * Math.cos(a)];
+  return { ...q, pos: vuelta(q.pos), mira: vuelta(q.mira), fov: (Math.atan(t) * 360) / Math.PI };
 }

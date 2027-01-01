@@ -14,8 +14,9 @@ import { bola, cilindro, conDetalle, mat, Pieza, type Grupo, type P3 } from "../
 import { montaPersonajes } from "../mundo/personajes.ts";
 import type { Quien } from "../mundo/plan.ts";
 import { brilla } from "../mundo/taller.ts";
+import { tabla } from "./mide.ts";
 import * as G from "./piezas.ts";
-import type { V3 } from "./plan.ts";
+import type { Giro, V3 } from "./plan.ts";
 import { montaReparto, ponGente } from "./reparto.ts";
 
 export const FUERZA = "#ffab1f";
@@ -26,14 +27,14 @@ export const AUTOS = ["#2f6fe0", "#f3eedd", "#ffc53a", "#26324a", "#1f9a8a", "#e
 
 /** Lo que una vista sabe: los segundos que lleva (`t`), los del video (`T`) y lo que mide de verdad lo que enseña. */
 export type Ctx<M = Gigante> = { m: M; t: number; T: number; valor: number };
-/** Lo que una vista pinta y desde dónde; `ancha`, lo que cambia de la cámara a lo ancho. */
-export type Mirada = Vistazo & { ancha?: Partial<Vistazo["cam"]> };
+/** Lo que una vista pinta y desde dónde; `ancha`, lo que cambia de la cámara a lo ancho; `gira`, cómo la rodea cuando la vista vuelve. */
+export type Mirada = Vistazo & { ancha?: Partial<Vistazo["cam"]>; gira?: Giro };
 export type Vistas<M> = Record<string, (c: Ctx<M>) => Mirada>;
-export type Luz = { expo?: number; hora?: number; dentro?: number; clima?: number; sol?: [number, number]; r?: number; cerca?: number; foco?: [number, number]; corre?: [number, number]; centro?: P3; ancha?: Mirada["ancha"] };
+export type Luz = { expo?: number; hora?: number; dentro?: number; clima?: number; sol?: [number, number]; r?: number; cerca?: number; foco?: [number, number]; corre?: [number, number]; centro?: P3; ancha?: Mirada["ancha"]; gira?: Giro };
 export const mira = (pos: P3, a: P3, fov: number, l: Luz = {}): Mirada => ({
   cam: { pos, mira: a, fov, corre: l.corre ?? [0, 0] },
   dentro: l.dentro, hora: l.hora ?? 1, clima: l.clima ?? 0, sol: l.sol ?? [60, 24], sombra: { c: l.centro ?? a, r: l.r ?? 60 }, cerca: l.cerca ?? 0.3, expo: l.expo,
-  foco: l.foco ? { d: l.foco[0], abre: l.foco[1] } : undefined, ancha: l.ancha,
+  foco: l.foco ? { d: l.foco[0], abre: l.foco[1] } : undefined, ancha: l.ancha, gira: l.gira,
 });
 /** La cámara al hombro: se mece un poco, nunca igual. */
 export const pulso = (T: number, k: number): P3 => [k * (Math.sin(T * 1.7) + 0.5 * Math.sin(T * 3.9 + 1)), k * (Math.sin(T * 2.1 + 2) + 0.4 * Math.sin(T * 4.7)), k * Math.sin(T * 1.3 + 4)];
@@ -50,15 +51,6 @@ export function tiende(a: P3, b: P3, r: number): THREE.Matrix4 {
   const d = B.clone().sub(A);
   const l = d.length();
   return new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(_y, d.normalize()), new THREE.Vector3(r, l, r));
-}
-
-/* ---------- la regla ---------- */
-
-/** Cada cuánto lleva número una regla de `valor` metros, y cómo se dice: en metros o, si mide menos de uno, en centímetros. */
-export function marcas(valor: number, decimal = ","): { cada: number; dice: string[] } {
-  const cada = [0.005, 0.01, 0.1, 0.2, 0.5, 1, 2, 5, 10].find((c) => valor / c <= 4.3) ?? 20;
-  const n = Math.floor(valor / cada + 1e-6);
-  return { cada, dice: [...Array(n + 1).keys()].map((i) => (valor < 1 ? String(Math.round(i * cada * 1000) / 10).replace(".", decimal) : String(Math.round(i * cada * 10) / 10).replace(".", decimal))) };
 }
 
 /* ---------- el mundo ---------- */
@@ -195,23 +187,19 @@ export class Gigante extends Mundo {
     }
   }
 
-  /** Una regla amarilla de `valor` metros, a lo largo de x, con su cara hacia +z. Sus números van derechos; `gira`, lo que giran. */
-  regla(M: THREE.Matrix4, valor: number, alto: number, gira = 0) {
+  /** Una regla amarilla que mide `valor` metros, a lo largo de x desde 0, con su cara hacia +z. Cada número va en su raya: la tabla
+   *  sobra un poco por las dos puntas, como en una de verdad. */
+  regla(M: THREE.Matrix4, valor: number, alto: number) {
     const pon = (id: string, q: THREE.Matrix4, c: string) => this.mas(id, M.clone().multiply(q), c);
-    const { cada, dice } = marcas(valor, this.decimal);
-    pon("losa", mat(valor / 2, 0, -0.03 * alto, 0, [valor, alto, 0.06 * alto]), "#ffcb3d");
+    const { cada, numeros, k, sobra } = tabla(valor, alto, (x) => this.ancho(x), this.decimal);
+    pon("losa", mat(valor / 2, 0, -0.03 * alto, 0, [valor + 2 * sobra, alto, 0.06 * alto]), "#ffcb3d");
     const fina = cada / 10;
     for (let i = 0; i * fina <= valor + 1e-6; i++) {
       const g = alto * (i % 10 === 0 ? 0.33 : i % 5 === 0 ? 0.24 : 0.13);
       const w = valor * (i % 10 === 0 ? 0.013 : 0.006);
-      pon("losa", mat(lim(i * fina, w / 2, valor - w / 2), alto / 2 - g / 2, 0.004 * alto, 0, [w, g, 0.012 * alto]), "#1a2030");
+      pon("losa", mat(i * fina, alto / 2 - g / 2, 0.004 * alto, 0, [w, g, 0.012 * alto]), "#1a2030");
     }
-    // entre una cifra y otra queda aire
-    const k = Math.min(alto * 0.62, (cada * 0.54) / Math.max(...dice.map((x) => this.ancho(x))));
-    dice.forEach((x, i) => {
-      const ancho = this.ancho(x) * k;
-      this.escribe(x, M.clone().multiply(mat(gira ? i * cada : lim(i * cada, ancho / 2 + 0.01 * valor, valor - ancho / 2 - 0.01 * valor), -alto * 0.43 + (gira ? k * 0.36 : 0), 0.01 * alto)).multiply(mat(0, 0, 0, 0, 1, 0, gira)), k, "#1a2030");
-    });
+    for (const { x, dice } of numeros) this.escribe(dice, M.clone().multiply(mat(x, -alto * 0.43, 0.01 * alto)), k, "#1a2030");
   }
 
   /** Autos que pasan por una calle a lo largo de x, en `z`, hacia `s`. */
