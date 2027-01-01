@@ -5,21 +5,24 @@
  *
  * Lo que una letra hace va en sus atributos: `data-llega` (cómo entra), `data-sale` (cómo se va), `data-tiembla`, `data-cuenta`
  * (un número o un tiempo que avanza), `data-vuelta` (la aguja de un reloj), `data-traza` (una línea que se dibuja) y
- * `data-sigue` (el punto de una lámina del que cuelga).
+ * `data-sigue` (el punto de una lámina del que cuelga). Las capas `material` no se montan: son la fila con que el Editor
+ * cambia un dibujo por el del usuario (`comic-suyos.ts`).
  */
 import { type FC, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, getRemotionEnvironment, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { type ComicDoc, direccion } from "./comic-planos";
 import { mide, Motor } from "./comic-motor";
+import { conSuyos, type Suyo, suyosDe } from "./comic-suyos";
 import { entra, golpe, lim, mezcla, rebota, sale, suave } from "./comic-tiempos";
 import json from "./edicion.json";
 import { conCapas, type Edicion, entradaEn, leerEdicion } from "./edicion";
+import { sinPerdidos } from "./material";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; html: string; pieza: string; editable?: boolean };
 type Pista = { src: string; desde: number; hasta: number; volumen: number; ganancia?: number[] };
 type Datos = {
   titulo: string; fps: number; ancho: number; alto: number; duracion: number; css: string; clips: Clip[]; escenas: { nombre: string; f0: number; f1: number }[];
-  audio: string | null; sonido?: { musica?: Pista; voz?: Pista; sfx?: Pista[] }; comic: ComicDoc & { portada?: { f: number; html: string } };
+  audio: string | null; huecos?: unknown; sonido?: { musica?: Pista; voz?: Pista; sfx?: Pista[] }; comic: ComicDoc & { portada?: { f: number; html: string } };
 };
 export const datos = json as unknown as Datos;
 if (datos.comic) mide(datos.ancho, datos.alto);
@@ -31,21 +34,27 @@ if (typeof window !== "undefined" && datos.comic)
 
 const cargarFuentes = () => Promise.all([...document.fonts].filter((f) => f.family.includes("Comic")).map((f) => f.load())).catch(() => []);
 
+/** La edición a mano. En vivo, sin los archivos que ya no están: se ve el dibujo del estilo y el Editor avisa. */
+const laEdicion = async () => {
+  const ed = await leerEdicion(staticFile("edicion.json"));
+  return getRemotionEnvironment().isRendering ? ed : sinPerdidos(ed, (src) => fetch(staticFile(src), { method: "HEAD" }).then((r) => r.ok));
+};
+
 /** La página dibujada en un lienzo. En vivo va a la mitad: se ve igual en la previa y no calienta la máquina. */
-const Pagina: FC<{ f: number; dir: ReturnType<typeof direccion> }> = ({ f, dir }) => {
+const Pagina: FC<{ f: number; dir: ReturnType<typeof direccion>; suyos: Map<string, Suyo> }> = ({ f, dir, suyos }) => {
   const lienzo = useRef<HTMLCanvasElement>(null), motor = useRef<Motor | null>(null);
   const k = getRemotionEnvironment().isRendering ? 1 : 0.5;
   useLayoutEffect(() => {
     const espera = delayRender("Los dibujos del cuadro", { timeoutInMilliseconds: 110000 });
     let vale = true;
-    motor.current ??= new Motor(lienzo.current!, k);
-    const p = dir.pagina(f);
+    motor.current ??= new Motor(lienzo.current!, k, suyos);
+    const p = conSuyos(dir.pagina(f), suyos);
     motor.current.trae(p.vinetas.flatMap((v) => v.escena.capas.map((c) => c.tex)).filter((t) => !t.startsWith("s:"))).then(
       () => { if (vale) motor.current!.dibuja(p); continueRender(espera); },
       (e: unknown) => { continueRender(espera); throw e; },
     );
     return () => { vale = false; };
-  }, [f, dir, k]);
+  }, [f, dir, k, suyos]);
   return <canvas ref={lienzo} style={{ position: "absolute", inset: 0, width: datos.ancho, height: datos.alto }} />;
 };
 
@@ -128,8 +137,8 @@ export const Comic: FC = () => {
   const raiz = useRef<HTMLDivElement>(null);
   const dir = useMemo(() => direccion(datos.comic), []);
   const [listo] = useState(() => delayRender("La letra y la edición a mano"));
-  const [vista, setVista] = useState<{ edicion: Edicion; clips: Clip[] } | null>(null);
-  useLayoutEffect(() => { void Promise.all([leerEdicion(staticFile("edicion.json")), cargarFuentes()]).then(([ed]) => setVista({ edicion: ed, clips: conCapas(datos.clips, ed, datos.duracion).clips })); }, []);
+  const [vista, setVista] = useState<{ edicion: Edicion; clips: Clip[]; suyos: Map<string, Suyo> } | null>(null);
+  useLayoutEffect(() => { void Promise.all([laEdicion(), cargarFuentes()]).then(([ed]) => setVista({ edicion: ed, suyos: suyosDe(datos.huecos, ed), clips: conCapas(datos.clips.filter((c) => c.pieza !== "material"), ed, datos.duracion).clips })); }, []);
   useLayoutEffect(() => { if (vista) continueRender(listo); }, [vista, listo]);
   const clips = vista?.clips.filter((c) => f >= c.f0 && f < c.f1) ?? [];
   useLayoutEffect(() => { for (const el of raiz.current?.querySelectorAll<HTMLElement>(":scope > [data-f0]") ?? []) { const [a, b] = [Number(el.dataset.f0), Number(el.dataset.f1)]; anima(el, f, f - a, b >= datos.duracion ? Infinity : b - f, dir); } });
@@ -138,7 +147,7 @@ export const Comic: FC = () => {
     <AbsoluteFill className="cmc" style={{ background: "#17121f" }}>
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate", filter: e?.tipo === "desenfoque" ? `blur(${(1 - e.k) * 14}px)` : undefined }}>
-        <Pagina f={f} dir={dir} />
+        {vista && <Pagina f={f} dir={dir} suyos={vista.suyos} />}
         <div ref={raiz} style={{ position: "absolute", inset: 0 }}>
           {/* Una capa nueva por cuadro par o impar: Chrome a veces deja pegada la tinta del cuadro de antes. */}
           {clips.map((c) => <div key={c.id} id={c.id} className={c.cls} style={{ ...estilo(c.style, c.z), willChange: "transform", opacity: f % 2 ? 1 : 0.9999 }} data-f0={c.f0} data-f1={c.f1} dangerouslySetInnerHTML={{ __html: c.html }} />)}
@@ -156,13 +165,15 @@ export const PortadaComic: FC = () => {
   const { width, height } = useVideoConfig();
   const dir = useMemo(() => direccion(datos.comic), []);
   const [listo] = useState(() => delayRender("La letra de la portada"));
-  useLayoutEffect(() => { void cargarFuentes().then(() => continueRender(listo)); }, [listo]);
+  const [suyos, setSuyos] = useState<Map<string, Suyo> | null>(null);
+  useLayoutEffect(() => { void Promise.all([laEdicion(), cargarFuentes()]).then(([ed]) => setSuyos(suyosDe(datos.huecos, ed))); }, []);
+  useLayoutEffect(() => { if (suyos) continueRender(listo); }, [suyos, listo]);
   const k = width / datos.ancho;
   return (
     <AbsoluteFill className="cmc" style={{ background: "#17121f" }}>
       <style>{css}</style>
       <div style={{ position: "absolute", width: datos.ancho, height: datos.alto, transformOrigin: "0 0", transform: `scale(${k})` }}>
-        <Pagina f={datos.comic.portada?.f ?? 0} dir={dir} />
+        {suyos && <Pagina f={datos.comic.portada?.f ?? 0} dir={dir} suyos={suyos} />}
         <div dangerouslySetInnerHTML={{ __html: datos.comic.portada?.html ?? "" }} />
       </div>
       <div style={{ height }} />

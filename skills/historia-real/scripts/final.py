@@ -18,6 +18,6 @@ sys.path.insert(0, str(BASE))
 from remate import rematar  # noqa: E402
 
 if "comic" in json.loads((Path.cwd() / "src" / "edicion.json").read_text(encoding="utf-8")):
-    rematar(Path.cwd(), "Comic", "historia-", por_partes=True)
+    rematar(Path.cwd(), "Comic", "historia-", por_partes=True, calidad=("--3d",))
 else:
     rematar(Path.cwd(), "Historia", "historia-", cuadros=BASE / "cuadros_render.cjs", por_partes=True)

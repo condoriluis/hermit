@@ -105,3 +105,9 @@ La misma cámara o el mismo paso dos veces seguidas; tres planos del mismo tama�
 pequeño; un dibujo agrandado de más; una letra, los subtítulos, otra capa o algo que vuela sobre una cara o casi todo el cuadro; 2.6 s sin que pase nada; y los datos de
 pantalla que no estén en la investigación. `"acepta": ["blando"]` (o `"lento"`, `"chico"`) en un plano es para cuando el usuario
 lo pidió así, no para saltarse el aviso.
+
+## En el Editor
+
+Cada letra y cada línea de subtítulos es una capa, con su texto y su tramo, y cada dibujo es una fila: el usuario pone el suyo y cambia en
+todos los planos donde sale (uno recortado, mejor en PNG con transparencia). Lo suyo manda: si un dibujo ya lo cambió él, no lo
+repitas. Si repites el que él había cambiado, `hacer.py` avisa de que el suyo ya no va; díselo.

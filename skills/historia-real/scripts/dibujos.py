@@ -66,7 +66,7 @@ class Taller:
     def __init__(self, proyecto: Path, d: Dibujos, con: str):
         self.proyecto, self.d, self.con = proyecto, d, con
         self.casa = proyecto / CARPETA
-        self.apunte = self.casa / "hechos.json"
+        self.apunte = self.casa / "listos.json"
         try:
             self.hechos = json.loads(self.apunte.read_text(encoding="utf-8"))
         except (OSError, ValueError):

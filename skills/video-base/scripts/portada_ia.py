@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 from disco import guardar_json  # noqa: E402
 from momentos import idioma_portada  # noqa: E402
 

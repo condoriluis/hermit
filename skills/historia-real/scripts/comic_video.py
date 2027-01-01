@@ -17,15 +17,17 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.append(str(BASE))  # al final: esto lo importa hacer.py
 sys.path.append(str(SKILL / "components"))
 sys.path.append(str(SKILL / "scripts"))
+import cambiados  # noqa: E402
 import candado  # noqa: E402
 import comic_letras  # noqa: E402
 import comic_sonido  # noqa: E402
+import declaracion  # noqa: E402
 import entrega  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 from capitulos import VOZ, rango, voz_mal  # noqa: E402
 from comic import FORMATOS, Direccion  # noqa: E402
-from comic_dibujos import Dibujos, Vacio  # noqa: E402
+from comic_dibujos import Dibujos, textura, Vacio  # noqa: E402
 from comp import Comp  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
@@ -69,13 +71,34 @@ def leer(proyecto: Path, datos: dict, texto: str, indices: list[int], formato: s
     return d
 
 
+def suyos_del_editor(d: Direccion) -> tuple[list[tuple[int, int, str, str]], dict]:
+    """Cada dibujo, con un hueco para que el Editor lo cambie por el del usuario: uno por dibujo, aunque salga en varios planos.
+    Una pieza recortada de otro no lleva el suyo. Devuelve sus filas, (desde, hasta, hueco, archivo), y los `huecos`."""
+    nombres, filas, llenos = {textura(n): n for n in d.dib.dibujos}, [], set()
+    for p in d.doc["planos"]:
+        llenos |= {c["tex"] for c in p["capas"] if c["es"] == "fondo"}
+        filas += [(p["f0"], p["f1"], t) for t in dict.fromkeys(c["tex"] for c in p["capas"]) if t in nombres]
+    salen = list(dict.fromkeys(t for *_, t in filas))
+    archivos = [d.dib.archivo(nombres[t]) for t in salen]
+    usos = [{"tipo": "foto", "ref": f.relative_to(d.dib.proyecto).as_posix(), "lugar": "", "fuente": nombres[t], "archivo": f} for t, f in zip(salen, archivos)]
+    ids, huecos = declaracion.huecos(usos)
+    for t, id in zip(salen, ids):
+        nombre = re.sub(r"^\d+-", "", t).replace("-", " ").capitalize()
+        huecos[id] |= {"dibujo": t, "nombre": nombre, **({"lleno": True} if t in llenos else {})}
+    de = dict(zip(salen, ids))
+    return [(a, b, de[t], f"dibujos/{t}.png") for a, b, t in filas], huecos
+
+
 def edicion(proyecto: Path, d: Direccion, titulo: str, portada_titulo: str, total: float, sonido: dict | None) -> None:
-    """`src/edicion.json`: lo que dibuja Comic.tsx, con cada letra como una capa del Editor."""
+    """`src/edicion.json`: lo que dibuja Comic.tsx, con cada letra como una capa del Editor y cada dibujo como una fila que se cambia."""
     c = Comp(total, d.W, d.H, cid="cmc", editables=True)
     plano_en = lambda t: max(k for k, (a, _) in enumerate(d.tramos) if k == 0 or t * 30 >= a - .5)
     subs = comic_letras.subtitulos(d.palabras, d.formato, d.W, d.H, total, d.grandes, plano_en)
     for z, l in [*((20, l) for l in d.clips), *((40, l) for l in subs)]:
         c.clip(l["f0"] / 30, l["f1"] / 30, l["html"], z, pieza=l["pieza"])
+    filas, c.huecos = suyos_del_editor(d)
+    for a, b, hueco, src in filas:
+        c.clip(a / 30, b / 30, f'<img{declaracion.marca_de(hueco)} src="{src}">', 1, pieza="material", hueco=hueco)
     for k, (m, (a, b)) in enumerate(zip(d.planos, d.tramos)):
         c.escena(f"{k + 1} · {m.get('palabra', '')}"[:40], a / 30, b / 30)
     antes = Path.cwd()
@@ -199,6 +222,8 @@ def hacer(proyecto: Path, leido: dict, op: dict, preparar) -> None:
     if not plantilla.al_dia(proyecto, SKILL, "Historia.tsx") and not (proyecto / "src" / "Comic.tsx").exists():
         plantilla.poner(proyecto, SKILL)
     edicion(proyecto, d, datos["titulo"], titulo_portada(datos["portada_titulo"]), total, pistas)
+    # Los dibujos que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(proyecto)
 
     reloj.paso("render…")
     nombre = op.get("nombre") or re.sub(r"^historia-", "", proyecto.name)

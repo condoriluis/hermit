@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { staticFile } from "remotion";
 import { sprites } from "./comic-sprites";
+import { sitio, type Suyo } from "./comic-suyos";
 
 export type V2 = [number, number];
 /** Una articulación: lo que está más allá de `p` hacia `dir` gira `a` con suavidad. Puntos de la imagen de 0 a 1; `r` y `lat`, en altos de imagen. */
@@ -29,6 +30,12 @@ export const proyecta = (c: Cam, x: number, y: number, d: number): V2 => {
   return [W / 2 + (v.x / -v.z / TAN) * (H / 2), H / 2 - (v.y / -v.z / TAN) * (H / 2)];
 };
 const color = (c: string) => { const n = parseInt(c.slice(1), 16); return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+const abre = async (src: string) => { const i = new Image(); i.src = staticFile(src); await i.decode(); return i; };
+/** La imagen del usuario en un lienzo que mide lo que el dibujo que había: su sitio y su tamaño en el plano no cambian. */
+async function pon(s: Suyo, antes: HTMLImageElement) {
+  const suya = await abre(s.src), l = document.createElement("canvas"); [l.width, l.height] = [antes.naturalWidth, antes.naturalHeight];
+  const c = l.getContext("2d")!; c.imageSmoothingQuality = "high"; c.drawImage(suya, ...sitio(s, suya.naturalWidth, suya.naturalHeight, l.width, l.height)); return l;
+}
 const PLENO = "varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }";
 
 /** La página entera, con margen para que su borde no se vea. */
@@ -38,7 +45,7 @@ export class Motor {
   r: THREE.WebGLRenderer; cam = new THREE.PerspectiveCamera(FOV, W / H, 0.05, 100); esc = new THREE.Scene(); laminas: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   tex = new Map<string, THREE.Texture>(); usado = new Map<string, number>(); vez = 0; rt: THREE.WebGLRenderTarget[]; pag: THREE.WebGLRenderTarget; geo = new THREE.PlaneGeometry(1, 1, 64, 64); geoS = new THREE.PlaneGeometry(1, 1, 1, 1);
   plana = new THREE.Scene(); orto = new THREE.Camera(); vin: THREE.ShaderMaterial; post: THREE.ShaderMaterial; cuad: THREE.Mesh;
-  constructor(lienzo: HTMLCanvasElement, public k: number) {
+  constructor(lienzo: HTMLCanvasElement, public k: number, public suyos: Map<string, Suyo> = new Map()) {
     this.r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, alpha: false, preserveDrawingBuffer: true }); this.r.setPixelRatio(1); this.r.setSize(W * k, H * k, false); this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.autoClear = false;
     const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }; this.rt = Array.from({ length: 4 }, () => new THREE.WebGLRenderTarget(W * k, H * k, o)); this.pag = new THREE.WebGLRenderTarget(W * k, H * k, o);
     for (const [n, c] of Object.entries(sprites())) { const t = new THREE.CanvasTexture(c); this.ajusta(t); this.tex.set(`s:${n}`, t); }
@@ -64,7 +71,7 @@ export class Motor {
   ajusta(t: THREE.Texture) { t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; }
   /** Trae los dibujos que faltan y suelta los que llevan rato sin salir. */
   async trae(ns: string[]) {
-    this.vez++; await Promise.all([...new Set(ns)].map(async (n) => { this.usado.set(n, this.vez); if (this.tex.has(n)) return; const i = new Image(); i.src = staticFile(`dibujos/${n}.png`); await i.decode(); const t = new THREE.Texture(i); this.ajusta(t); this.tex.set(n, t); }));
+    this.vez++; await Promise.all([...new Set(ns)].map(async (n) => { this.usado.set(n, this.vez); if (this.tex.has(n)) return; const i = await abre(`dibujos/${n}.png`), suyo = this.suyos.get(n); const t = suyo ? new THREE.CanvasTexture(await pon(suyo, i)) : new THREE.Texture(i); this.ajusta(t); this.tex.set(n, t); }));
     for (const [n, v] of this.usado) if (v < this.vez - 40) { this.tex.get(n)?.dispose(); this.tex.delete(n); this.usado.delete(n); }
   }
   lamina(i: number) {
