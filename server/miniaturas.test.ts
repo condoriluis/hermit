@@ -146,3 +146,17 @@ test('una portada que falta da 404 y una rota va tal cual, sin dejar una miniatu
   await imagen(file, 1280, 720)
   assert.equal((await pedir(file)).tipo, 'image/webp')
 })
+
+test('la miniatura `entera` de un dibujo no le quita la cabeza y guarda lo transparente', async () => {
+  const alto = join(raiz, 'alto.png')
+  await ejecuta('ffmpeg', [
+    ...['-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=red@0.0:s=400x1600,format=rgba'],
+    ...['-frames:v', '1', alto]
+  ])
+  const { miniatura } = miniaturas(hechas)
+  const tam = (f: string) => Object.values(tamImagen(f) ?? {})
+  assert.deepEqual(tam(await miniatura(alto)), [640, 480])
+  const entera = await miniatura(alto, true)
+  assert.deepEqual(tam(entera), [192, 768])
+  assert.match((await readFile(entera)).toString('latin1'), /VP8X|ALPH/)
+})

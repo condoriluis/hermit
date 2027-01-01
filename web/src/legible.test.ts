@@ -74,7 +74,13 @@ async function abrir(
   const html = nodos
     .map(({ props }) => (props.dangerouslySetInnerHTML as { __html: string } | undefined)?.__html ?? '')
     .join('\n')
-  return { texto: [texto, html.replace(/<[^>]*>/g, ' ')].join('\n'), atributos: atributos.join('\n'), html, nodos }
+  return {
+    texto: [texto, html.replace(/<[^>]*>/g, ' ')].join('\n'),
+    atributos: atributos.join('\n'),
+    html,
+    nodos,
+    ver: pantalla.ver
+  }
 }
 
 /** Lo que solo entiende quien programa: llaves, `clave:`, ids, colores, rutas y archivos. */
@@ -373,13 +379,24 @@ test('los dibujos de una escena se ven en cuanto están, y los que faltan se dic
   const v = await abrir(t, { 'momentos.json': momentos, ...hay }, 'momentos.json')
   const imagenes = v.nodos.filter((n) => n.type === 'img')
   const rutas = imagenes.map((n) => new URL(String(n.props.src), 'http://h').searchParams.get('ruta'))
-  // De los que están se sabe la extensión; los demás se prueban.
-  assert.deepEqual(rutas.slice(0, 3), [
-    'fuentes/dibujos/1-costa-fondo.jpg',
-    'fuentes/dibujos/faro.webp',
-    'fuentes/dibujos/ola-frente.png'
-  ])
-  assert.match(String(imagenes[0].props.src), /[?&]t=1(&|$)/)
+  // Primero, el recortado; entero, y sin fecha, para que se pregunte si cambió.
+  const TRES = ['1-costa-fondo', 'faro', 'ola-frente']
+  assert.deepEqual(
+    rutas.slice(0, 3),
+    TRES.map((n) => `public/dibujos/${n}.png`)
+  )
+  assert.match(String(imagenes[0].props.src), /&mini=entera$/)
+  assert.doesNotMatch(String(imagenes[0].props.src), /[?&]t=/)
+  // Hasta saber si trae el fondo magenta, no se ve.
+  for (const n of imagenes) assert.deepEqual(n.props.style, { visibility: 'hidden' })
+  // Sin él, el original: de los que están se sabe la extensión; los demás se prueban.
+  for (const n of imagenes.slice(0, 3)) (n.props.onError as () => void)()
+  const despues = (await v.ver()).nodos.filter((n) => n.type === 'img').map((n) => String(n.props.src))
+  assert.deepEqual(
+    despues.slice(0, 3).map((s) => new URL(s, 'http://h').searchParams.get('ruta')),
+    ['fuentes/dibujos/1-costa-fondo.jpg', 'fuentes/dibujos/faro.webp', 'fuentes/dibujos/ola-frente.png']
+  )
+  assert.match(despues[0], /[?&]t=1(&|$)/)
   assert.doesNotMatch(v.atributos, /faro\.webp|costa-fondo/)
   assert.deepEqual(FALTA(v), [])
 })
@@ -389,7 +406,7 @@ test('un dibujo que no está con ninguna extensión dice «Falta el dibujo»', a
   const p = montar(jsx(Datos, { text: JSON.stringify(DIBUJADA), ruta: 'momentos.json', sessionId: 's', vecinos: {} }))
   t.after(p.quitar)
   let v = await p.ver()
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     for (const n of v.nodos) if (n.type === 'img') (n.props.onError as () => void)()
     v = await p.ver()
   }
@@ -401,8 +418,11 @@ test('`dibujos.json` dice quién es, cuándo murió y su dibujo, nunca el pedido
   const archivos = { 'dibujos.json': JSON.stringify(PEDIDOS), 'investigacion.md': INVESTIGACION }
   const v = await abrir(t, archivos, 'dibujos.json')
   limpio(v, PEDIDOS, 'dibujos.json')
-  assert.match(v.texto, /Farero[\s\S]*Murió en 1935[\s\S]*Archivo del faro[\s\S]*Vecina[\s\S]*Personaje inventado/)
-  assert.match(v.texto, /Fondo[\s\S]*Costa[\s\S]*Por delante[\s\S]*Ola[\s\S]*Faro/)
+  assert.match(
+    v.texto,
+    /Anselmo, el farero[\s\S]*Murió en 1935[\s\S]*Archivo del faro[\s\S]*Vecina[\s\S]*Personaje inventado/
+  )
+  assert.match(v.texto, /Fondo[\s\S]*Costa[\s\S]*Por delante[\s\S]*Ola que rompe[\s\S]*Faro/)
   assert.doesNotMatch(v.texto, /sturdy|woman|rocks|wave|lighthouse|rocky|16:9/)
   assert.ok(v.nodos.some((n) => n.type === 'img' && /2-farero-primer/.test(String(n.props.src))))
   // A medio escribir, tampoco.

@@ -32,6 +32,7 @@
 .legible-fotos img { display: block; width: 112px; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); object-fit: cover; }
 .legible-fotos.dibujos { grid-template-columns: repeat(2, 84px); width: 174px; }
 .legible-fotos.dibujos img { width: 84px; }
+.legible-fotos img.recorte { object-fit: contain; }
 .legible-falta { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border: 1px dashed var(--line-fuerte); border-radius: 6px; color: var(--muted); font-size: var(--texto-12); text-align: center; }
 .legible-parrafos { white-space: pre-line; }
 

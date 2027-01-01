@@ -442,7 +442,7 @@ function renderEstado(folder: string): { sinVideo: boolean; entrada?: string } {
  * `GET`/`POST /api/sessions/<id>/carpeta`, `POST /api/sessions/<id>/version`, `POST /api/sessions/<id>/edicion` y
  * `GET`/`POST /api/sessions/<id>/renderizar`.
  * Devuelve si atendió la petición. `avisar` manda `{ type: 'etapas' }` cuando cambia la carpeta de un hilo que alguien
- * mira. Una imagen pedida con `&mini` sale en pequeño (`miniatura`, de `server/miniaturas.ts`); un archivo pedido con
+ * mira. Una imagen pedida con `&mini` sale en pequeño (`miniatura`, de `server/miniaturas.ts`), y con `&mini=entera`, sin recortarla; un archivo pedido con
  * `&descarga=<nombre>`, se descarga con ese nombre.
  */
 export async function etapasApi(
@@ -452,7 +452,7 @@ export async function etapasApi(
   sessions: Sessions,
   cards: Card[],
   avisar: Avisar,
-  miniatura: (file: string) => Promise<string>
+  miniatura: (file: string, entera?: boolean) => Promise<string>
 ): Promise<boolean> {
   const m =
     /^\/api\/sessions\/([\w-]+)\/(etapas|archivo|carpeta|vivo|motor|onda|imagen|version|edicion|renderizar)(?:\/(.+))?$/.exec(
@@ -701,11 +701,12 @@ export async function etapasApi(
     // con datos a medias; se sirve la imagen tal cual y cuando ya está completa se miniaturiza sola.
     const mini = basename(file).startsWith('_')
       ? file
-      : await miniatura(file).catch((e) => {
+      : await miniatura(file, url.searchParams.get('mini') === 'entera').catch((e) => {
           if (existsSync(file)) console.error(`La miniatura de ${file} falló: ${mensaje(e)}`)
           return file
         })
-    return servir(req, res, mini)
+    // Sin su fecha en la URL, pregunta cada vez: un dibujo recortado se rehace en el sitio.
+    return servir(req, res, mini, url.searchParams.has('t') ? undefined : 'no-cache')
   }
   return servir(req, res, file, vivo ? 'no-cache' : undefined, url.searchParams.get('descarga') ?? undefined)
 }
