@@ -184,6 +184,9 @@ test('el tercio de abajo nunca es suelo pelón: cada plano lleva su primer plano
           .map((p) => p.primer)
       )
     for (const [i, p] of van.entries()) assert.ok(p && p !== van[i - 1], `${nombre}, plano ${i + 1}: ${p}`)
+    for (const t of edicionDePrueba(nombre, 'vertical').mundo.tomas as Toma[])
+      if (t.forma === 'interior')
+        assert.ok(!t.planos.some((p) => ['agua', 'camino'].includes(p.primer ?? '')), 'un estanque dentro de la casa')
     assert.ok(van.filter((p) => p === 'flores').length <= 2, `${nombre}: ${van}`)
   }
 })

@@ -776,8 +776,8 @@ def reparte_primeros(doc: dict) -> None:
                 cual = _menos(van, usos, antes, r)
             else:
                 van = DE_PIE[doc["lugar"]]
-                # Lo que sostiene la cifra ya trae su suelo: los surcos, la parada, los puestos.
-                if t.get("con"):
+                # Lo que sostiene la cifra ya trae su suelo: los surcos, la parada, los puestos; y de cerca, el de la casa.
+                if t.get("con") or t["forma"] == "interior":
                     van = [x for x in van if x in ("muro", "cerca", "puesto", "jardinera")]
                 # Quien reacciona de cerca lo hace detrás de algo; una cosa enorme no se tapa con nada de pie.
                 if p.get("gente") == "cerca" or p.get("vista") == "cara":
