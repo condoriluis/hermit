@@ -19,6 +19,7 @@ sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: es
 sys.path.append(str(AQUI))
 import comic_letras as letras  # noqa: E402
 from comic_dibujos import Dibujos, es_punto, textura  # noqa: E402
+from comic_letras import Falla  # noqa: E402
 from momentos import busca, palabras_de  # noqa: E402
 
 FPS, REF, TAN = 30, 5.0, math.tan(math.radians(20))
@@ -78,10 +79,6 @@ def es_num(v) -> bool:
 
 def lista(v) -> list:
     return [] if v is None else v if isinstance(v, list) else [v]
-
-
-class Falla(Exception):
-    pass
 
 
 def curva(como: str, x: float) -> float:

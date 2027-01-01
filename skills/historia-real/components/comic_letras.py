@@ -11,8 +11,14 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))  # al final: esto lo importa hacer.py
 from comp import esc  # noqa: E402
-from medidas import mide  # noqa: E402
+from medidas import llena, mide  # noqa: E402
+from momentos import palabras_de  # noqa: E402
 from subtitulos import palabras_vistas  # noqa: E402
+
+
+class Falla(Exception):
+    pass
+
 
 LETRA, EM = "lilita", .5
 TINTA, CREMA, ROJO, MOSTAZA = "#17121f", "#fff0d0", "#e4372b", "#ffc531"
@@ -87,7 +93,6 @@ def _base(d) -> float:
 
 
 def _texto(t: dict, tope: int) -> str:
-    from comic import Falla
     v = t.get("texto")
     if not isinstance(v, str) or not v.strip():
         raise Falla(f"`{t['tipo']}` lleva su `texto`")
@@ -132,7 +137,6 @@ def _rotulo(d, t, f0, f1) -> dict:
     if "sigue" in t:
         p = d.punto(t["sigue"], "`sigue`")
         if isinstance(p, list):
-            from comic import Falla
             raise Falla("`sigue` es el punto de una capa: «bote.proa»")
         return {"html": f'<div data-sigue="{p["capa"]} {p["p"][0]} {p["p"][1]}">{html}</div>', "dice": [texto]}
     return {"html": html, "caja": _caja(x, y, ancho, tam * 1.5), "dice": [texto]}
@@ -140,7 +144,6 @@ def _rotulo(d, t, f0, f1) -> dict:
 
 def _reloj(d, t, f0, f1) -> dict:
     """Un reloj de bolsillo cuya aguja recorre `vuelta` (media son 30 minutos) y, al lado, cuánto es."""
-    from comic import Falla
     minutos = t.get("minutos")
     if not isinstance(minutos, (int, float)) or not 0 < minutos <= 999:
         raise Falla("`reloj` lleva `minutos`")
@@ -159,7 +162,6 @@ def _reloj(d, t, f0, f1) -> dict:
 
 def _cuenta(d, t, f0, f1) -> dict:
     """Un número que corre hasta su valor: `"como": "reloj"` son segundos en mm:ss; `llega`, la palabra en que se planta."""
-    from comic import Falla
     como = d._uno(t.get("como", "numero"), ("numero", "miles", "reloj"), "`como`")
     de, a = t.get("de", 0), t.get("a")
     if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (de, a)):
@@ -180,14 +182,12 @@ def _cuenta(d, t, f0, f1) -> dict:
 
 def _frase(d, t, f0, f1) -> dict:
     """Lo que se dice, enorme y por renglones: cada palabra se enciende cuando se oye. `destaca` es el renglón en mostaza."""
-    from comic import Falla
     filas = t.get("texto")
     if not isinstance(filas, list) or not 1 <= len(filas) <= 4 or not all(isinstance(r, str) and r.strip() for r in filas):
         raise Falla('`frase` lleva `texto`, de 1 a 4 renglones: ["¿Tú lo habrías", "regalado?"]')
     b = _base(d)
     x, y = d.px(t.get("en", [.5, .17]))
     suyas = [(a, z, w) for a, z, w in d.palabras[d.entran[d.k]:d.entran[d.k + 1]]]
-    from momentos import palabras_de
     dichas, todas = [" ".join(palabras_de(w)) for _, _, w in suyas], [w for r in filas for w in r.split()]
     pide = [" ".join(palabras_de(w)) for w in todas]
     i = next((i for i in range(len(dichas) - len(pide) + 1) if dichas[i:i + len(pide)] == pide), -1)
@@ -212,7 +212,6 @@ def _frase(d, t, f0, f1) -> dict:
 
 def _aro(d, t, f0, f1) -> dict:
     """Una línea de tinta que rodea algo, por detrás y por delante."""
-    from comic import Falla
     p = d.punto(t.get("en"), "`en` de `aro`")
     if isinstance(p, list):
         raise Falla("`aro` rodea un punto de una capa: «fondo.faro»")
@@ -259,7 +258,6 @@ _NUMEROS = re.compile(r"(mil|cien|ciento|uno?|dos|tres|cuatro|cinco|seis|siete|o
 def _lineas(palabras: list, tam: float, ancho: float) -> list[list]:
     """Las palabras de un plano en líneas de una a cuatro que se leen de un golpe: corta donde hay un signo, y nunca deja un
     artículo ni una preposición colgando, ni parte un nombre propio."""
-    from momentos import palabras_de
     n = len(palabras)
     limpia = [" ".join(palabras_de(w)) for _, _, w in palabras]
     mejor: list = [(0.0, 0)] + [(1e9, 0)] * n
@@ -296,7 +294,6 @@ def _lineas(palabras: list, tam: float, ancho: float) -> list[list]:
 
 def portada(titulo: str, W: int, H: int, cara: tuple[float, float] | None = None) -> str:
     """El título de la portada de respaldo, en la zona que se ve en la cuadrícula del perfil. `cara`: dónde está la del personaje."""
-    from medidas import llena
     v = H > W
     tam, renglones = llena(titulo.upper(), (.72 if v else .46) * W, round((.24 if v else .6) * H), 300, LETRA, 3)
     filas = "".join(f'<div>{letra(esc(r), tam, MOSTAZA if k == len(renglones) - 1 else CREMA, ROJO if k == len(renglones) - 1 else TINTA)}</div>' for k, r in enumerate(renglones))
