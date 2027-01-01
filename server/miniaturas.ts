@@ -107,13 +107,19 @@ export function miniaturas(dir: string, vida = VIDA) {
   }
 
   return {
-    /** La miniatura de una imagen: su recorte 4:3 del centro. */
-    miniatura: (file: string) =>
-      hecho(
-        file,
-        `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`,
-        `${ANCHO}x${ALTO}`
-      ),
+    /** La miniatura de una imagen: su recorte 4:3 del centro o, `entera`, con su proporción (un dibujo no pierde la cabeza). */
+    miniatura: (file: string, entera = false) =>
+      entera
+        ? hecho(
+            file,
+            `scale=w='min(${ALTO_PREVIA},iw)':h='min(${ALTO_PREVIA},ih)':force_original_aspect_ratio=decrease`,
+            `entera ${ALTO_PREVIA}`
+          )
+        : hecho(
+            file,
+            `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`,
+            `${ANCHO}x${ALTO}`
+          ),
     /**
      * El primer cuadro de un video con su proporción real, a `ALTO_CUADRO` px de alto: lo que enseña su tarjeta en las
      * galerías hasta que pasas el ratón. Antes cada tarjeta era un video que bajaba y decodificaba su primer cuadro en

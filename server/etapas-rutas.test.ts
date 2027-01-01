@@ -77,7 +77,7 @@ let hilos: SessionMeta[] = []
 let avisos: ServerPush[] = []
 let mensajes: [string, string][] = []
 let bloqueo: string | undefined
-let miniatura: (f: string) => Promise<string>
+let miniatura: (f: string, entera?: boolean) => Promise<string>
 
 const hilo = (id: string, mas: Partial<SessionMeta> = {}) =>
   ({ id, cardId: 'estilo', cwd: trabajo, carpeta: 'caso', title: id, createdAt: 1, ...mas }) as SessionMeta
@@ -111,7 +111,7 @@ const servidor = createServer(async (req, res) => {
       avisos.push(a)
       oyentes.emit('aviso', a)
     }
-    if (await etapasApi(req, res, url, sessions, CARDS, avisar, (f) => miniatura(f))) return
+    if (await etapasApi(req, res, url, sessions, CARDS, avisar, (f, entera) => miniatura(f, entera))) return
     res.writeHead(418)
     res.end('{}')
   } catch (error) {
@@ -650,6 +650,12 @@ test('una imagen en pequeño; sin miniatura, a medio bajar o si no es imagen, va
   assert.equal(await mini('_foto.png'), 'a medias')
   assert.equal(await mini('nota.md'), 'texto')
   assert.deepEqual(pedidas, [join(caso, 'foto.png')])
+  // Entera, si se pide; y sin su fecha en la URL no se guarda sin preguntar.
+  miniatura = async (_, entera) => (entera ? poner('entera.webp', 'entera', 60, raiz) : pequena)
+  const entera = await pedir(`h1/archivo?${con('foto.png')}&mini=entera`)
+  assert.deepEqual([entera.texto, entera.cabeceras.get('cache-control')], ['entera', 'no-cache'])
+  const conFecha = await pedir(`h1/archivo?${con('foto.png')}&t=1&mini`)
+  assert.deepEqual([conFecha.texto, conFecha.cabeceras.get('cache-control')], ['chica', 'max-age=31536000, immutable'])
   miniatura = async () => {
     throw new Error('rota')
   }

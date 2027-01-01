@@ -13,6 +13,7 @@ import {
   type Vecinos
 } from './legible.ts'
 import { markdown } from './markdown'
+import { Recorte } from './Recorte'
 import './DatosLegibles.css'
 
 /**
@@ -183,13 +184,15 @@ function Foto({ src, alt }: { src: string; alt: string }) {
 }
 
 const SIN_DIBUJOS: Record<string, number> = {}
+/** Los ya recortados, sin su fondo magenta: los deja el estilo cuando arma el video. */
+const RECORTADOS = 'public/dibujos/'
 const EXTENSIONES = ['png', 'jpg', 'jpeg', 'webp']
 /** Cuántos se ven de una escena: más no dicen más. */
 const A_LA_MANO = 4
 
 /**
- * Los dibujos de una escena, en pequeño. Su archivo puede ser de varias clases: si no se sabe de cuál (`dibujados`), se
- * prueba cada una. Los que aún no están se dicen juntos, sin dejar una imagen rota.
+ * Los dibujos de una escena, en pequeño: el recortado o, mientras no está, el original sin su magenta (`Recorte`). Del
+ * original, si no se sabe su extensión (`dibujados`), se prueba cada una. Los que faltan se dicen juntos.
  */
 function LosDibujos({
   nombres,
@@ -207,17 +210,16 @@ function LosDibujos({
   const hay = nombres.flatMap((nombre) => {
     const rutas = EXTENSIONES.map((ext) => `${DIBUJOS}${nombre}.${ext}`)
     const sabida = rutas.find((r) => Object.hasOwn(dibujados, r))
-    if (sabida) return [{ nombre, src: urlSesion(sessionId, sabida, { t: dibujados[sabida] }) }]
-    const ruta = rutas[fallos[nombre] ?? 0]
-    return ruta ? [{ nombre, src: urlSesion(sessionId, ruta) }] : []
+    const ruta = [`${RECORTADOS}${nombre}.png`, ...(sabida ? [sabida] : rutas)][fallos[nombre] ?? 0]
+    return ruta ? [{ nombre, src: urlSesion(sessionId, ruta, { t: dibujados[ruta] }) }] : []
   })
   const faltan = nombres.length - hay.length
   return (
     <div className="legible-fotos dibujos">
       {hay.slice(0, A_LA_MANO).map(({ nombre, src }) => (
-        <img
+        <Recorte
           key={nombre}
-          src={`${src}&mini`}
+          src={`${src}&mini=entera`}
           alt={t.imagenDe(alt)}
           loading="lazy"
           decoding="async"

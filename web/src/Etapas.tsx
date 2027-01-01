@@ -12,6 +12,7 @@ import { useIdioma, useTextos } from './idioma'
 import { buildTimeline } from './items'
 import { DIBUJOS, enteros, leerJson, nombreDeTexto, VECINOS, type Vecinos } from './legible.ts'
 import { Datos } from './DatosLegibles.tsx'
+import { Recorte } from './Recorte'
 import { textos } from './textos/index.ts'
 import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
@@ -644,9 +645,9 @@ function Muestra({
               onClick={() => setGrande(i.ruta)}
               title={nombre(n, images.length)}
             >
-              <img
+              <Recorte
                 className="etapa-nuevo"
-                src={images.length > 2 ? `${src(i)}&mini` : src(i)}
+                src={images.length > 2 ? `${src(i)}&mini${i.ruta.startsWith(DIBUJOS) ? '=entera' : ''}` : src(i)}
                 alt={nombre(n, images.length)}
                 loading="lazy"
                 decoding="async"
@@ -663,7 +664,7 @@ function Muestra({
       )}
       {grande && (
         <Ampliada onCerrar={() => setGrande('')}>
-          <img
+          <Recorte
             src={src({ ruta: grande, t: archivos.find((a) => a.ruta === grande)?.t ?? 0 })}
             alt={nombre(
               images.findIndex((i) => i.ruta === grande),

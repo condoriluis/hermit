@@ -53,12 +53,18 @@ export const PEDIDOS = {
   epoca: '1916',
   lugar: 'A rocky coast in Galicia',
   personajes: {
-    farero: { es: 'A sturdy keeper with a thick beard', murio: 1935, hecho: 'H1', referencia: '2-farero-primer' },
+    farero: {
+      nombre: 'Anselmo, el farero',
+      es: 'A sturdy keeper with a thick beard',
+      murio: 1935,
+      hecho: 'H1',
+      referencia: '2-farero-primer'
+    },
     vecina: { es: 'An anonymous old woman', inventado: true, referencia: '3-vecina' }
   },
   dibujos: {
     '1-costa-fondo': { que: 'Black rocks under heavy teal clouds' },
-    'ola-frente': { que: 'One curling wave' },
+    'ola-frente': { nombre: 'Ola que rompe', que: 'One curling wave' },
     faro: { que: 'A tall white lighthouse', formato: '16:9', puntos: { luz: [0.5, 0.1] } }
   }
 }

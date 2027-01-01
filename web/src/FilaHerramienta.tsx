@@ -24,6 +24,7 @@ import {
 import { Icono, type NombreIcono } from './Iconos'
 import { useIdioma, useTextos } from './idioma'
 import { Ampliada } from './Images'
+import { Recorte } from './Recorte'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
 /** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
@@ -279,7 +280,7 @@ function Previa({
               (p.tipo === 'video' ? (
                 <video muted playsInline preload="metadata" src={src} onError={alFallar} />
               ) : (
-                <img src={src} alt="" decoding="async" onError={alFallar} />
+                <Recorte src={src} alt="" decoding="async" onError={alFallar} />
               ))}
           </button>
         ))}
@@ -299,7 +300,7 @@ function Previa({
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <img src={src} alt="" />
+            <Recorte src={src} alt="" />
           )}
         </Ampliada>
       )}
@@ -340,11 +341,11 @@ function Mirada({ src, nombre }: { src: string; nombre: string }) {
   return (
     <>
       <button className="tool-mirada" title={t.ampliar} aria-label={t.ampliarA(nombre)} onClick={() => setGrande(true)}>
-        <img src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
+        <Recorte src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
       </button>
       {grande && (
         <Ampliada onCerrar={() => setGrande(false)}>
-          <img src={src} alt="" />
+          <Recorte src={src} alt="" />
         </Ampliada>
       )}
     </>
