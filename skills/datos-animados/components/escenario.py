@@ -68,11 +68,11 @@ TEXTOS = {
     "es-419": {"cada": "Cada {o} {s} {v}", "de": "{n} de {de}", "de_cada": "{n} de cada {de}", "corros": "En grupos de {n}",
                "lleva": "{n} personas en cada lancha", "tanque": "Tanque lleno = {v}", "foco": "Foco lleno = {v}",
                "monedas": "Frasco lleno = {v}", "luz": "Frasco lleno = {v}", "causa": "Cable más grueso, más aporta",
-               "interior": "Más claro, más gasta", "relieve": "Más alto, más"},
+               "interior": "Más claro, más gasta", "relieve": "Más alto = cifra mayor"},
     "en": {"cada": "Each {o} {s} {v}", "de": "{n} in {de}", "de_cada": "{n} in every {de}", "corros": "In groups of {n}",
            "lleva": "{n} people in each boat", "tanque": "Full tank = {v}", "foco": "Full bulb = {v}",
            "monedas": "Full jar = {v}", "luz": "Full jar = {v}", "causa": "Thicker cable, bigger share",
-           "interior": "Brighter means more", "relieve": "Taller means more"},
+           "interior": "Brighter means more", "relieve": "Taller = higher figure"},
 }
 
 
@@ -493,7 +493,11 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
     if g.get("gesto"):
         # Quien reacciona va pegado a la cámara: desde arriba no se le vería la cara.
         lado = r.choice((1, -1))
-        return [{"f0": x, "tipo": ("bajo", "general")[i % 2], "lado": lado * (-1) ** i} for i, x in enumerate(cortes)]
+        # Uno de cerca, que reacciona; en el que sigue, otros dos la miran de cuerpo entero. Nunca dos veces la misma persona.
+        # Y dos cifras seguidas no empiezan igual: una abre con uno de cerca y la otra con los dos.
+        k = semilla % 2
+        return [{"f0": x, "tipo": ("bajo", "general")[(i + k) % 2], "lado": lado * (-1) ** i, "gente": ("cerca", "pareja")[(i + k) % 2]}
+                for i, x in enumerate(cortes)]
     if es_barrio(g):
         # Entre las casas y a su altura: de lejos serían unas cajitas en un prado.
         lado = r.choice((1, -1))
@@ -566,7 +570,8 @@ def _planos_puesta(g: dict, entradas: list[int], f1: int, lado: int, focos: list
         elif forma == "desfile":
             van = [ids.index(next(x for x in focos if x))] if not k else []
         else:
-            van = {"causa": [mayor, -1, n] if not k else [n, -1]}.get(forma, [-1, mayor, -1, *otras[:1]])
+            # En un mapa, el más alto y el más bajo: la diferencia es lo que se cuenta.
+            van = {"causa": [mayor, -1, n] if not k else [n, -1], "relieve": [-1, mayor, otras[-1]], "mesa": [-1, *range(n)]}.get(forma, [-1, mayor, -1, *otras[:1]])
         for i in range(partes):
             grupo = van[i % len(van)] if van else None
             if grupo is None or (fuera and fuera[-1]["grupo"] == grupo):
@@ -633,29 +638,27 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
          "bloques": [{**b, "color": colores.get(b["id"], i)} for i, b in enumerate(g.get("bloques") or [])],
          "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {}), **({"hora": g["hora"]} if "hora" in g else {})}
     if g.get("gigante"):
-        # Lo que abre el video se enciende al empezar.
-        # Llega más abajo que una cifra: el subtítulo puede pasarle por delante.
-        t["zona"] = [caja[0], caja[1], caja[2], (1640 if vertical else 1010) - caja[1]]
+        # Lo que abre el video se enciende al empezar. Una sola cosa bajo su texto, tan grande como quepa.
+        t["zona"] = [caja[0], caja[1] - 44, caja[2], caja[3] + 64] if vertical else caja
         return t | {"gigante": {"objeto": g["gigante"], "prende": 12 if f0 == 0 else f0}}
     if forma not in EN_ESCENA:
         return t | {"velo": forma != "tarjeta"}
     if g.get("puesta"):
-        if vertical:
-            # El subtítulo puede pasar por delante de lo de abajo: el pie de un tanque, el mar del mapa.
-            piso = {"desfile": 1500, "causa": 1470, "relieve": 1620}.get(forma, caja[1] + caja[3])
-            # Sobre los frascos se asoma quien los mira.
-            asoma = 190 if forma == "mesa" else 0
-            ancho = [36, 1008] if forma in ("interior", "relieve") else [caja[0], caja[2]]
-            t["zona"] = [ancho[0], caja[1] + asoma, ancho[1], piso - caja[1] - asoma]
-        elif forma == "mesa":
-            t["zona"] = [caja[0], caja[1] + 190, caja[2], caja[3] - 190]
+        # Sobre los frascos se asoma quien los mira.
+        asoma = (120 if vertical else 150) if forma == "mesa" else 0
+        x, w = (36, 1008) if vertical and forma != "desfile" else (caja[0], caja[2])
+        t["zona"] = [x, caja[1] + asoma, w, caja[3] - asoma]
         return t | {"puesta": g["puesta"], "anchos": anchos_de("".join(f["nombre"].upper() + f["dice"] for f in g["puesta"]["filas"]))}
     if forma in ("cifra", "multitud"):
         dice = cifra_de(g, texto, idioma)
         t["cifra"] = {"texto": dice, "anchos": anchos_de(dice)}
         if g.get("gesto"):
-            # Bajo la cifra, o a su derecha, va quien reacciona a ella.
-            t |= {"gesto": g["gesto"], "zona": [caja[0], caja[1], caja[2], round(caja[3] * 0.6)] if vertical else [caja[0], caja[1], round(caja[2] * 0.68), caja[3]]}
+            # Bajo la cifra, o a su derecha, va quien reacciona a ella: en ese plano la cifra tiene otro hueco.
+            def suya(p: dict) -> list:
+                if p["gente"] == "pareja":
+                    return [caja[0], caja[1], caja[2], round(caja[3] * (0.5 if vertical else 0.6))]
+                return [caja[0], caja[1], caja[2], round(caja[3] * 0.36)] if vertical else [caja[0], caja[1], round(caja[2] * 0.68), caja[3]]
+            t |= {"gesto": g["gesto"], "planos": [{**p, "zona": suya(p)} for p in t["planos"]]}
     if t["bloques"]:
         t["cuenta"] = list(cuenta(g, f0, t["planos"], f1))
     if any(p["tipo"] == "calle" for p in t["planos"]):
@@ -670,6 +673,56 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
     return t
 
 
+# Lo que llena el tercio de abajo del cuadro, entre quien mira y lo que se cuenta: la banda donde van los subtítulos.
+SIEMBRAS = ("trigo", "maiz", "col", "flores")
+DE_PIE = {"campo": ("muro", "agua", "trigo", "cerca", "camino", "puesto", "maiz", "flores"), "ciudad": ("jardinera", "camino", "puesto", "muro")}
+FLORES = 2
+
+
+def reparte_primeros(doc: dict) -> None:
+    """A cada plano, su primer plano: nunca el mismo dos veces seguidas, y flores en dos del video a lo más."""
+    if doc["lugar"] == "puerto":
+        return
+    r = random.Random(doc["semilla"])
+    usos: dict[str, int] = {}
+    antes = ""
+    for t in doc["tomas"]:
+        if t.get("velo") or t["forma"] in ("mesa", "relieve"):
+            continue
+        corrida = t["forma"] == "desfile"
+        for i, p in enumerate(t["planos"]):
+            if corrida:
+                # La cámara pasa de una fila a otra sin cortar: el camino corre a su lado.
+                cual = "camino"
+            elif t["forma"] == "multitud" and es_barrio(t):
+                # Una calle se mira desde una azotea de enfrente.
+                cual = _menos(("jardinera", "muro"), usos, antes, r)
+            elif t["forma"] in ("multitud", "grupos", "escala"):
+                van = ("camino",) if doc["lugar"] == "ciudad" or p["tipo"] == "calle" and i % 2 else SIEMBRAS if doc["lugar"] == "campo" else ("camino",)
+                cual = _menos(van, usos, antes, r)
+            else:
+                van = DE_PIE[doc["lugar"]]
+                # Lo que sostiene la cifra ya trae su suelo: los surcos, la parada, los puestos.
+                if t.get("con"):
+                    van = [x for x in van if x in ("muro", "cerca", "puesto", "jardinera")]
+                # Quien reacciona de cerca lo hace detrás de algo; una cosa enorme no se tapa con nada de pie.
+                if p.get("gente") == "cerca":
+                    van = [x for x in van if x in ("muro", "cerca", "puesto", "jardinera")]
+                elif p.get("gente") or t.get("gigante") or t["forma"] == "causa":
+                    van = [x for x in van if x not in ("puesto", "jardinera")]
+                cual = _menos(van, usos, antes, r)
+            if not (corrida and i):
+                usos[cual] = usos.get(cual, 0) + 1
+            p["primer"] = antes = cual
+
+
+def _menos(van, usos: dict[str, int], antes: str, r: random.Random) -> str:
+    """El que menos ha salido, que no sea el de antes."""
+    libres = [x for x in van if x != antes and not (x == "flores" and usos.get(x, 0) >= FLORES)] or list(van)
+    pocos = min(usos.get(x, 0) for x in libres)
+    return r.choice([x for x in libres if usos.get(x, 0) == pocos])
+
+
 def golpes(t: dict) -> list[tuple[int, str, float]]:
     """Lo que suena en una toma: cada tanda que llega, la cuenta completa, el letrero que cae y el que se voltea."""
     fuera = []
@@ -678,6 +731,8 @@ def golpes(t: dict) -> list[tuple[int, str, float]]:
         n = min(12, max(1, (b - a) // 6), sum(q.get("de") or q["n"] for q in t["bloques"]) or 12)
         fuera += [(round(a + (b - a) * (i / n) ** 1.15), "tick_1", 0.05) for i in range(n)] + [(b, "click_1", 0.1)]
     fuera += [(p["f0"] + 4, "tick_1", 0.07) for p in t["planos"] if t.get("puesta")]
+    if t["forma"] == "cifra" and t["f0"] and not t.get("cuenta"):
+        fuera.append((t["f0"] + 9, "impact_1", 0.05))  # la cifra cae en su sitio
     if t.get("gigante") and not t["f0"]:
         fuera.append((t["gigante"]["prende"], "click_1", 0.14))
     vistos = set()
@@ -698,7 +753,7 @@ def de_portada(doc: dict, tomas: list[dict], vertical: bool) -> dict:
     titulo = [120, 310, 740, 550] if vertical else [60, 60, 560, 600]
     if mejor.get("gigante"):
         mejor = {**mejor, "gigante": {**mejor["gigante"], "prende": 0}}
-        zona = marco = [120, 800, 840, 860] if vertical else zona
+        zona = marco = [60, 780, 960, 900] if vertical else zona
     t = {c: v for c, v in mejor.items() if c not in ("cuenta", "letreros", "cambios", "velo", "rotulo", "rotulos")}
     return {**doc, "hora": [doc["hora"][0]] * 2, "tomas": [{**t, "f0": 0, "f1": 2, "zona": zona, "marco": marco, "textos": [titulo],
-            "planos": [{"f0": 0, "tipo": "bajo" if mejor.get("gigante") else "general", "lado": 1}]}]}
+            "planos": [{"f0": 0, "tipo": "bajo" if mejor.get("gigante") else "general", "lado": 1, **({"primer": "flores" if doc["lugar"] == "campo" else "jardinera"} if doc["lugar"] != "puerto" else {})}]}]}

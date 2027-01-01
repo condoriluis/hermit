@@ -373,6 +373,8 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         for t in ts if g["forma"] not in ("duelo", "tarjeta") else []:
             dice = director._medida(t) + (f" ({max(t['periodos'], key=len)})" if t["periodos"] and not g.get("corre") else "")
             ancho, tam, renglones = letras.hueco_unidad(vertical, aspecto == "mundo")
+            if aspecto == "mundo" and vertical:
+                dice = director._en_uno(dice, t, (ancho, tam, renglones))
             if not letras.cabe(dice, ancho, tam, "inter-700", renglones, letras.FIJA)[2]:
                 tramo[0]["mal"](f"no cabe lo que se mide («{dice[:60]}…»): acorta `titulo` o `unidad` en datos.json")
         escala = M.dice_escala(g, "en" if doc.get("idioma") == "en" else "es-419") if aspecto == "mundo" else ""

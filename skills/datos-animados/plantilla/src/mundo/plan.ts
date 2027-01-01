@@ -7,9 +7,9 @@
  * clase que lo que se está contando.
  */
 import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
-import { ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
+import { bajoLinea, ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, toca, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
 import type { Gesto, Quien } from "./personajes.ts";
-import { bulto, camaraDe, letrasDe, seVe, MESA, vuela, type Puesta } from "./puestas.ts";
+import { bulto, camaraDe, letrasDe, planea, seVe, MESA, VUELO, vuela, type Puesta } from "./puestas.ts";
 
 export type Lugar = "puerto" | "ciudad" | "campo";
 export type Objeto = "persona" | "auto" | "bus" | "camion" | "lancha" | "ferry" | "casa" | "edificio" | "arbol" | "moneda" | "billete" | "telefono" | "foco" | "refrigerador" | "antena" | "molino";
@@ -20,7 +20,19 @@ export type Bloque = { id: string; objeto: Objeto; n: number; de?: number; por?:
 export type Con = "gasolinera" | "estacion" | "parada" | "mercado" | "dinero" | "cosecha" | "hogar";
 /** `calle`: entre lo que se cuenta, a la altura de quien pasa, con lo que dice la cifra en un letrero. `grupo`: cuál, en una
  *  comparación. */
-export type Plano = { f0: number; tipo: "general" | "alto" | "cerca" | "bajo" | "calle"; lado: 1 | -1; grupo?: number };
+export type Plano = {
+  f0: number;
+  tipo: "general" | "alto" | "cerca" | "bajo" | "calle";
+  lado: 1 | -1;
+  grupo?: number;
+  /** El hueco de la cifra en este plano, si no es el de la toma. */
+  zona?: number[];
+  /** Quién reacciona a la cifra: uno de cerca, o dos de cuerpo entero. */
+  gente?: "cerca" | "pareja";
+  primer?: Primer;
+};
+/** Lo que llena el tercio de abajo, entre quien mira y lo que se cuenta (`primeros.ts`). */
+export type Primer = "muro" | "cerca" | "puesto" | "jardinera" | "agua" | "camino" | "trigo" | "maiz" | "col" | "flores";
 export type Toma = {
   f0: number;
   f1: number;
@@ -122,13 +134,15 @@ export type Estado = {
   letrero?: Letrero;
   /** Lo que hay entre quien mira y lo que se cuenta, cuando queda suelo de sobra: su centro y de dónde a dónde va. */
   frente?: { x: number; z0: number; z1: number };
+  /** El primer plano: desde dónde se pone, la línea que no pasa y, si va de pie, a qué distancia. `corre`: junto a un desfile. */
+  primer?: { tipo: Primer; cam: Camara; linea: number; d?: number; corre?: boolean; atras?: number; cams?: Camara[] };
   bandas: { x: number; z0: number; z1: number; w: number; color: number }[];
   rotulos: { id: string; color: number; x: number; y: number }[];
   /** La puesta, la fila de la que se habla (−1, todas; una más que la última, a dónde llega) y el cuadro. */
-  puesta?: { foco: number; f: number };
+  puesta?: { foco: number; f: number; abre: Camara };
   gente: Quien[];
   /** La calle de un barrio: su centro, lo largo y la mitad de lo que hay entre las casas. */
-  barrio?: { x: number; z0: number; z1: number; medio: number };
+  barrio?: { x: number; z0: number; z1: number; medio: number; cruce?: number; puente?: { y: number; z: number; w: number } };
 };
 
 /** Lo que el lugar deja libre, y si una caja (el centro de su base y sus medidas) taparía algo de la toma. */
@@ -310,9 +324,11 @@ export class Plan {
       const quiere = g ? (muelle ? 34 : Math.max(g.w * reparto.cifra, (g.h * e) / LETRA.alto)) : 30;
       const alto = lim((quiere / e) * LETRA.alto, g ? Math.max(1.2, g.h * 0.8) : 7, g ? Math.max(26, g.h) : 22);
       const w = (e * alto) / LETRA.alto;
+      // En un barrio va sobre un puente, por encima de los tejados.
+      const sobre = g?.barrio ? g.h * 1.02 : 0;
       cifra = muelle
         ? { x: MUELLE.x - 9 - w * 0.44, y: 0, z: MUELLE.z1 - Math.min(46, grupos[0].l * 0.62 + 6), ry: 0.62, alto, w }
-        : { x: s.x, y: 0, z: (g ? g.z - MEDIDAS[g.o].l / 2 - Math.max(1, (g.h * 0.92) / Math.tan(baja * RAD)) : s.fondo) - alto * LETRA.hondo, ry: 0, alto, w };
+        : { x: s.x, y: sobre, z: (g ? g.z - MEDIDAS[g.o].l / 2 - Math.max(1, (g.h * 0.92) / Math.tan(baja * RAD)) : s.fondo) - alto * LETRA.hondo, ry: 0, alto, w };
     }
     if (t.gigante) return { t, grupos, puntos: SIN, cosas: rincones([0, 0, 0], ...porte(t.gigante.objeto), GIRA), llega: [], anclas: SIN, sol: [] };
     const cosas = grupos.flatMap((g) => {
@@ -320,7 +336,7 @@ export class Plan {
       const z = g.z + (g.sube * (g.l - q.l)) / 2;
       return rincones([g.x, g.y, z], g.barrio ? g.w * 0.78 : g.w, g.h, g.l);
     });
-    const puntos = cifra ? rincones([cifra.x, cifra.y, cifra.z], cifra.w, cifra.alto, cifra.alto * LETRA.hondo, cifra.ry) : SIN;
+    const puntos = cifra ? rincones([cifra.x, 0, cifra.z], cifra.w, cifra.y + cifra.alto, cifra.alto * LETRA.hondo, cifra.ry) : SIN;
     const anclas = grupos.length > 1 ? grupos.map((g): V3 => { const q = MEDIDAS[g.o]; return [g.x, g.y, g.z + q.l / 2 + Math.min(1.4, q.dz * 0.15)]; }) : SIN;
     return { t, grupos, cifra, puntos, cosas, anclas, llega: grupos.map((g) => this.turnos(t, g)), sol: [] };
   }
@@ -353,8 +369,27 @@ export class Plan {
     return turno;
   }
 
-  private rectos(t: Toma) {
-    return { zona: px(t.zona, this.ancho, this.alto), marco: px(t.marco, this.ancho, this.alto) };
+  private rectos(t: Toma, p?: Plano) {
+    return { zona: px(p?.zona ?? t.zona, this.ancho, this.alto), marco: px(t.marco, this.ancho, this.alto) };
+  }
+  /** Dónde empieza lo que es de los subtítulos, en partes del alto; en una portada, que no lleva, bajo lo que enseña. */
+  linea(t: Toma): number {
+    // El de los subtítulos es el último.
+    const [, y] = t.textos[t.textos.length - 1] ?? [0, 0];
+    return (y > this.alto * 0.6 ? y - 14 : t.zona[1] + t.zona[3] + 10) / this.alto;
+  }
+  private primero(a: Armada, p: Plano, u: number): Estado["primer"] {
+    if (!p.primer) return undefined;
+    const de = { tipo: p.primer, linea: this.linea(a.t) };
+    if (a.t.forma === "desfile") return { ...de, corre: true, cam: this.camara(a, p, u).cam };
+    const pie = p.primer === "muro" || p.primer === "cerca" || p.primer === "puesto" || p.primer === "jardinera";
+    const cam = this.camara(a, p, pie ? lerp(0.5, u, 0.94) : 0.5).cam;
+    // La cámara se mueve: el suelo llega hasta lo que se ve en todo el plano.
+    if (!pie) { const cams = [0, 0.25, 0.5, 0.75, 1].map((v) => this.camara(a, p, v).cam); return { ...de, cam: a.t.f1 - a.t.f0 < 6 ? cams[0] : cam, cams, atras: Math.max(...cams.map((c) => Math.hypot(c.pos[0] - cam.pos[0], c.pos[2] - cam.pos[2]))) }; }
+    // Delante de quien reacciona, que se asoma por encima.
+    const [quien] = p.gente === "cerca" ? this.gente(a, p, u, 0) : [];
+    const d = quien ? Math.hypot(quien.x - cam.pos[0], quien.z - cam.pos[2]) * 0.74 : 3.2;
+    return { ...de, cam, d };
   }
 
   /** Desde dónde se mira en cada plano, y si es el muelle. Lo alto no se mira a ras: taparía la cifra. */
@@ -376,7 +411,7 @@ export class Plan {
   private camara(a: Armada, p: Plano, u: number): { cam: Camara; foco?: { d: number; abre: number }; el: number } {
     const { t } = a;
     const e = suave(0, 1, u);
-    const { zona, marco } = this.rectos(t);
+    const { zona, marco } = this.rectos(t, p);
     if (t.gigante) return this.deGigante(a, p, e, u);
     if (t.puesta) return { ...this.dePuesta(t.puesta, t, p, u), el: 0 };
     if (t.forma === "paisaje") return { ...PAISAJES[this.doc.lugar][(this.doc.semilla + this.doc.tomas.indexOf(t) + t.planos.indexOf(p)) % PAISAJES[this.doc.lugar].length](u, zona, this.aspecto, p.lado), el: 8 };
@@ -403,7 +438,7 @@ export class Plan {
     const antes = t.planos[k - 1];
     if (!vuela(q) || !antes) return aqui;
     const dura = (t.planos[k + 1]?.f0 ?? t.f1) - p.f0;
-    const va = suave(0, 1, (u * dura + 1) / Math.min(26, dura * 0.6));
+    const va = planea((u * dura + 1) / Math.min(VUELO, dura * 0.6));
     if (va >= 1) return aqui;
     const [a, b] = [de(antes, 1).cam, aqui.cam];
     const mezcla = <T extends number[]>(x: T, y: T) => x.map((v, i) => lerp(v, y[i], va)) as T;
@@ -414,7 +449,7 @@ export class Plan {
   private deGigante(a: Armada, p: Plano, e: number, u: number): { cam: Camara; el: number } {
     const { zona } = this.rectos(a.t);
     const [az, h] = ({ bajo: [[24, 10], [1.7, 2.3]], alto: [[32, 12], [15, 11]], general: [[14, -6], [3.5, 5]] } as Record<string, [[number, number], [number, number]]>)[p.tipo] ?? [[20, 8], [2, 3]];
-    const pide = (el: number) => encuadra({ fijos: a.cosas, zona, libres: [], marco: zona, az: lerp(...az, e) * p.lado, el, fov: this.vertical ? 50 : 36, aspecto: this.aspecto, holgura: lerp(1.16, 1, sale(u)) });
+    const pide = (el: number) => encuadra({ fijos: a.cosas, zona, libres: [], marco: zona, az: lerp(...az, e) * p.lado, el, fov: this.vertical ? 50 : 36, aspecto: this.aspecto, holgura: lerp(1.1, 1, sale(u)) });
     let cam = pide(0);
     for (let k = 0; k < 2; k++) cam = pide(Math.asin(lim((lerp(...h, e) - cam.mira[1]) / Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])), -0.5, 0.5)) / RAD);
     return { cam, el: 0 };
@@ -492,7 +527,7 @@ export class Plan {
 
   /** Como la vería alguien desde la calle: a esa altura del suelo, y el lugar detrás. `alto`, desde una azotea baja. */
   private aPie(a: Armada, p: Plano, e: number, u: number) {
-    const { zona, marco } = this.rectos(a.t);
+    const { zona, marco } = this.rectos(a.t, p);
     const poca = !!a.grupos.length;
     const V: Record<Plano["tipo"], { az: [number, number]; h: [number, number]; fov: number }> = {
       general: { az: [17, 8], h: poca ? [1.9, 2.2] : [3, 4.4], fov: 42 },
@@ -503,6 +538,8 @@ export class Plan {
     };
     const v = V[p.tipo];
     const fov = this.vertical ? v.fov : v.fov * 0.72;
+    // Con dos de pie entre medias casi no se gira: lo de cerca cruzaría el cuadro.
+    if (p.gente === "pareja") v.az = [13, 10.5];
     const pide = (el: number) => encuadra({ fijos: this.puntosCifra(a, 0), zona, libres: a.cosas, marco, az: lerp(...v.az, e) * p.lado, el, fov, aspecto: this.aspecto, holgura: lerp(poca ? 1.05 : 1.1, 1.01, sale(u)) });
     let cam = pide(0);
     // Dos pasadas bastan: la altura de la cámara casi no cambia lo lejos que tiene que estar.
@@ -616,7 +653,7 @@ export class Plan {
     const [x0, x1, z0, z1] = [0, 2].flatMap((i) => [Math.min(...puntos.map((p) => p[i])), Math.max(...puntos.map((p) => p[i]))]);
     const todo = puntos.length ? { c: [(x0 + x1) / 2, t.puesta?.tipo === "mesa" ? MESA.y : 0, (z0 + z1) / 2] as V3, r: Math.min(150, Math.hypot(x1 - x0, z1 - z0) / 2 + 12) } : { c: SOMBRA[this.doc.lugar], r: 95 };
     const sombra = plano.tipo === "cerca" && a.grupos[0] ? { c: cam.mira, r: Math.max(16, Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])) * 2.6) } : calle ? { c: [cam.pos[0], 0, cam.pos[2] - 32] as V3, r: 44 } : todo;
-    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam), gente: t.gesto && a.cifra ? [this.cerca(a, t.gesto, plano, u)] : [], ...(t.puesta ? { puesta: { foco: plano.grupo ?? -1, f } } : {}), ...(a.grupos[0]?.barrio ? { barrio: calleDe(a.grupos[0]) } : {}) };
+    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam), gente: this.gente(a, plano, u, f), primer: calle || (plano.tipo === "cerca" && a.grupos[0]) ? undefined : this.primero(a, plano, u), ...(t.puesta ? { puesta: { foco: plano.grupo ?? -1, f, abre: this.camara(a, t.planos[0], 0.5).cam } } : {}), ...(a.grupos[0]?.barrio ? { barrio: { ...calleDe(a.grupos[0]), ...(calle ? { z1: this.deCalle(a, plano, 0).cam.pos[2] + 8, cruce: this.deCalle(a, plano, 1).cam.pos[2] - 5.8 } : a.cifra ? { puente: { y: a.cifra.y, z: a.cifra.z, w: a.cifra.w } } : {}) } } : {}) };
   }
 
   /** Las letras de una puesta, cada renglón tan grande como le quepa. */
@@ -630,11 +667,51 @@ export class Plan {
       const k = Math.min(r.ancho / em, r.alto / LETRA.alto) * Math.max(0.01, nace) * v;
       let x = (-em * k) / 2;
       return [...r.texto].flatMap((c, i) => {
-        const mia = { c, x: r.x + x * Math.cos(r.ry), y: r.y, z: r.z - x * Math.sin(r.ry), ry: r.ry, rx: 0, k, color: r.color ?? this.doc.color, hondo: 0.8 };
+        const mia = { c, x: r.x + x * Math.cos(r.ry), y: r.y, z: r.z - x * Math.sin(r.ry), ry: r.ry, rx: r.rx ?? 0, k, color: r.color ?? this.doc.color, hondo: 0.8 };
         x += anchos[i] * k;
         return c.trim() ? [mia] : [];
       });
     });
+  }
+  /** Los que miran lo que se cuenta, puestos por dónde se ven: la cara y las manos, siempre por encima de los subtítulos. */
+  private gente(a: Armada, p: Plano, u: number, f: number): Quien[] {
+    const { t } = a;
+    const n = this.hechas.indexOf(a) + this.doc.semilla;
+    const q = t.puesta;
+    if (t.gesto && a.cifra) {
+      if (p.gente === "cerca") return [this.cerca(a, t.gesto, p, u)];
+      if (p.gente !== "pareja") return [];
+      const { zona } = this.rectos(t, p);
+      const cam = this.camara(a, p, 0.5).cam;
+      const pie = this.linea(t) - 0.012;
+      return ([-1, 1] as const).map((s) => this.dePie(cam, s < 0 ? zona.x0 + 0.09 : zona.x1 - 0.09, pie, (pie - zona.y1) * 0.9, s, s === p.lado ? (t.gesto as Gesto) : "senala", n + (s < 0 ? 3 : 5)));
+    }
+    if (q?.tipo === "desfile") {
+      const { zona } = this.rectos(t);
+      return q.filas.map((r, i) => {
+        const gesto: Gesto = r.u > 0.5 ? (["sorpresa", "abanica", "preocupa"] as const)[i % 3] : r.u > 0.2 ? (["piensa", "senala", "piensa"] as const)[i % 3] : "senala";
+        const { cam } = camaraDe(q, i, zona, this.aspecto, this.vertical, 1, 1);
+        const suyo = { ...this.dePie(cam, this.vertical ? 0.85 : 0.8, this.linea(t) - 0.014, this.vertical ? 0.2 : 0.34, 1, gesto, i) };
+        return i === p.grupo ? { ...suyo, desde: (p.f0 + 6) / 30 + 3 } : suyo;
+      });
+    }
+    if (q?.tipo === "causa") {
+      const cam = this.camara(a, p, 0.5).cam;
+      const k = p.grupo ?? -1;
+      const pie = this.linea(t) - 0.012;
+      const alto = this.vertical ? 0.19 : 0.34;
+      const [x0, x1] = this.vertical ? [0.13, 0.87] : [0.42, 0.93];
+      if (k >= 0 && k < q.filas.length) return [this.dePie(cam, k * 2 < q.filas.length - 1 ? x1 : x0, pie, alto, k * 2 < q.filas.length - 1 ? 1 : -1, q.filas[k].origen === "termica" ? "abanica" : "celebra", n + k + 8)];
+      return [this.dePie(cam, x0, pie, alto * (k < 0 ? 0.8 : 1), -1, "senala", n + 5), this.dePie(cam, x1, pie, alto * (k < 0 ? 0.8 : 1), 1, f ? "sorpresa" : "pie", n + 3)];
+    }
+    return [];
+  }
+  /** Alguien de cuerpo entero con los pies en ese punto del cuadro; `s`, a qué lado de lo que mira (−1, a su izquierda). */
+  private dePie(cam: Camara, sx: number, sy: number, alto: number, s: 1 | -1, gesto: Gesto, i: number): Quien {
+    const [x, y, z] = toca(cam, sx, sy, this.aspecto, 0.12) ?? [0, 0.12, 0];
+    const d = proyecta(cam, [x, y, z], this.aspecto).lejos;
+    const az = Math.atan2(cam.pos[0] - cam.mira[0], cam.pos[2] - cam.mira[2]);
+    return { x, y, z, ry: az - 0.5 * s, s: (alto * 2 * Math.tan((cam.fov * RAD) / 2) * d) / 1.76, gesto, i, hacia: [-0.75 * s, 0.75] };
   }
   /** Quien reacciona a la cifra: de la cintura para arriba, bajo ella en vertical y a su lado en horizontal. Va casi con la cámara:
    *  tan cerca, quieto cruzaría el cuadro entero. */
@@ -644,7 +721,7 @@ export class Plan {
     const [az, el] = [Math.atan2(d[0], d[2]), Math.asin(d[1] / Math.hypot(...d))];
     const { hacia, derecha, arriba } = ejes(az / RAD, el / RAD);
     const t = Math.tan((cam.fov * RAD) / 2);
-    const [sx, sy, alto] = this.vertical ? [0.5 + 0.17 * p.lado, 0.625, 0.185] : [0.87, 0.5, 0.3];
+    const [sx, sy, alto] = this.vertical ? [0.5 + 0.17 * p.lado, 0.56, 0.165] : [0.87, 0.5, 0.3];
     // Se ve igual de grande a cualquier distancia: se pone a la que le deja los pies en el suelo.
     const k = alto * 4 * t;
     const [u1, v1] = [(sx * 2 - 1 - cam.corre[0]) * t * this.aspecto, (1 - 2 * sy - cam.corre[1]) * t];
@@ -677,6 +754,7 @@ export class Plan {
     const [cx0, cx1, cz0, cz1] = [0, 2].flatMap((i) => [Math.min(...caja.map((p) => p[i])), Math.max(...caja.map((p) => p[i]))]);
     const pisos = caja.length ? [0, 0.25, 0.5, 0.75, 1].flatMap((u) => [0, 0.25, 0.5, 0.75, 1].map((v) => [lerp(cx0, cx1, u), lerp(cz0, cz1, v)])) : [];
     const soles = a.sol;
+    const bajos = a.t.planos.filter((p) => p.primer && p.tipo !== "calle" && !(p.tipo === "cerca" && a.grupos[0])).flatMap((p) => [0, 0.5, 1].map((u) => this.camara(a, p, u).cam)).map((q) => { return { q, b: bajoLinea(q, this.linea(a.t), this.aspecto, 0.06) }; });
     return {
       ...suelo,
       vacia: !puntos.length,
@@ -685,6 +763,10 @@ export class Plan {
         return pisos.some(([px, pz]) => { const [dx, dz] = [x - px, z - pz]; const s = dx * sx + dz * sz; return s > 0 && Math.abs(dx * sz - dz * sx) < medio && (s - medio) * sube < alto; });
       }),
       estorba: (c, w, h, l) => {
+        // Un mapa es una maqueta sobre el mar: a su alrededor no hay nada.
+        if (a.t.forma === "relieve") return true;
+        // Ni en el primer plano, que tiene lo suyo.
+        if (bajos.some(({ b, q }) => { const [dx, dz] = [c[0] - q.pos[0], c[2] - q.pos[2]]; const d = -(dx * Math.sin(b.az) + dz * Math.cos(b.az)); return d > -3 && d - l / 2 < Math.min(b.d1, 110) && Math.abs(dx * Math.cos(b.az) - dz * Math.sin(b.az)) - w / 2 < b.medio(Math.max(1, d)) + 2; })) return true;
         if (puntos.length && c[0] + w / 2 > suelo.x0 && c[0] - w / 2 < suelo.x1 && c[2] + l / 2 > suelo.z0 && c[2] - l / 2 < suelo.z1) return true;
         const caja = rincones(c, w, h, l);
         return vistas.some(({ cam, mira }) => {

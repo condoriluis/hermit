@@ -96,7 +96,7 @@ def hueco_fuente(vertical: bool) -> tuple[int, int, int]:
 
 def hueco_unidad(vertical: bool, mundo: bool = False) -> tuple[int, int, int]:
     if mundo and vertical:
-        return 840, 31, 2
+        return 840, 38, 1
     return (840, 36, 2) if vertical else (500, 30, 3)
 
 
@@ -106,8 +106,8 @@ ORILLA = 0.16
 
 
 def hueco_fuente_mundo(vertical: bool) -> tuple[int, int, int]:
-    """La fuente, chica y junto a lo que se mide: abajo se encimaba con los subtítulos."""
-    return (840, 27, 2) if vertical else (500, 24, 3)
+    """La fuente, chica y en la orilla de arriba: abajo se encimaba con los subtítulos."""
+    return (840, 26, 2) if vertical else (500, 24, 3)
 
 
 def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:
@@ -116,7 +116,10 @@ def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:
 
 def hueco_apertura(texto: str, vertical: bool) -> tuple[int, int, int]:
     """Una tarjeta sobre el lugar: hasta tres renglones enormes; lo más largo, como en los demás aspectos."""
-    grande = (770, 176, 3) if vertical else (990, 168, 3)
+    # En dos renglones, si queda grande: lo que enseña la tarjeta va entero debajo y más crecido.
+    if vertical and cabe(texto, 800, 150, "archivo", 2, 0.72)[2]:
+        return 800, 150, 2
+    grande = (770, 150, 3) if vertical else (990, 168, 3)
     return grande if cabe(texto, *grande[:2], "archivo", 3)[2] else hueco_tarjeta(vertical)
 
 

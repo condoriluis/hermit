@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { proyecta, rincones, type V3 } from '../skills/datos-animados/plantilla/src/mundo/encuadre.ts'
+import { estorbos } from '../skills/datos-animados/plantilla/src/mundo/estorbos.ts'
 import { Plan, type Toma } from '../skills/datos-animados/plantilla/src/mundo/plan.ts'
 import { letrasDe, type Puesta } from '../skills/datos-animados/plantilla/src/mundo/puestas.ts'
 import { edicionDePrueba, PROYECTOS, SKILL, type Suelto } from './datos-animados/proyecto.ts'
@@ -97,22 +98,62 @@ test('dos planos seguidos nunca miran lo mismo, y ninguno pasa de cuatro segundo
   }
 })
 
-test('quien reacciona a la cifra se queda en su sitio del cuadro y con los pies en el suelo', () => {
+test('quien reacciona a la cifra no es el mismo dos veces seguidas, y nunca sale a medias', () => {
   for (const formato of ['vertical', 'horizontal']) {
     const ed = edicion(formato)
     const plan = new Plan(ed.mundo, ed.ancho, ed.alto, ed.duracion)
-    const t = (ed.mundo.tomas as Toma[]).find((x) => x.gesto) as Toma
-    for (let f = t.f0; f < t.f1; f += 9) {
-      const e = plan.en(f)
-      const [quien] = e.gente
-      assert.ok(quien, 'hay alguien')
-      assert.ok(Math.abs(quien.y - 0.12) < 0.4, `${formato}, cuadro ${f}: los pies en ${quien.y.toFixed(2)}`)
-      const c = proyecta(e.cam, [quien.x, quien.y + 1.47 * quien.s, quien.z], ed.ancho / ed.alto)
-      assert.ok(
-        c.x > 0.2 && c.x < 0.95 && c.y > 0.35 && c.y < 0.75,
-        `${formato}, cuadro ${f}: la cara en ${c.x}, ${c.y}`
-      )
+    for (const t of (ed.mundo.tomas as Toma[]).filter((x) => x.gesto))
+      for (const [i, p] of t.planos.entries()) {
+        assert.ok(p.gente && p.gente !== t.planos[i - 1]?.gente, `plano ${i + 1}: ${p.gente}`)
+        const fin = (t.planos[i + 1]?.f0 ?? t.f1) - 1
+        for (let f = p.f0; f <= fin; f += 9) {
+          const e = plan.en(f)
+          assert.equal(e.gente.length, p.gente === 'cerca' ? 1 : 2)
+          for (const q of e.gente) {
+            assert.ok(Math.abs(q.y - 0.12) < 0.4, `${formato}, cuadro ${f}: los pies en ${q.y.toFixed(2)}`)
+            const c = proyecta(e.cam, [q.x, q.y + 1.47 * q.s, q.z], ed.ancho / ed.alto)
+            assert.ok(c.x > 0.06 && c.x < 0.96 && c.y > 0.3 && c.y < 0.7, `${formato}, ${f}: la cara en ${c.x}, ${c.y}`)
+          }
+        }
+      }
+  }
+})
+
+test('nada que mirar queda bajo los subtítulos: ni caras, ni manos, ni cifras', () => {
+  for (const nombre of ['mundo-escenas', 'mundo-campo', 'mundo-ciudad'])
+    for (const formato of ['vertical', 'horizontal']) {
+      const ed = edicionDePrueba(nombre, formato)
+      assert.deepEqual(estorbos(ed.mundo, ed.ancho, ed.alto, ed.duracion), [], `${nombre}, ${formato}`)
     }
+  // Y si se encima, lo dice: un subtítulo más arriba, a la altura de lo que se mira.
+  const ed = structuredClone(edicion('vertical'))
+  for (const t of ed.mundo.tomas as Toma[]) t.zona[3] += 420
+  const que = new Set(estorbos(ed.mundo, ed.ancho, ed.alto, ed.duracion).map((x) => x.que))
+  assert.ok(que.has('cifra') || que.has('cara'), [...que].join())
+})
+
+test('el tercio de abajo nunca es suelo pelón: cada plano lleva su primer plano, sin repetir, y flores en dos a lo más', () => {
+  for (const nombre of ['mundo-escenas', 'mundo-campo']) {
+    const van = (edicionDePrueba(nombre, 'vertical').mundo.tomas as Toma[])
+      .filter((t) => !t.velo && !['mesa', 'relieve', 'desfile'].includes(t.forma))
+      .flatMap((t) => t.planos.map((p) => p.primer))
+    for (const [i, p] of van.entries()) assert.ok(p && p !== van[i - 1], `${nombre}, plano ${i + 1}: ${p}`)
+    assert.ok(van.filter((p) => p === 'flores').length <= 2, `${nombre}: ${van}`)
+  }
+})
+
+test('bajo el título va un solo renglón: lo que vale cada cosa dos segundos, y la fuente una vez por dato', () => {
+  const ed = edicion('vertical')
+  const capas = (clase: string) => (ed.clips as Suelto[]).filter((c) => String(c.html).includes(`class="${clase}`))
+  const [escalas, unidades, fuentes] = ['da-escala', 'da-unidad', 'da-fuente'].map(capas)
+  assert.ok(escalas.length && unidades.length && fuentes.length)
+  for (const e of escalas) {
+    assert.ok(e.f1 - e.f0 <= 75, `la escala dura ${e.f1 - e.f0} cuadros`)
+    assert.ok(!unidades.some((u) => u.f0 < e.f1 && u.f1 > e.f0), 'la escala y la unidad, a la vez')
+  }
+  for (const [i, f] of fuentes.entries()) {
+    assert.ok(f.f1 - f.f0 <= 120)
+    assert.notEqual(f.html, fuentes[i - 1]?.html)
   }
 })
 

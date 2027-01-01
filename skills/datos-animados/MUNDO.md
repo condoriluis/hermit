@@ -43,7 +43,7 @@ En la ciudad o en el campo. Cada cosa va en proporción desde cero; con «%», l
 
 En todas, un momento sin `forma` y con `"enfoca": ["ar"]` lleva la cámara a esa fila cuando la voz la nombra.
 
-- `gesto`, en una `cifra`: alguien reacciona a ella de cerca. `senala`, `sorpresa`, `abanica`, `piensa`, `celebra` o
+- `gesto`, en una `cifra`: reacciona alguien de cerca y, en el plano que sigue, otros dos de cuerpo entero. `senala`, `sorpresa`, `abanica`, `piensa`, `celebra` o
   `preocupa`.
 - `destaca`, en cualquier momento con `titulo`: las palabras que se pintan del color del video.
 - `objeto`: `persona`, `auto`, `bus`, `camion`, `casa`, `edificio`, `arbol`, `moneda`, `billete`, `telefono`, `foco`,
@@ -64,6 +64,16 @@ vea la cuenta completa, y cambia cada dos a cuatro segundos. Lo demás lo pones 
 
 **Nunca dos tomas seguidas con la misma composición.** Después de una cuenta, una causa; después de una vista de lejos, alguien
 de cerca. `--revisa` no deja repetir la misma escena dos veces seguidas.
+
+## Que se lea
+
+- Bajo el título va un solo renglón: dos segundos dice lo que vale cada cosa («Tanque lleno = 100 %») y después, qué se
+  mide. La fuente sale una vez por dato, chica, arriba. No pongas más avisos en pantalla.
+- El tercio de abajo es de los subtítulos y siempre tiene algo: un muro, un camino, agua, un puesto, siembras. Lo reparte
+  el programa, sin repetir y con flores en dos planos a lo más.
+- `--revisa` mide con las cámaras del video: si un subtítulo pasa por una cara, unas manos o una cifra, dice en qué momento.
+- **Cada frase dice justo lo que dice el dato.** «41 % de la electricidad» son 4 de cada 10 *luces*, no 4 de cada 10
+  *casas*. Y 74 % son casi tres cuartos, no «casi todo».
 
 Empieza con una `tarjeta` de tres a seis palabras y una en `destaca`. Y pon al menos a alguien
 que reaccione (`gesto`).

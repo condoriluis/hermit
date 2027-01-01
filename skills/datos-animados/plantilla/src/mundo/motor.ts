@@ -178,6 +178,8 @@ diffuseColor.rgb *= vTinte * (0.72 + 0.2 * gr3.b + 0.3 * grano.g) * (0.75 + 0.5 
   losa: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.07); vec4 gr2 = texture2D(uRuido, pt.yx * 0.009); vec2 cu = pt / 1.6; vec2 an = fwidth(cu); vec2 jb = abs(fract(cu) - 0.5);
 float raya = max(smoothstep(0.47 - an.x, 0.5, jb.x), smoothstep(0.47 - an.y, 0.5, jb.y)) * (1.0 - smoothstep(0.1, 0.45, max(an.x, an.y)));
 float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); diffuseColor.rgb *= vTinte * (0.78 + 0.3 * grano.a + 0.1 * (cual - 0.5)) * (0.8 + 0.4 * gr2.r) * (1.0 - 0.34 * raya);`,
+  mar: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.045 + uT * 0.006); vec4 gr2 = texture2D(uRuido, pt.yx * 0.012 - uT * 0.002); float ola = sin(pt.y * 2.6 + grano.r * 9.0 + uT * 0.9) * sin(pt.x * 0.7 + grano.g * 7.0);
+diffuseColor.rgb *= vTinte * (0.72 + 0.56 * gr2.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.86, 1.0), 0.34 * smoothstep(0.62, 0.9, ola) * smoothstep(0.4, 0.62, gr2.g + 0.1));`,
   cultivo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.09); vec4 gr2 = texture2D(uRuido, pt.yx * 0.011); float cu = (vAz > 0.5 ? pt.x : pt.y) * 0.62 + (grano.r - 0.5) * 0.35; float an = fwidth(cu);
 float raya = mix(smoothstep(0.1, 0.42, abs(fract(cu) - 0.5)), 0.55, smoothstep(0.15, 0.5, an)); diffuseColor.rgb *= mix(vec3(0.42, 0.3, 0.19), vTinte, raya) * (0.6 + 0.55 * grano.a) * (0.72 + 0.55 * gr2.r);`,
 };
@@ -194,7 +196,7 @@ vec3 calor(vec3 p, vec3 luz, float az) {
   return tono(t + (clamp(s, 0.0, 1.2) - 0.42) * 0.22) * 1.15; }`;
 const PIEZA = "vec4 grano = texture2D(uRuido, vec2(vSuyo.x + vSuyo.z * 0.7, vSuyo.y + vSuyo.z * 0.3) * 0.11 + vAz);\ndiffuseColor.rgb *= vTinte * (0.9 + 0.2 * mix(grano.r, grano.g, 0.4));\nif (vAz < -0.5 && vP.y > 9.5) diffuseColor.rgb = vec3(0.13, 0.15, 0.19);";
 
-export type Clase = "pieza" | "gente" | "casa" | "vidrio" | "lleno" | "halo" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo";
+export type Clase = "pieza" | "gente" | "casa" | "vidrio" | "lleno" | "halo" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo" | "mar";
 export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
@@ -209,7 +211,7 @@ vNivel = iF.x; vP = aP; vSuyo = ${SUELOS[clase] || clase === "casa" ? "(instance
 vTinte = color * (aP.x < 0.5 ? vec3(1.0) : aP.x < 1.5 ? iA : aP.x < 2.5 ? iB : aP.x < 3.5 ? iC : iD.rgb);`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform sampler2D uRuido; uniform float uNoche; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "casa" ? CALOR : ""}`)
+uniform sampler2D uRuido; uniform float uNoche, uT; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "casa" ? CALOR : ""}`)
       .replace("#include <color_fragment>", `
 ${clase === "lleno" ? "if (vSuyo.y > vNivel) discard;\n" : ""}${SUELOS[clase] ?? PIEZA}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vP.z + (grano.a - 0.5) * 0.16, 0.05, 1.0);")
@@ -249,7 +251,7 @@ export class Ojo {
  * reflejo y la sombra), dibuja solo los que caen en su encuadre, con el modelo que pide su tamaño y de cerca a lejos.
  */
 export class Grupo {
-  raiz = new THREE.Group(); cuantos = 0; matrices: Float32Array; tintes: Record<string, Float32Array> = {};
+  raiz = new THREE.Group(); cuantos = 0; /** No echa sombra ahora: unas letras sobre otras. */ muda = false; matrices: Float32Array; tintes: Record<string, Float32Array> = {};
   private mallas: Record<Vista, THREE.InstancedMesh[]> = { toma: [], reflejo: [], sombra: [] }; private centro = new THREE.Vector3(); private radio = 1; private e = new THREE.Sphere();
   constructor(public niveles: Nivel[], mat: THREE.Material, public max: number, public sombra: THREE.BufferGeometry | null, orden = 0) {
     this.matrices = new Float32Array(max * 16); for (const [k, n] of TINTES) this.tintes[k] = new Float32Array(max * n).fill(k === "iF" ? 0 : 1);
@@ -276,7 +278,7 @@ export class Grupo {
   /** Reparte para esa vista los que se ven, cada uno a su modelo. */
   reparte(v: Vista, o: Ojo) {
     const ms = this.mallas[v]; if (!ms.length) return; const M = this.matrices; const van: [number, number][][] = ms.map(() => []);
-    for (let i = 0; i < this.cuantos; i++) {
+    for (let i = 0; i < (v === "sombra" && this.muda ? 0 : this.cuantos); i++) {
       const k = i * 16; const s = Math.sqrt(Math.max(M[k] ** 2 + M[k + 1] ** 2 + M[k + 2] ** 2, M[k + 4] ** 2 + M[k + 5] ** 2 + M[k + 6] ** 2, M[k + 8] ** 2 + M[k + 9] ** 2 + M[k + 10] ** 2)); if (s < 1e-4) continue;
       const { x, y, z } = this.centro; this.e.center.set(M[k] * x + M[k + 4] * y + M[k + 8] * z + M[k + 12], M[k + 1] * x + M[k + 5] * y + M[k + 9] * z + M[k + 13], M[k + 2] * x + M[k + 6] * y + M[k + 10] * z + M[k + 14]); this.e.radius = this.radio * s;
       if (!o.f.intersectsSphere(this.e)) continue; const d = Math.max(0.5, this.e.center.distanceTo(o.p) - (this.cuantos > 1 ? 0 : this.e.radius)); let n = 0;

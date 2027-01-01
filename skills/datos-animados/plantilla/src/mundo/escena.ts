@@ -205,6 +205,11 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
     this.p = { ao, junta, dof, brillo, borra, fin };
   }
 
+  /** Una luz más, cálida y sin sombra: la de unos frascos encendidos sobre la mesa. */
+  candil?: THREE.PointLight;
+  enciende([x, y, z]: [number, number, number], cuanto: number) { if (this.candil) { this.candil.position.set(x, y, z); this.candil.intensity = cuanto; } }
+  prepara() { this.candil = new THREE.PointLight("#ffb25a", 0, 0, 1.6); this.esc.add(this.candil); }
+
   /** Un grupo nuevo. `orden`: lo de cerca se pinta antes, y lo que tapa ya no se calcula. */
   grupo(id: string, geo: THREE.BufferGeometry | Nivel[], max: number, { sombra = true, orden = 0, clase = "pieza" }: { sombra?: THREE.BufferGeometry | boolean; orden?: number; clase?: Clase } = {}): Grupo {
     const n = Array.isArray(geo) ? geo : [{ geo, desde: 0 }];

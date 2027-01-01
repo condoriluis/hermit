@@ -460,6 +460,15 @@ def _caja(ids: list[str], paises: dict) -> list[float]:
     return [round(v, 1) for v in (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)]
 
 
+# En el mundo, lo que se queda la línea de lo que vale cada cosa y la de la fuente, en cuadros.
+LLAVE, FUENTE = 66, 105
+
+
+def _en_uno(unidad: str, t: dict, hueco: tuple) -> str:
+    """Lo que se mide, en un renglón que se lea en el teléfono: completo si cabe grande y, si no, el título de la tabla."""
+    return next((x for x in (unidad, t["titulo"], t["unidad"]) if letras.cabe(x, hueco[0], hueco[1], "inter-700", 1, letras.FIJA)[2]), unidad)
+
+
 def _medida(t: dict) -> str:
     """Qué se mide y en qué: «Precio, pesos por kilo». Si el título ya dice la unidad («Kilómetros de ciclovía»), basta."""
     return t["titulo"] if t["unidad"].lower() in t["titulo"].lower() else f"{t['titulo']}, {t['unidad']}"
@@ -525,7 +534,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
         del sale["pie"]
     golpes: list = [(0.0, "impact_1", 0.06)]
     de = _colores(tramos)
-    k = 0
+    k, dicha = 0, ""
     for n, tramo in enumerate(tramos):
         momentos = []
         for mo in tramo:
@@ -554,11 +563,13 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
         caben = [letras.cabe(t, titulo[0], titulo[1], titular, titulo[2], minima_titulo) for t, _ in titulos]
         # Los títulos de un tramo comparten hueco, el del más alto: así la gráfica no se mueve al cambiar de uno a otro.
         titulo = (*titulo[:2], max((len(c[1]) for c in caben), default=1))
-        renglon = letras.RENGLON if en_mundo else 1.06
-        bajo_titulo = m.arriba + max((round(len(c[1]) * c[0] * renglon) for c in caben), default=0)
         fuente = fuentes(ts, fijos) if ts else ""
         hueco_fuente = letras.hueco_fuente_mundo(m.v) if en_mundo else letras.hueco_fuente(m.v)
         en_fuente = _renglones(fuente, hueco_fuente, "inter-700", letras.FIJA)
+        # En el mundo, sobre el título va la fuente, en la orilla.
+        y_titulo = m.arriba + (11 + 31 * max(1, en_fuente) if en_mundo and m.v and forma != "tarjeta" else 0)
+        renglon = letras.RENGLON if en_mundo else 1.06
+        bajo_titulo = y_titulo + max((round(len(c[1]) * c[0] * renglon) for c in caben), default=0)
         alto_fuente = round(en_fuente * hueco_fuente[1] * 1.2)
         # En el mundo la fuente va arriba, bajo lo que se mide: el pie queda libre para los subtítulos.
         arriba = en_mundo and m.v and forma != "tarjeta"
@@ -566,10 +577,14 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
         unidad = ""
         if ts and forma not in ("duelo", "tarjeta"):
             unidad = _medida(ts[0]) + (f" ({ts[0]['periodos'][g['p']]})" if not corre and ts[0]["periodos"] else "")
+            if en_mundo and m.v:
+                unidad = _en_uno(unidad, ts[0], letras.hueco_unidad(True, True))
         notas = max(_renglones(mo["nota"], letras.hueco_nota(m.v), "inter-700", letras.FIJA) for mo in tramo)
         reloj = {"x": 96, "y": 610, "tam": 150, "derecha": False, "pista": {"x": 96, "y": 640, "w": 500}}
         y_unidad = bajo_titulo + 20
         escala = M.dice_escala(g, idioma) if en_mundo else ""
+        if escala and escala.lower() in tramo[0]["titulo"].lower():
+            escala = ""  # ya lo dice el título
         if forma == "tarjeta":
             hueco = letras.hueco_apertura(tramo[0]["texto"], m.v) if en_mundo else letras.hueco_tarjeta(m.v)
             tam, renglones, _ = letras.cabe(tramo[0]["texto"], hueco[0], hueco[1], titular, hueco[2])
@@ -585,21 +600,20 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                 # El año, a la altura del título, y su pista bajo la unidad.
                 bajo_titulo = max(bajo_titulo, m.arriba + 104)
             y_unidad = bajo_titulo + (22 if en_mundo else 14)
-            y = y_unidad + round(_renglones(unidad, letras.hueco_unidad(True, en_mundo), "inter-700", letras.FIJA) * (37.2 if en_mundo else 43.2)) + 22
+            y = y_unidad + round(_renglones(unidad, letras.hueco_unidad(True, en_mundo), "inter-700", letras.FIJA) * (46 if en_mundo else 43.2)) + 22
             if con_reloj:
                 reloj = {"x": 920, "y": bajo_titulo - 8, "tam": 130, "derecha": True, "pista": {"x": 80, "y": y - 4, "w": 840}}
                 y += 22
             zona = {"x": 80, "y": y, "w": 840, "h": piso - y - (round(notas * 43.2) + 24 if notas else 0)}
         else:
             zona = {"x": 668, "y": 96, "w": 1156, "h": piso - 96}
-        y_escala = y_unidad + _renglones(unidad, letras.hueco_unidad(m.v, en_mundo), "inter-700", letras.FIJA) * (38 if m.v else 36) + 10
+        y_escala = y_unidad + _renglones(unidad, letras.hueco_unidad(m.v, en_mundo), "inter-700", letras.FIJA) * ((46 if en_mundo else 38) if m.v else 36) + 10
         y_fuente = m.y_fuente(en_fuente)
-        if arriba and fuente:
-            y_fuente = y_escala - 2
-            y_escala += alto_fuente + 8
-            zona |= {"y": zona["y"] + alto_fuente + 8, "h": zona["h"] - alto_fuente - 8}
-        if escala and m.v:
-            zona |= {"y": zona["y"] + 58, "h": zona["h"] - 58}
+        if arriba:
+            y_fuente = m.arriba
+        if en_mundo:
+            # Lo que vale cada cosa se dice al principio, en el renglón de lo que se mide, y le deja su sitio.
+            y_escala = y_unidad
         if en_mundo and forma in M.EN_ESCENA | {"tarjeta"}:
             # Con aire: nada de la escena toca un texto.
             zona |= {"y": zona["y"] + 14, "h": zona["h"] - 34}
@@ -631,16 +645,10 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                     rotulos |= {f"fila:{f['id']}": f["nombre"], f"valor:{f['id']}": M.valor_de(f, g)}
                 capa = _capa(sale, f0, f1, "<div>" + "".join(f'<span data-k="{esc(c)}">{esc(v)}</span>' for c, v in rotulos.items())
                              + "</div>", "tarjeta", 5, "da-capa da-rotulos")
-            cajas = [[m.x, m.arriba, titulo[0], bajo_titulo - m.arriba]] if titulos else []
+            cajas = [[m.x, y_titulo, titulo[0], bajo_titulo - y_titulo]] if titulos else []
             if unidad or escala:
-                ancho_u = letras.hueco_unidad(m.v, en_mundo)[0]
-                if arriba:
-                    # Entre la unidad y la escala va la fuente, que lleva su propia caja.
-                    cajas.append([m.x, y_unidad, ancho_u, y_fuente - 2 - y_unidad])
-                    if escala:
-                        cajas.append([m.x, y_escala, ancho_u, 46])
-                else:
-                    cajas.append([m.x, y_unidad, ancho_u, y_escala + (48 if escala else 0) - y_unidad])
+                alto_u = _renglones(unidad or escala, letras.hueco_unidad(m.v, en_mundo), "inter-700", letras.FIJA) * (46 if m.v else 36)
+                cajas.append([m.x, y_unidad, letras.hueco_unidad(m.v, en_mundo)[0], alto_u])
             if forma == "tarjeta":
                 cajas.append([m.x, y_1, hueco[0], y_3 - y_1])
             if fuente:
@@ -649,12 +657,13 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                 cajas.append([m.x, m.y_nota or piso - round(notas * 43.2), letras.hueco_nota(m.v)[0], round(notas * 43.2)])
             cajas.append([80 if m.v else 310, m.y_subtitulo, 840 if m.v else 1300, math.ceil(m.tam_subtitulo * 1.2)])
             color = _pinta([f["id"] for f in g["filas"]], de) if forma_de(g) else {}
+            hasta_escala = min(f1, f0 + LLAVE) if escala else f0
             t = M.toma(g, tramo[0].get("texto") or "", idioma, [a for a, _ in momentos], f1, zona, cajas, m.v, sale["mundo"]["semilla"] + n, color, capa, tramo)
             sale["mundo"]["tomas"].append(t)
             golpes += [(f / FPS, que, v) for f, que, v in M.golpes(t)]
             if escala:
                 html = _bloque(escala, "da-escala", m.x, letras.hueco_unidad(m.v, en_mundo), "inter-700", entra("aparece 0 12"), y=y_escala, minima=letras.FIJA)[0]
-                _capa(sale, f0, f1, _justa(html, escala, letras.hueco_unidad(m.v, en_mundo)), "texto", 20)
+                _capa(sale, f0, hasta_escala, _justa(html, escala, letras.hueco_unidad(m.v, en_mundo)), "texto", 20)
         if forma == "tarjeta":
             html, _ = _bloque(tramo[0]["texto"], "da-tarjeta-1", m.x, hueco, titular, "" if en_mundo else entra("sube 0 14"), y=y_1)
             if en_mundo:
@@ -668,7 +677,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                 html += _bloque(tramo[0]["sub"], "da-tarjeta-2", m.x, letras.hueco_sub(m.v), "inter-700", entra(f"sube {tarda} 14"), y=y_2)[0]
             _capa(sale, f0, f1, html, "tarjeta", 20)
         for i, (texto, a) in enumerate(titulos):
-            html, _ = _bloque(texto, "da-titulo", m.x, titulo, titular, "sube 0 14" if a and not en_mundo else "", y=m.arriba, minima=minima_titulo)
+            html, _ = _bloque(texto, "da-titulo", m.x, titulo, titular, "sube 0 14" if a and not en_mundo else "", y=y_titulo, minima=minima_titulo)
             if en_mundo:
                 html = _rotula(_firme(html, texto, titulo, titular, minima_titulo), next(mo["destaca"] for mo in tramo if mo["titulo"] == texto), bool(a))
             else:
@@ -679,18 +688,23 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
                 _capa(sale, a, b, _bloque(mo["nota"], "da-nota", m.x, letras.hueco_nota(m.v), "inter-700", "sube 10 14" if a else "", y=m.y_nota or piso - round(notas * 43.2), minima=letras.FIJA, sale=5 if b < f1 else 0)[0], "texto", 20)
         if unidad:
             html = _bloque(unidad, "da-unidad", m.x, letras.hueco_unidad(m.v, en_mundo), "inter-700", entra("aparece 0 12"), y=y_unidad, minima=letras.FIJA)[0]
-            _capa(sale, f0, f1, _justa(html, unidad, letras.hueco_unidad(m.v, en_mundo)) if en_mundo else html, "texto", 20)
-        if ts:
+            if en_mundo:
+                html = _justa(html, unidad, letras.hueco_unidad(m.v, en_mundo))
+            _capa(sale, hasta_escala if en_mundo else f0, f1, html, "texto", 20)
+        # En el mundo, la fuente se dice una vez por dato: al entrar cada uno.
+        if ts and not (en_mundo and fuente == dicha):
             html = _bloque(fuente, "da-fuente", m.x, hueco_fuente, "inter-700", entra("aparece 0 8"), y=y_fuente, minima=letras.FIJA)[0]
             if en_mundo:
                 # Su fondo llega hasta donde llega el texto, y no tapa la escena.
-                html = _justa(html, fuente, hueco_fuente)
-            _capa(sale, f0, f1, html, "texto", 20)
+                html, dicha = _justa(html, fuente, hueco_fuente), fuente
+            _capa(sale, f0, min(f1, f0 + FUENTE) if en_mundo else f1, html, "texto", 20)
         if forma == "cifra" and not en_escena:
             html, _ = _bloque(sola, "da-cifra", zona["x"], letras.hueco_cifra(m.v), titular, entra("crece 0 12"), y=y_cifra, color=de.get(g["fila"], 0), extra=' data-cuenta="-2 24"' if f0 else "", minima=letras.CIFRA_MINIMA)
             _capa(sale, f0, f1, html, "tarjeta", 20)
             golpes.append(((f0 + 34) / FPS, "click_1", 0.1))
     _subtitulos(sale, subs, m, aspecto, pie)
+    if en_mundo:
+        M.reparte_primeros(sale["mundo"])
     sale["portada"] = _portada(doc, tramos, titular)
     if en_mundo:
         clave = next((tr[0]["destaca"] for tr in tramos if tr[0].get("destaca")), "")

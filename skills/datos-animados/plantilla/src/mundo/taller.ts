@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { ampolla, luminaria } from "./cosas.ts";
 import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
+import { toca } from "./encuadre.ts";
 import { bola, caja, cilindro, COMUN, mat, piel, Pieza, placa, type P3, type Pinta } from "./motor.ts";
 import { ponPersonaje, type Gesto } from "./personajes.ts";
 import type { Estado, Toma } from "./plan.ts";
@@ -176,29 +177,24 @@ export function montaTaller(m: Elenco, tomas: Toma[], color: string) {
     m.grupo("t_suelta", new Pieza().pon(cilindro(0.2, 0.2, MESA.grueso, 26), { c: "#ffc42e", r: 0.28, m: 0.55 }).pon(cilindro(0.155, 0.155, MESA.grueso + 0.008, 26), { c: "#e8a014", r: 0.35, m: 0.5 }).pon(cilindro(0.135, 0.135, MESA.grueso + 0.012, 24), { c: "#ffcd45", r: 0.3, m: 0.5 }).junta(), 1400);
     m.grupo("t_fuego", new Pieza().pon(torno(perfil.slice(0, 5).map(([a, y]) => [a * 0.94, y + 0.02]), 40), { c: "#ffb020", emi: 22.4, r: 0.3 }).junta(), 4, { clase: "lleno" });
     m.grupo("t_fuegos", new Pieza().pon(bola(1, 12, 9), { c: "#ffb64a", emi: 26, r: 0.3 }).junta(), 26, { sombra: false });
-    const x = new Pieza();
-    x.pon(torno([[0.001, 0], [0.3, 0], [0.36, 0.1], [0.38, 0.72], [0.34, 0.72], [0.32, 0.12], [0.001, 0.1]], 34), { c: "#e8502f", r: 0.3 }, [3.5, 0, 0.6]); x.pon(new THREE.TorusGeometry(0.2, 0.05, 10, 24), { c: "#e8502f", r: 0.3 }, [3.9, 0.38, 0.6]); x.pon(cilindro(0.33, 0.33, 0.02, 28), { c: "#3a1d10", r: 0.2 }, [3.5, 0.62, 0.6]);
-    x.pon(caja(1.7, 0.12, 2.1, 0.05), { c: "#1f5fd6", r: 0.6 }, [-3.5, 0.06, 1.1], [0, 0.35, 0]); x.pon(caja(1.6, 0.05, 2, 0.02), { c: "#fbf7ea", r: 0.9 }, [-3.5, 0.14, 1.1], [0, 0.35, 0]); x.pon(cilindro(0.045, 0.045, 1.6, 8), { c: "#ffb000", r: 0.5 }, [-3.2, 0.23, 1.2], [Math.PI / 2, 0, 0.9]);
-    m.grupo("t_utiles", x.junta(), 1);
+    // Lo que hay en la mesa de alguien: cada cosa se pone por dónde se ve (`ponTaller`).
+    const suelto = (id: string, f: (x: Pieza) => void) => { const x = new Pieza(); f(x); m.grupo(`t_cosa_${id}`, x.junta(), 2); };
+    suelto("taza", (x) => { x.pon(torno([[0.001, 0], [0.3, 0], [0.36, 0.1], [0.38, 0.72], [0.34, 0.72], [0.32, 0.12], [0.001, 0.1]], 34), { c: "#e8502f", r: 0.3 }); x.pon(new THREE.TorusGeometry(0.2, 0.05, 10, 24), { c: "#e8502f", r: 0.3 }, [0.4, 0.38, 0]); x.pon(cilindro(0.33, 0.33, 0.02, 28), { c: "#3a1d10", r: 0.2 }, [0, 0.6, 0]); });
+    suelto("cuaderno", (x) => {
+      x.pon(caja(2.3, 0.05, 1.6, 0.03), { c: "#1f5fd6", r: 0.6 }, [0, 0.03, 0]);
+      for (const s of [-1, 1]) { x.pon(caja(1.08, 0.07, 1.5, 0.02), { c: "#fbf7ea", r: 0.9 }, [s * 0.55, 0.08, 0], [0, 0, s * 0.03]); for (let i = 0; i < 7; i++) x.pon(caja(0.84 - (i % 3) * 0.16, 0.004, 0.035, 0.001), { c: i ? "#8a93a8" : "#e8502f", r: 0.9 }, [s * 0.55 - (i % 3) * 0.08, 0.13 + s * 0, -0.52 + i * 0.17], [0, 0, s * 0.03]); }
+      for (let i = 0; i < 9; i++) x.pon(new THREE.TorusGeometry(0.05, 0.012, 6, 14), ACERO, [0, 0.11, -0.64 + i * 0.16]);
+      x.pon(cilindro(0.04, 0.04, 1.2, 8), { c: "#ffb000", r: 0.5 }, [0.5, 0.2, 0.25], [Math.PI / 2, 0, 0.9]); x.pon(cilindro(0.04, 0.004, 0.14, 8), { c: "#e9c99a", r: 0.8 }, [-0.02, 0.2, 0.625], [Math.PI / 2, 0, 0.9]);
+    });
+    suelto("foco", (x) => { x.pon(ampolla(24, 30).translate(0, -0.72, 0).scale(0.55, 0.55, 0.55), { c: "#f6edd8", r: 0.08, emi: 10.25 }, [0, 0.36, 0], [Math.PI / 2, 0, 0.35]); const a = [Math.sin(0.35), -Math.cos(0.35)]; for (let i = 0; i < 4; i++) x.pon(new THREE.TorusGeometry(0.155 - i * 0.008, 0.03, 8, 24), { c: "#aeb4bd", r: 0.3, m: 0.7 }, [a[0] * (0.05 + i * 0.07), 0.34, a[1] * (0.05 + i * 0.07)], [0, 0.35, 0]); x.pon(bola(0.12, 14, 10), { c: "#22252c", r: 0.4 }, [a[0] * 0.3, 0.34, a[1] * 0.3]); });
+    suelto("enchufe", (x) => { const q: P3[] = [[0, 0.1, 0], [0.35, 0.07, 0.25], [0.8, 0.05, 0.12], [1.15, 0.05, 0.45], [1.9, 0.05, 0.5], [3.2, 0.05, 0.9]]; x.pon(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q.map((p) => new THREE.Vector3(...p))), 50, 0.045, 10), { c: "#f3eee2", r: 0.5 }); x.pon(caja(0.42, 0.2, 0.3, 0.06), { c: "#fbf7ee", r: 0.4 }, [-0.12, 0.1, 0]); for (const s of [-1, 1]) x.pon(caja(0.22, 0.05, 0.02, 0.004), ACERO, [-0.42, 0.1, s * 0.08]); });
+    suelto("plato", (x) => { x.pon(torno([[0.001, 0.02], [0.34, 0.02], [0.62, 0.1], [0.66, 0.12], [0.6, 0.13], [0.33, 0.06], [0.001, 0.06]], 40), { c: "#f4efe3", r: 0.25 }); for (let i = 0; i < 5; i++) { const a = i * 1.257; x.pon(cilindro(0.2, 0.2, 0.07, 24), { c: ["#d59a4e", "#c98a3e"][i % 2], r: 0.9 }, [Math.cos(a) * 0.24, 0.12 + (i % 2) * 0.05, Math.sin(a) * 0.24], [0.1, 0, 0.1]); for (let k = 0; k < 5; k++) x.pon(bola(0.024, 8, 6), { c: "#4a2a17", r: 0.6 }, [Math.cos(a) * 0.24 + Math.cos(k * 2.4) * 0.1, 0.165 + (i % 2) * 0.05, Math.sin(a) * 0.24 + Math.sin(k * 2.4) * 0.1]); } });
+    m.prepara();
   }
   if (hay("interior").length) m.grupo("t_casa", casaAbierta(), 1, { clase: "casa" });
   for (const [k, p] of hay("relieve")) {
     p.paises?.forEach((q, i) => { const g = pais(p, q.d); if (g) m.grupo(`t_pais${k}_${i}`, g, 1); });
-    const c = bulto(p); const [w, l] = [0, 2].map((e) => Math.max(...c.map((v) => v[e])) * 2 + 46);
-    m.grupo(`t_mar${k}`, new Pieza().pon(placa(w, l, 0.2, 1.4, 0.05, 8), { c: "#1e7fc4", r: 0.22 }).pon(placa(w + 1, l + 1, 0.14, 1.9, 0.05, 8), BLANCO).junta(), 1, { sombra: false });
-  }
-}
-
-/** Flores bajas desde `z` hasta quien mira: el primer plano nunca es pasto pelón. Cada una tiene su sitio fijo en el lugar. */
-function jardin(m: Elenco, e: Estado, t: number, z: number, mide = 0.5) {
-  const g = m.g.flor;
-  const [cx, , cz] = e.cam.pos;
-  const medio = Math.round((cx + e.cam.mira[0]) / 2 / 0.72);
-  for (let j = 0; z + j * 0.8 < cz - 1.1; j++) for (let i = medio - 15; i <= medio + 15 && g.cuantos < g.max; i++) {
-    const a = azar(i + 400, j);
-    if (a < 0.12) continue;
-    g.pinta(g.cuantos, ["#ffc51f", "#ff6a45", "#ffffff", "#ff8fb0"][Math.floor(azar(Math.floor(i / 3) + 90, Math.floor(j / 3)) * 4)]);
-    g.pon(g.cuantos, mat(i * 0.72 + a * 0.4, 0.06, z + j * 0.8 + a * 0.3, (a - 0.5) * 0.9, mide * (1 + a * 0.4), Math.sin(t * 1.5 + i + j) * 0.05));
+    m.grupo(`t_mar${k}`, new Pieza().pon(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), { c: "#1f8fd0", r: 0.35 }).junta(), 1, { sombra: false, clase: "mar" });
   }
 }
 
@@ -216,9 +212,10 @@ export function brilla(m: Elenco, e: Estado, [x, y, z]: P3, mide: number, color:
 const AMBAR = "#ffb13d";
 
 /** Lo que pasa en el cuadro. */
-export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
+export function ponTaller(m: Elenco, e: Estado, t: number) {
   for (const k of Object.keys(m.g)) if (/^[tp]_/.test(k)) m.g[k].vacia();
   COMUN.uBarre.value = -1e4;
+  m.enciende([0, 0, 0], 0);
   const q = e.toma.puesta;
   if (!q) return;
   const { foco, f } = e.puesta as NonNullable<Estado["puesta"]>;
@@ -248,12 +245,7 @@ export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
       const a = ancho(Math.max(0.004, u));
       if (u > 0) { v.pinta(i, color); v.pon(i, mat(x, 0.1 + DESFILE.pie + u * DESFILE.h, 0, 0, [a, 1, a])); }
       if (c === "foco" && r.u > 0.1) brilla(m, e, [x, DESFILE.pie + (u * DESFILE.h) / 2, 0], 9 * r.u + 2, AMBAR, 0.5 * r.u);
-      // Quien vive ahí: más cerca de quien mira que su tanque, y a un lado.
-      const gesto: Gesto = r.u > 0.5 ? (["sorpresa", "abanica", "preocupa"] as const)[i % 3] : r.u > 0.2 ? (["piensa", "senala", "piensa"] as const)[i % 3] : "celebra";
-      const [az, lejos, lado] = [-0.47, 8.3, 1.75];
-      persona(i, x + Math.cos(az) * lado + Math.sin(az) * lejos, 0.12, -Math.sin(az) * lado + Math.cos(az) * lejos, az - 0.35, gesto, 1.95, [-0.75, 0.75], i === foco ? (e.plano.f0 + 6) / fps + 3 : undefined);
     });
-    jardin(m, e, t, DESFILE.r + 7.4, 0.3);
     // los que pasan por detrás
     for (let k = 0; k < 7; k++) { const L = n * DESFILE.paso + 20; const v = k % 2 ? 1 : -1; const x = ((((k * 7.7 + t * 1.15 * v) % L) + L) % L) - 10; persona(40 + k, x, 0.12, -4.5 - (k % 3) * 1.3, v * 1.57, "anda", 1); }
   } else if (q.tipo === "causa") {
@@ -277,13 +269,12 @@ export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
     const [s, y] = [CAUSA.alto / 2.2, 0.6];
     if (q.cuerpo === "casa") m.pon("casa", 7710, mat(0, y, CAUSA.destino, 0.3, 0.46), { luz: llego });
     else { m.pon("foco", 7700, mat(0, y, CAUSA.destino, 0, s), { luz: llego }); if (llego) brilla(m, e, [0, y + s * 1.45, CAUSA.destino], 10, AMBAR, 0.36); }
-    jardin(m, e, t, CAUSA.destino + 5.4);
-    persona(3, 1.75, 0.1, CAUSA.destino + 4.3, -0.55, "sorpresa", 1.2, [-0.6, 0.8]);
-    persona(5, -2.5, 0.1, CAUSA.destino + 2.4, 0.6, "senala", 1.08, [0.75, 0.7]);
-    for (const [i, r] of q.filas.entries()) persona(8 + i, enFila(q, i, CAUSA.paso) + 1.75, 0.38, CAUSA.z + 1.7, 0.2, r.origen === "termica" ? "abanica" : "celebra", 0.62);
   } else if (q.tipo === "mesa") {
     const Y = MESA.y;
-    m.g.t_mesa.pon(0, mat(0, Y, 0)); m.g.t_utiles.pon(0, mat(0, Y, 0));
+    m.g.t_mesa.pon(0, mat(0, Y, 0));
+    m.enciende([0, Y + 2.2, 2.6], lerp(0, q.cuerpo === "luz" ? 15 : 9, suave(1.6, 2.6, e.hora)));
+    const cam = (e.puesta as NonNullable<Estado["puesta"]>).abre;
+    for (const [id, sx, sy, gira, k] of (m.w < m.h ? [["cuaderno", 0.66, 0.86, 0.22, 1], ["taza", 0.15, 0.79, 0.5, 1], ["plato", 0.22, 0.95, 0, 1], ["foco", 0.9, 0.77, 0.4, 0.95], ["enchufe", 0.52, 0.765, 0.1, 0.8]] : [["cuaderno", 0.72, 0.94, 0.2, 0.9], ["taza", 0.36, 0.88, 0.5, 1], ["plato", 0.14, 0.9, 0, 1], ["foco", 0.94, 0.84, 0.4, 0.95], ["enchufe", 0.48, 0.97, 0.1, 0.8]]) as [string, number, number, number, number][]) { const p = toca(cam, sx, sy, m.w / m.h, Y); if (p) m.g[`t_cosa_${id}`].pon(0, mat(p[0], Y, p[2], gira, k)); }
     const suelta = m.g.t_suelta;
     q.filas.forEach((r, i) => {
       const x = enFila(q, i, MESA.paso);
@@ -293,9 +284,9 @@ export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
       const capas = Math.round(alto / (MESA.grueso * 1.35));
       for (let c = 0; c < capas && suelta.cuantos < 1250; c++) for (let k = 0; k < 8; k++) { const [a, d] = [k ? (k / 7) * 6.283 + c * 0.63 : 0, k ? 0.47 + azar(c * 8 + k, 2) * 0.06 : 0.05]; suelta.pon(suelta.cuantos, mat(x + Math.cos(a) * d, Y + 0.06 + (c + 0.5) * MESA.grueso * 1.35, Math.sin(a) * d, a, 1, (azar(c * 8 + k, 3) - 0.5) * 0.34, (azar(c * 8 + k, 4) - 0.5) * 0.34)); }
     });
-    for (let k = 0; k < 34; k++) { const [x, z] = [(azar(k, 11) - 0.5) * 8.4, 1.55 + azar(k, 12) * 1.9]; const pila = k % 4 ? 1 : 2 + Math.floor(azar(k, 13) * 5); for (let j = 0; j < pila; j++) suelta.pon(suelta.cuantos, mat(x + azar(k * 9 + j, 14) * 0.05, Y + MESA.grueso * (j + 0.5), z, k + j, 1)); }
+    for (let k = 0; k < 34; k++) { const [x, z] = [(azar(k, 11) - 0.5) * 8.4, 1.9 + azar(k, 12) * 0.7]; const pila = k % 4 ? 1 : 2 + Math.floor(azar(k, 13) * 5); for (let j = 0; j < pila; j++) suelta.pon(suelta.cuantos, mat(x + azar(k * 9 + j, 14) * 0.05, Y + MESA.grueso * (j + 0.5), z, k + j, 1)); }
     const mayor = q.filas.reduce((a, r, i) => (r.u > q.filas[a].u ? i : a), 0);
-    persona(1, MESA.paso / 2, Y - 1.35, -2.1, -0.1, "sorpresa", 3.3, [lim(enFila(q, mayor, 0.5), -1, 1), 0]);
+    persona(1, n > 2 ? MESA.paso / 2 : 0, Y - 1.86, -2.1, -0.1, "sorpresa", 3.3, [lim(enFila(q, mayor, 0.5), -1, 1), 0]);
     // Una guirnalda de luces detrás: fuera de foco son círculos.
     for (let k = 0; k < 26; k++) { const x = (k - 12.5) * 0.92; const y = Y + 4.6 + 0.55 * Math.cos(x * 1.35) + (k % 2 ? 2.1 : 0); const g = m.g.t_fuegos; g.pon(k, mat(x, y, -5.5 - (k % 3) * 2.2, 0, 0.11)); }
   } else if (q.tipo === "interior") {
@@ -310,10 +301,9 @@ export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
     persona(6, 4.0, P, 0.9, -0.3, "senala", 1, [-0.85, 0.25]);
     persona(4, -0.72, P + CASA.alto, 0.9, 0.1, "abanica", 1);
     persona(3, 4.0, P + CASA.alto, 0.9, -0.3, "sorpresa", 1, [-0.5, 0]);
-    jardin(m, e, t, CASA.l / 2 + 2.2);
   } else {
     const k = e.k;
-    m.g[`t_mar${k}`].pon(0, mat(0, 0.1, 0));
+    m.g[`t_mar${k}`].pon(0, mat(0, 0.3, 0));
     const caliente = (u: number) => `#${new THREE.Color("#ffd873").lerp(new THREE.Color("#f0442a"), suave(0.05, 0.85, u)).getHexString()}`;
     q.paises?.forEach((p, i) => {
       const g = m.g[`t_pais${k}_${i}`];
@@ -324,9 +314,9 @@ export function ponTaller(m: Elenco, e: Estado, t: number, fps: number) {
       g.pinta(0, r ? caliente(r.u) : "#cfd6cf");
       g.pon(0, mat(0, 0.28, 0, 0, [1, r ? 0.17 + (RELIEVE.base + r.u * RELIEVE.sube - 0.17) * crece : 0.2, 1]));
     });
-    // Gente sobre el mar: dice lo grande que es.
+    // Unas lanchas alrededor: el mar se mueve y se ve lo grande que es.
     const c = bulto(q); const [w, l] = [Math.max(...c.map((v) => v[0])), Math.max(...c.map((v) => v[2]))];
-    for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1; persona(20 + i, s * (w - 1.3 - azar(i, 3) * 1.6), 0.28, lerp(-l * 0.8, l * 0.85, i / 8), -s * 1.2, (["senala", "piensa", "sorpresa"] as const)[i % 3], 1.25, [s > 0 ? 0.6 : -0.6, 0.3]); }
+    for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1; const z = lerp(-l * 1.1, l * 1.1, ((i / 7 + t * 0.006 * s) % 1 + 1) % 1); m.pon("lancha", 7900 + i, mat(s * (w * 0.62 + azar(i, 3) * w * 0.5), 0.36 + Math.sin(t * 1.6 + i) * 0.03, z, s > 0 ? Math.PI : 0, 0.42, Math.sin(t * 1.3 + i) * 0.03)); }
   }
 }
 
@@ -338,6 +328,7 @@ export function montaBarrio(m: Elenco) {
   m.grupo("t_acera", new Pieza().pon(caja(1, 0.16, 1, 0.02), { c: "#cfc8ba", r: 0.9 }, [0, 0.08, 0]).junta(), 40, { sombra: false, orden: 2 });
   m.grupo("t_farol", luminaria(), 24);
   m.grupo("t_charco", llano(), 24, { sombra: false, orden: 7, clase: "luz" });
+  m.grupo("t_cebra", new Pieza().pon(caja(0.55, 0.02, 3.4, 0.004), { c: "#f4f0e4", r: 0.8 }).junta(), 12, { sombra: false, orden: 3 });
   m.grupo("t_seto", new Pieza().pon(bola(1, 12, 9), { c: "#ffffff", z: 1, r: 1, ao: (_, y) => lerp(0.5, 1.05, suave(-1, 0.7, y)) }).junta(), 90);
 }
 export function ponBarrio(m: Elenco, e: Estado, t: number) {
@@ -353,8 +344,23 @@ export function ponBarrio(m: Elenco, e: Estado, t: number) {
   for (let k = 0; z0 + 8 + k * 12.4 < z1; k++) for (const s of [-1, 1]) {
     const z = z0 + 8 + k * 12.4;
     m.g.t_acera.pon(m.g.t_acera.cuantos, mat(x + s * (medio + 1.6), 0.05, z, 0, [2.6, 1, 1.5]));
-    if ((k + (s > 0 ? 1 : 0)) % 2) { const g = m.g.t_farol; g.pon(g.cuantos, mat(x + s * (medio - 1.1), 0.1, z + 6.2, s > 0 ? Math.PI : 0, 0.72)); const c = m.g.t_charco; c.pinta(c.cuantos, "#ffc46a"); c.pon(c.cuantos, mat(x + s * (medio - 2.6), 0.24, z + 6.2, 0, [11, 1, 11])); brilla(m, e, [x + s * (medio - 2.7), 5.4, z + 6.2], 3.2, "#ffbe5c", e.hora > 2 ? 0.75 : 0); }
+    if ((k + (s > 0 ? 1 : 0)) % 2 && (e.letrero ? z + 6.2 < e.letrero.z - 4 : true)) { const g = m.g.t_farol; g.pon(g.cuantos, mat(x + s * (medio - 1.1), 0.1, z + 6.2, s > 0 ? Math.PI : 0, 0.72)); const c = m.g.t_charco; c.pinta(c.cuantos, "#ffc46a"); c.pon(c.cuantos, mat(x + s * (medio - 2.6), 0.24, z + 6.2, 0, [11, 1, 11])); brilla(m, e, [x + s * (medio - 2.7), 5.4, z + 6.2], 3.2, "#ffbe5c", e.hora > 2 ? 0.75 : 0); }
     for (let b = 0; b < 4; b++) { const g = m.g.t_seto; if (g.cuantos >= g.max) break; g.pinta(g.cuantos, ["#4f7f3a", "#5f8f45", "#d8587a", "#e9b23a"][Math.floor(azar(k * 9 + b, s + 4) * 4)]); g.pon(g.cuantos, mat(x + s * (medio + 3.5), 0.45, z + (b < 2 ? -3.6 : 2.2) + (b % 2) * 1.1, b, [0.62, 0.55 + azar(k, b) * 0.2, 0.62])); }
+  }
+  // Un paso de peatones por donde se camina: el asfalto solo no dice nada.
+  if (q.cruce !== undefined) for (let i = 0; i < 7; i++) m.g.t_cebra.pon(i, mat(x + (i - 3) * 1.02, 0.1, q.cruce, 0));
+  if (q.puente) {
+    const p = q.puente;
+    const g = m.g.t_acera;
+    g.pon(g.cuantos, mat(x, p.y - 1, p.z, 0, [p.w + 3, 6, 3]));
+    for (const s of [-1, 1]) { g.pon(g.cuantos, mat(x + s * (p.w / 2 + 0.4), 0, p.z, 0, [1.3, (p.y - 0.6) / 0.16, 2])); brilla(m, e, [x + s * (p.w / 2 + 0.9), p.y + 0.9, p.z + 1.3], 3, "#ffbe5c", e.hora > 2 ? 0.8 : 0); }
+  }
+  // Detrás de las casas, la colonia: edificios de otra clase, que no se confunden con lo que se cuenta, y árboles entre medias.
+  for (let k = 0; k < 22; k++) for (const s of [-1, 1]) {
+    const z = z1 + 6 - k * 12.5;
+    const a = azar(k, s + 6);
+    if (k > 1) m.pon("edificio", 7300 + k * 2 + (s > 0 ? 1 : 0), mat(x + s * (medio + 24 + a * 7 + Math.max(0, k - 12) * 2.5 * (k % 2)), 0.1, z, s * 0.04, [0.62, 0.3 + azar(k, s + 8) * 0.24, 0.62]));
+    for (let b = 0; b < 2; b++) m.pon("arbol", 7350 + k * 4 + b * 2 + (s > 0 ? 1 : 0), mat(x + s * (medio + (b ? 14.5 : 4.9) + a * 1.6), 0.1, z + (b ? -5 : 5.8), k, (b ? 1.15 : 0.62) + a * 0.3));
   }
   const L = z1 - z0 + 20;
   for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1; const z = z0 - 5 + ((((i * 19 - t * 5.2 * s) % L) + L) % L); m.pon("auto", 8360 + i, mat(x + s * 1.75, 0.06, z, s > 0 ? Math.PI : 0)); if (e.hora > 2) for (const a of [-0.55, 0.55]) { brilla(m, e, [x + s * 1.75 + a, 0.75, z - s * 2.15], 1.5, s > 0 ? "#ff3a22" : "#fff0c8", 0.8); } }
