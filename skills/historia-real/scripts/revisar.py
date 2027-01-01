@@ -31,6 +31,8 @@ VERSIONES = {
 }
 # La historia, en orden, como títulos de guion.md. En pantalla no se leen.
 PARTES = ("caída", "origen", "ascenso", "error", "consecuencia", "idea")
+# Con el aspecto cómic, que también cuenta hazañas: el gancho, lo que quería, lo que se le cruzó, cómo siguió y cómo acabó.
+PARTES_COMIC = ("gancho", "reto", "choque", "vuelta", "final")
 
 # Cada tratamiento: sus textos con lo más que caben, los que no pueden faltar y cuántas fuentes pide su hecho (0: solo si
 # lleva un número, una fecha o una cita).
@@ -54,7 +56,11 @@ def es_numero(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def leer_guion(texto: str) -> tuple[list[dict], list[str]]:
+def es_comic(datos: dict) -> bool:
+    return datos.get("aspecto") == "comic"
+
+
+def leer_guion(texto: str, suyas: tuple[str, ...] = PARTES) -> tuple[list[dict], list[str]]:
     """Lo que se dice, por partes: `[{"parte", "texto"}]` con las líneas de cada título, y los títulos que no son una
     parte. Las líneas en negrita no se dicen, como en los demás estilos."""
     partes: list[dict] = []
@@ -65,7 +71,7 @@ def leer_guion(texto: str) -> tuple[list[dict], list[str]]:
             continue
         if s.startswith("#"):
             titulo = " ".join(palabras_de(s))
-            parte = next((p for p in PARTES if titulo.startswith(" ".join(palabras_de(p)))), None)
+            parte = next((p for p in suyas if titulo.startswith(" ".join(palabras_de(p)))), None)
             if parte:
                 partes.append({"parte": parte, "texto": ""})
             elif partes or not s.startswith("# "):
@@ -239,12 +245,12 @@ def _ritmo(duran: list[tuple[int, str, float]], version: dict, de: str) -> list[
     return fuera
 
 
-def _historia(partes: list[dict], raros: list[str]) -> list[str]:
+def _historia(partes: list[dict], raros: list[str], suyas: tuple[str, ...] = PARTES) -> list[str]:
     nombres = [p["parte"] for p in partes]
     errores = [f"guion.md: el título «{r}» no es una parte de la historia" for r in raros]
-    if nombres != list(PARTES):
-        errores.append("guion.md: la historia va en sus seis partes, en este orden y con su título (`## Caída`…): "
-                       + ", ".join(PARTES) + (f". Hay: {', '.join(n or '(texto antes del primer título)' for n in nombres)}" if nombres else ""))
+    if nombres != list(suyas):
+        errores.append(f"guion.md: la historia va en sus {'cinco' if suyas is PARTES_COMIC else 'seis'} partes, en este orden y con su título (`## {suyas[0].capitalize()}`…): "
+                       + ", ".join(suyas) + (f". Hay: {', '.join(n or '(texto antes del primer título)' for n in nombres)}" if nombres else ""))
     for p in partes:
         if not p["texto"]:
             errores.append(f"guion.md: «{p['parte']}» no dice nada")
@@ -278,7 +284,8 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     if errores:
         return {}, errores
     errores += errores_mojibake(datos)
-    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "aspecto_fijo", "corrige", "monetizar", "momentos"}:
+    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "aspecto_fijo", "corrige", "monetizar", "momentos",
+                               *(COMIC if es_comic(datos) else ())}:
         errores.append(f"clave(s) que no van: {', '.join(sorted(sobran))}")
     formato = formato or datos.get("formato", "vertical")
     if formato not in FORMATOS:
@@ -290,7 +297,10 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         errores.append("`dura` son los segundos que pidió el usuario, de 20 a 1200")
     if not isinstance(datos.get("corrige", {}), dict) or not all(isinstance(v, str) and k.strip() and v.strip() for k, v in datos.get("corrige", {}).items()):
         errores.append('`corrige` es {"lo que se oyó": "como se escribe"}')
-    version = version_de(datos, formato)
+    comic = es_comic(datos)
+    version = "corta" if comic else version_de(datos, formato)
+    if comic and datos.get("version") == "larga":
+        errores.append("el aspecto cómic es para una historia corta (hasta 90 s): cada plano son dos o tres dibujos; quita `version`")
     regla, avisos = VERSIONES[version], []
     if malos := mal_escrito(datos):
         errores += malos
@@ -301,13 +311,13 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
             errores.append(f"falta `{k}`" + (" (de 2 a 5 palabras)" if k == "portada_titulo" else ""))
     if isinstance(datos.get("portada_titulo"), str) and len(datos["portada_titulo"].split()) > 5:
         errores.append("`portada_titulo` pasa de 5 palabras: en la cuadrícula no se lee")
-    malos = variedad.aspecto_mal(datos.get("aspecto"), aspecto.CLAVES, "esta historia")
+    malos = [] if comic else variedad.aspecto_mal(datos.get("aspecto"), aspecto.CLAVES, "esta historia")
     errores += malos
-    if not malos:
+    if not malos and not comic:
         avisos += variedad.avisos(proyecto, "momentos.json", huella, aspecto.DISTINGUEN)
 
-    partes, raros = leer_guion((proyecto / "guion.md").read_text(encoding="utf-8-sig"))
-    errores += _historia(partes, raros)
+    partes, raros = leer_guion((proyecto / "guion.md").read_text(encoding="utf-8-sig"), PARTES_COMIC if comic else PARTES)
+    errores += _historia(partes, raros, PARTES_COMIC if comic else PARTES)
     texto = " ".join(p["texto"] for p in partes)
     dichas = palabras_de(texto)
     investigacion = (proyecto / "fuentes" / "investigacion.md").read_text(encoding="utf-8-sig")
@@ -324,6 +334,10 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         return {}, errores
     indices, malos = anclar(momentos, dichas, "el guion")
     errores += malos
+    if comic:
+        if all(i >= 0 for i in indices):
+            errores += _comic(proyecto, datos, texto, [0, *indices[1:]], formato, hechos, avisos)
+        return {"formato": formato, "version": version, "datos": datos, "momentos": momentos, "hechos": hechos, "partes": partes, "imagenes": imagenes, "avisos": avisos}, errores
     # De qué parte es cada palabra dicha.
     de_parte = [p["parte"] for p in partes for _ in palabras_de(p["texto"])]
     entran = [0, *indices[1:]]
@@ -351,6 +365,36 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
                           regla, "(estimados)")
         errores += _capitulos(leidos, inicios, dichas, version)
     return {"formato": formato, "version": version, "datos": datos, "momentos": leidos, "hechos": hechos, "partes": partes, "imagenes": imagenes, "avisos": avisos}, errores
+
+
+# Lo que `momentos.json` lleva de más en el aspecto cómic: la banda (o `false`), y el plano de la portada de respaldo.
+COMIC = ("musica", "portada_plano", "total")
+
+
+def _comic(proyecto: Path, datos: dict, texto: str, entran: list[int], formato: str, hechos: dict, avisos: list[str]) -> list[str]:
+    """El aspecto cómic: los dibujos y los planos (`comic.py`), lo que va en letras y quién sale dibujado."""
+    import comic_video  # aquí: solo lo lleva una historia dibujada
+    if datos.get("musica", "alegre") is not False and datos.get("musica", "alegre") not in comic_video.HUMORES:
+        return [f"`musica` es {', '.join(comic_video.HUMORES)}, o false"]
+    d = comic_video.leer(proyecto, datos, texto, entran, formato)
+    errores = list(d.errores)
+    se_dice = dichos(texto, entran)
+    for x in d.pantalla:
+        errores += errores_de({**x, "dicho": se_dice[x["k"]], "citas": {}, "nombres": {}, "pide": 0}, hechos)
+    for n, p in d.dib.personajes.items():
+        # Una persona real se dibuja solo si ya murió, y la fuente lo dice.
+        if not p.get("inventado") and p.get("hecho"):
+            suyo = hechos.get(p["hecho"])
+            if not suyo or str(p.get("murio")) not in suyo.texto:
+                errores.append(f"dibujos.json: «{n}»: el hecho {p['hecho']} no dice que murió en {p.get('murio')}: anótalo en fuentes/investigacion.md con su fuente")
+            elif suyo.viva:
+                errores.append(f"dibujos.json: «{n}»: {p['hecho']} dice que está viva, y a una persona viva no se la dibuja")
+    avisos += d.avisos
+    if faltan := d.dib.sin_nombre():
+        avisos.append(f"dibujos.json: sin `nombre`, lo que el usuario lee en Hermit («Luis Pardo», «Barco Yelcho»): {', '.join(faltan)}")
+    if not errores and (falta := d.dib.faltan(d.usados)):
+        avisos.append(f"faltan {len(falta)} de {len(d.dib.dibujos)} dibujos en fuentes/dibujos/: {', '.join(falta)} (scripts/dibujos.py, COMIC.md)")
+    return errores
 
 
 def _capitulos(momentos: list[dict], inicios: list[int], dichas: list[str], version: str) -> list[str]:

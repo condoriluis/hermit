@@ -42,8 +42,9 @@ def piezas(destino: Path) -> None:
     """tokens.css y las fuentes del estilo, en `public/assets/historia/`: hacer.py las pone al día en cada corrida."""
     casa = destino / "public" / "assets" / "historia"
     (casa / "fonts").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SKILL / "assets" / "tokens.css", casa)
-    for archivo, _ in aspecto.FUENTES.values():
+    for css in ("tokens.css", "comic.css"):
+        shutil.copy2(SKILL / "assets" / css, casa)
+    for archivo in [*(f for f, _ in aspecto.FUENTES.values()), "LilitaOne-Regular.ttf"]:
         if not (casa / "fonts" / archivo).exists():
             shutil.copy2(FUENTES / archivo, casa / "fonts")
 
@@ -61,7 +62,7 @@ def crear(destino: Path, vertical: bool = False, con_modulos: bool = True) -> No
     d["ancho"], d["alto"] = (1080, 1920) if vertical else (1920, 1080)
     guardar_json(e, d, indent=None, salto=False)
     piezas(destino)
-    for c in ("fuentes/voz", "fuentes/imagenes", "out", "revision"):
+    for c in ("fuentes/voz", "fuentes/imagenes", "fuentes/dibujos", "out", "revision"):
         (destino / c).mkdir(parents=True, exist_ok=True)
     if con_modulos:
         modulos(destino)

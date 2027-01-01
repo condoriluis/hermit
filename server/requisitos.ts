@@ -60,7 +60,8 @@ export const PAQUETES: Record<string, Paquete> = {
       'presentaciones',
       'imagenes',
       'publicidad',
-      'video-top'
+      'video-top',
+      'historia-real'
     ]
   },
   pptx: { pip: 'python-pptx', nombre: 'python-pptx', usos: ['powerpoint'], skills: ['presentaciones'] },

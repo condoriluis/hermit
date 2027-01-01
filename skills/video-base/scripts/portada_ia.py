@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 from disco import guardar_json  # noqa: E402
 from momentos import idioma_portada  # noqa: E402
 
@@ -95,19 +95,33 @@ def pedir(ruta: str, datos: dict | None = None, espera: float = 15) -> dict:
         raise Falla(f"no contesta Hermit en {URL}")
 
 
-def con_google(con: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
-    """Con un modelo de Flow o con Gemini: la misma ruta de Hermit que `generar_imagen`. Gemini no tiene modelo que elegir."""
-    quien, motor = ("Gemini", {"motor": GEMINI}) if con == GEMINI else ("Flow", {"modelo": con})
+def cuenta_lista(con: str, refs) -> None:
+    """`Falla` si Hermit no puede generar con Google, o no con imágenes de referencia."""
+    quien = "Gemini" if con == GEMINI else "Flow"
     estado = pedir("/api/flow")
     if not estado.get("cuentas"):
         raise Falla(f"no hay cuenta de Google en {'Hermit' if con == GEMINI else 'Flow'} (Opciones → Google Flow)")
     if refs and not estado.get("derechos"):
         raise Falla(f"{quien} pide confirmar los derechos de las imágenes de referencia (Opciones → Google Flow)")
-    t = pedir("/api/flow/generar", {"tipo": "imagen", **motor, "formato": "16:9" if horizontal else "9:16",
-                                    "prompt": prompt, "referencias": [str(r) for r in refs], "salida": str(crudo)})
+
+
+def generar(con: str, prompt: str, refs: list[Path], formato: str, crudo: Path, escena: str = "") -> dict:
+    """Una imagen con un modelo de Flow o con Gemini, por la misma ruta de Hermit que `generar_imagen`: el trabajo como quedó.
+    `escena`: el nombre con que Hermit cuenta los rechazos de esa imagen."""
+    motor = {"motor": GEMINI} if con == GEMINI else {"modelo": con}
+    t = pedir("/api/flow/generar", {"tipo": "imagen", **motor, "formato": formato, "prompt": prompt, "referencias": [str(r) for r in refs],
+                                    "salida": str(crudo), **({"escena": escena} if escena else {})})
     hasta = time.time() + TOPE
     while t.get("estado") in ("en-fila", "generando") and time.time() < hasta:
         t = pedir(f"/api/flow/trabajos/{t['id']}?esperar=45", espera=60)
+    return t
+
+
+def con_google(con: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
+    """Con un modelo de Flow o con Gemini, que no tiene modelo que elegir."""
+    quien = "Gemini" if con == GEMINI else "Flow"
+    cuenta_lista(con, refs)
+    t = generar(con, prompt, refs, "16:9" if horizontal else "9:16", crudo)
     if t.get("estado") == "error":
         raise Falla(f"{quien}: {t.get('error')}")
     if t.get("estado") != "lista" or not crudo.exists():
@@ -223,4 +237,5 @@ def main() -> None:
     print(f"✓ portada con IA en {time.time() - inicio:.0f} s: {salida} ({gasto})")
 
 
-main()
+if __name__ == "__main__":
+    main()
