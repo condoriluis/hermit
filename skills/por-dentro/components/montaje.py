@@ -31,6 +31,9 @@ PIDEN_HECHO = ("escala", "cambio", "flujo", "mecanismo")
 QUIETO, MISMO = 4.2, 7.0
 MINIMO = 1.0
 ESCENARIOS = ("noche", "taller", "garaje", "clinica", "vino", "arena", "mar")  # los de escenarios.ts (un test los compara)
+GIGANTE = "gigante"  # el aspecto que no abre un objeto: lo suyo está en gigante.py
+# Los que hacen distinto un video: en un gigante, el escenario es cuál.
+EJES = {"aspecto": [*letras.ASPECTOS, GIGANTE], "escenario": ESCENARIOS}
 
 
 class Mal(Exception):
@@ -43,7 +46,15 @@ def tipo_de(mo: dict) -> str | None:
 
 def huella(doc: dict) -> dict:
     """Cómo es un video de este estilo, para no repetir el de al lado (`variedad.avisos`)."""
+    if doc.get("aspecto") == GIGANTE:
+        return {"aspecto": {"aspecto": GIGANTE, "escenario": doc.get("gigante")}, "orden": [mo.get("forma") for mo in doc["momentos"]]}
     return {"aspecto": {k: doc.get(k) for k in ("aspecto", "escenario")}, "orden": [tipo_de(mo) for mo in doc["momentos"]]}
+
+
+def es_gigante(raiz: Path) -> bool:
+    """Si el video es del aspecto `gigante`, que no lleva objeto.json."""
+    doc = leer(raiz)
+    return isinstance(doc, dict) and doc.get("aspecto") == GIGANTE
 
 
 def _ids(v, que: str, hay) -> list[str]:
@@ -270,7 +281,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
     version = capitulos.version_de(doc, formato)
     dura = capitulos.rango(doc, version, {k: v["dura"] for k, v in VERSIONES.items()})
     if doc.get("aspecto") not in letras.ASPECTOS:
-        e.append(f"`aspecto` es {', '.join(letras.ASPECTOS)}: elígelo por el tema")
+        e.append(f"`aspecto` es {', '.join(EJES['aspecto'])}: elígelo por el tema")
     if doc.get("escenario") not in ESCENARIOS:
         e.append(f"`escenario` es {', '.join(ESCENARIOS)}: el del tema, que no se repita de un video a otro")
     aspecto = letras.ASPECTOS.get(doc.get("aspecto"), letras.ASPECTOS["estudio"])
@@ -335,7 +346,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         r = H.revisar_datos(raiz, vistos, D.respaldo(objeto, hechos, idioma), "hechos.json", idioma)
         for x in r.errores:
             (malos["guion.md"] if x.startswith("guion.md: ") else e).append(x.removeprefix("guion.md: "))
-        avisos += r.avisos + variedad.avisos(raiz, "momentos.json", huella, {"aspecto": letras.ASPECTOS, "escenario": ESCENARIOS})
+        avisos += r.avisos + variedad.avisos(raiz, "momentos.json", huella, EJES)
         if hechos["tema"] == "salud":
             for sitio, t in vistos:
                 if c := D.consejos(t):

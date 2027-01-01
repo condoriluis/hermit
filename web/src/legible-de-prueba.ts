@@ -250,7 +250,11 @@ export const EJEMPLOS: Record<string, Archivos[]> = {
   'video-propio': [proyecto('pruebas-propio', 'valle'), proyecto('pruebas-propio', 'lampara')],
   'datos-animados': [proyecto('datos-animados', 'bicicletas'), proyecto('datos-animados', 'frutas')],
   'mapas-animados': [proyecto('pruebas-mapas-animados', 'roma'), proyecto('pruebas-mapas-animados', 'vuelta')],
-  'por-dentro': [proyecto('pruebas-por-dentro', 'candado'), proyecto('pruebas-por-dentro', 'corazon')],
+  'por-dentro': [
+    proyecto('pruebas-por-dentro', 'candado'),
+    proyecto('pruebas-por-dentro', 'corazon'),
+    proyecto('pruebas-por-dentro', 'gigantes/puente')
+  ],
   'facebook-posts': [{ 'publicacion.json': json(PUBLICACION) }],
   'articulo-blog': [{ 'articulo.json': json(ARTICULO) }],
   presentaciones: [{ 'presentacion.json': json(PRESENTACION) }]

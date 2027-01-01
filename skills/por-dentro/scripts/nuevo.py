@@ -7,7 +7,8 @@ Deja:
 
   package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json,
                                                         que escribe el director (hacer.py), y el objeto;
-                                                        lo común de las capas, de video-base/capas/
+                                                        lo común de las capas, de video-base/capas/, y el
+                                                        motor en 3D del aspecto `gigante`, en src/mundo/
   public/assets/dentro/                                  tokens.css y fonts/, las del estilo (de video-base)
   fuentes/voz/   out/   revision/
   node_modules                                            un enlace al que comparten todos (espacio.py)
@@ -34,7 +35,7 @@ import hechos  # noqa: E402
 import letras  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
-from plantilla import comunes  # noqa: E402
+from plantilla import comunes, mundo  # noqa: E402
 
 
 def piezas(destino: Path) -> None:
@@ -42,7 +43,7 @@ def piezas(destino: Path) -> None:
     casa = destino / "public" / "assets" / "dentro"
     (casa / "fonts").mkdir(parents=True, exist_ok=True)
     shutil.copy2(SKILL / "assets" / "tokens.css", casa)
-    for archivo in letras.ARCHIVO.values():
+    for archivo in (*letras.ARCHIVO.values(), letras.NEGRA):
         if not (casa / "fonts" / archivo).exists():
             shutil.copy2(letras.FUENTES / archivo, casa / "fonts")
 
@@ -50,6 +51,7 @@ def piezas(destino: Path) -> None:
 def crear(destino: Path, vertical: bool = False, modulos: bool = True) -> None:
     shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "out"))
     comunes(destino)
+    mundo(destino)
     # Un video nuevo no sale con una fecha o una cita que no esté en sus hechos: sin esta marca, solo se avisa.
     hechos.preparar(destino)
     if vertical:

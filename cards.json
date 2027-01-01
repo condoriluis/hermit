@@ -1385,10 +1385,10 @@
   {
     "id": "por-dentro",
     "title": "Por dentro",
-    "description": "Un objeto, una máquina o una parte del cuerpo se abre en 3D y enseña cómo funciona: separado en piezas, cortado y en marcha. Cada dato, con su fuente.",
+    "description": "Un objeto, una máquina o una parte del cuerpo se abre en 3D y enseña cómo funciona: separado en piezas, cortado y en marcha. También gigantes: por qué un puente se mueve, qué frena un ascensor o cómo aguanta un edificio un terremoto. Cada dato, con su fuente.",
     "en": {
       "title": "On the inside",
-      "description": "An object, a machine, or a part of the body opens up in 3D and shows how it works: taken apart, cut in half, and running. Every fact comes with its source.",
+      "description": "An object, a machine, or a part of the body opens up in 3D and shows how it works: taken apart, cut in half, and running. Giants too: why a bridge sways, what stops a falling elevator, or how a building survives an earthquake. Every fact comes with its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },

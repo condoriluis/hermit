@@ -8,6 +8,7 @@ Dibuja otra vez la composición «Dentro», por partes, y le pega el sonido que 
 lo comprueba y le devuelve la portada en vertical). La voz, los datos y los tiempos no se tocan.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -16,4 +17,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 from remate import rematar  # noqa: E402
 
-rematar(Path.cwd(), "Dentro", "dentro-", por_partes=True)
+# El mundo de un gigante va repartido entre varios navegadores, como en hacer.py.
+edicion = Path.cwd() / "src" / "edicion.json"
+gigante = edicion.exists() and json.loads(edicion.read_text(encoding="utf-8")).get("aspecto") == "gigante"
+rematar(Path.cwd(), "Dentro", "dentro-", por_partes=True, calidad=("--navegadores=auto",) if gigante else ())

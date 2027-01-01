@@ -4,10 +4,12 @@
  * lienzo, y encima van las capas de texto. Un rótulo lleva `data-ancla` (su pieza y el punto del que cuelga) y su hilo la
  * sigue; el texto no se mueve, para que se lea.
  *
+ * Con el aspecto `gigante` no hay objeto: el mundo es el de `gigante/`, y las letras, placas que cuelgan (`gigante/placas.ts`).
+ *
  * Todo es una función del cuadro. Antes de dibujar, a las capas se les funde lo que el usuario cambió en el Editor
  * (`public/edicion.json`). Lo que no es del objeto (`capas.tsx`, `edicion.ts`, `material.ts`) es común y lo pone `nuevo.py`.
  */
-import { useLayoutEffect, useRef, useState, type FC } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type FC } from "react";
 import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { proyecta } from "./camara.ts";
 import { anunciaEscenas, Capas, desenfoque, Entrada, enVivo, Escenas, mueveCapa, Pistas, type Clip, type Sonido } from "./capas";
@@ -16,10 +18,12 @@ import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
 import { ESCENARIOS, type Aspecto } from "./escenarios.ts";
 import { Estudio } from "./estudio.ts";
 import type { V3 } from "./formas.ts";
+import { cuelga } from "./gigante/placas.ts";
+import type { Doc as Gigante } from "./gigante/plan.ts";
 import { cargarObjeto, type Cargado } from "./objeto.ts";
 import { donde, Guion, orilla, type Estado, type Plan } from "./plan.ts";
 
-type Letras = { tam: number; renglones: string[] };
+type Letras = { tam: number; renglones: string[]; placas?: string };
 type Doc = {
   titulo: string;
   fps: number;
@@ -30,13 +34,24 @@ type Doc = {
   clips: Clip[];
   escenas: { nombre: string; f0: number; f1: number }[];
   sonido?: Sonido;
-  aspecto: Aspecto;
+  aspecto: Aspecto | "gigante";
   escenario: string;
   dentro: Plan;
+  gigante?: Gigante;
   portada?: { f: number; v: Letras; h: Letras };
 };
 export const datos = json as unknown as Doc;
 anunciaEscenas(datos.escenas, datos.fps);
+/** El 3D de los gigantes, que pesa, solo se carga en un video que lo lleva. */
+const Mundo = datos.gigante ? lazy(() => import("./gigante/Mundo").then((m) => ({ default: m.Mundo }))) : null;
+/** Mientras llega, el render espera. */
+export const Espera: FC = () => {
+  useLayoutEffect(() => {
+    const h = delayRender("El mundo del gigante", { timeoutInMilliseconds: 180000 });
+    return () => continueRender(h);
+  }, []);
+  return null;
+};
 
 export const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/dentro/fonts/${f}`)}")`);
 export const cargarFuentes = () => Promise.all([...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Dentro")).map((f) => f.load())).catch(() => []);
@@ -49,7 +64,7 @@ export const Lienzo: FC<{ c: Cargado; e: Estado; ancho: number; alto: number }> 
   const estudio = useRef<Estudio | null>(null);
   useLayoutEffect(() => {
     if (!lienzo.current) return;
-    estudio.current ??= new Estudio(lienzo.current, c.objeto, c.mallas, ancho, alto, datos.aspecto, datos.escenario);
+    estudio.current ??= new Estudio(lienzo.current, c.objeto, c.mallas, ancho, alto, datos.aspecto as Aspecto, datos.escenario);
     estudio.current.dibuja(e);
   }, [c, e, ancho, alto]);
   return <canvas ref={lienzo} width={ancho} height={alto} />;
@@ -87,29 +102,31 @@ export const Dentro: FC = () => {
   const frame = useCurrentFrame();
   const raiz = useRef<HTMLDivElement>(null);
   const [listo] = useState(() => delayRender("El objeto, las fuentes del estilo y la edición a mano", { timeoutInMilliseconds: 110000 }));
-  const [vista, setVista] = useState<{ c: Cargado; g: Guion; edicion: Edicion; clips: Clip[] } | null>(null);
+  const [vista, setVista] = useState<{ c: Cargado | null; g: Guion | null; edicion: Edicion; clips: Clip[] } | null>(null);
 
   useLayoutEffect(() => {
-    void Promise.all([cargarObjeto(staticFile), leerEdicion(staticFile("edicion.json")).then(enVivo), cargarFuentes()]).then(([c, ed]) => {
-      setVista({ c, g: new Guion(c.objeto, c.mallas, datos.dentro), edicion: ed, clips: conCapas(datos.clips, ed, datos.duracion).clips });
+    void Promise.all([datos.gigante ? null : cargarObjeto(staticFile), leerEdicion(staticFile("edicion.json")).then(enVivo), cargarFuentes()]).then(([c, ed]) => {
+      setVista({ c, g: c && new Guion(c.objeto, c.mallas, datos.dentro), edicion: ed, clips: conCapas(datos.clips, ed, datos.duracion).clips });
     });
   }, []);
   useLayoutEffect(() => {
     if (vista) continueRender(listo);
   }, [vista, listo]);
 
-  const e = vista?.g.en(frame) ?? null;
+  const e = vista?.g?.en(frame) ?? null;
   useLayoutEffect(() => {
-    if (!e) return;
+    if (!vista) return;
     for (const el of raiz.current?.querySelectorAll<HTMLElement>(":scope > [data-f0]") ?? []) {
       const [f0, f1] = [Number(el.dataset.f0), Number(el.dataset.f1)];
       const dentro = frame >= f0 && frame < f1;
       el.style.display = dentro ? "" : "none";
       if (!dentro) continue;
       const quedan = f1 >= datos.duracion ? Infinity : f1 - frame;
-      hila(el, e, frame - f0);
+      if (e) hila(el, e, frame - f0);
       mueveCapa(el, frame - f0, quedan, f1 - f0);
-      el.style.opacity = quedan < 5 ? String(quedan / 5) : "";
+      // Las placas se van para arriba; lo demás se apaga.
+      if (datos.gigante) cuelga(el, (frame - f0) / datos.fps, quedan / datos.fps);
+      else el.style.opacity = quedan < 5 ? String(quedan / 5) : "";
     }
   });
 
@@ -119,7 +136,12 @@ export const Dentro: FC = () => {
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="pd-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
-          {vista && e ? <Lienzo c={vista.c} e={e} ancho={datos.ancho} alto={datos.alto} /> : null}
+          {vista?.c && e ? <Lienzo c={vista.c} e={e} ancho={datos.ancho} alto={datos.alto} /> : null}
+          {Mundo && datos.gigante ? (
+            <Suspense fallback={<Espera />}>
+              <Mundo doc={datos.gigante} f={frame} fps={datos.fps} duracion={datos.duracion} ancho={datos.ancho} alto={datos.alto} />
+            </Suspense>
+          ) : null}
           {vista ? <Capas clips={vista.clips} /> : null}
         </div>
       </AbsoluteFill>
