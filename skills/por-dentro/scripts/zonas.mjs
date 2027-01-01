@@ -4,11 +4,12 @@
  * tenga sus módulos: trae esbuild con Remotion, y three. Mide las vistas de esta copia de la skill, no las del proyecto.
  */
 import { createHash } from 'node:crypto'
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SUYOS = join(SKILL, 'plantilla', 'src', 'gigante')
@@ -55,7 +56,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const d = await medir(resolve(process.argv[2] ?? '.'))
   const filas = (q) => Object.entries(q).map(([g, v]) => `  "${g}": {\n${Object.entries(v).map(([k, z]) => `   "${k}": ${JSON.stringify(z)}`).join(',\n')}\n  }`).join(',\n')
   const texto = `{\n "huella": "${d.huella}",\n "vertical": {\n${filas(d.vertical)}\n },\n "horizontal": {\n${filas(d.horizontal)}\n }\n}\n`
-  writeFileSync(`${salida}.tmp`, texto)
-  renameSync(`${salida}.tmp`, salida)
+  guardar(salida, texto)
   console.log(`listo: ${salida}`)
 }

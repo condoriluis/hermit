@@ -88,7 +88,21 @@ type GrupoSonido = keyof (typeof es)['gruposDeSonido']
 const TIPOS: { grupo: GrupoSonido; raices: (keyof NombresSonido)[] }[] = [
   {
     grupo: 'golpes',
-    raices: ['impact', 'hit', 'golpe', 'subboom', 'explosion', 'sub', 'subtone', 'boom_profundo', 'impacto_madera']
+    raices: [
+      'impact',
+      'hit',
+      'golpe',
+      'subboom',
+      'explosion',
+      'sub',
+      'subtone',
+      'boom_profundo',
+      'impacto_madera',
+      'retumba',
+      'tac',
+      'trueno',
+      'derrumbe'
+    ]
   },
   {
     grupo: 'transiciones',
@@ -100,6 +114,7 @@ const TIPOS: { grupo: GrupoSonido; raices: (keyof NombresSonido)[] }[] = [
       'deslize',
       'entra',
       'sale',
+      'silba',
       'whoosh_aire',
       'whoosh_corto',
       'whoosh_rapido'
@@ -134,8 +149,29 @@ const TIPOS: { grupo: GrupoSonido; raices: (keyof NombresSonido)[] }[] = [
   { grupo: 'cierres', raices: ['outro', 'cierre', 'logro', 'campana', 'remate_exito', 'remate_gong'] },
   {
     grupo: 'objetos',
-    raices: ['cristal', 'papel', 'pagina', 'brillo_cristal', 'pagina_pasar', 'corte', 'moneda', 'latido']
+    raices: [
+      'cristal',
+      'papel',
+      'pagina',
+      'brillo_cristal',
+      'pagina_pasar',
+      'corte',
+      'moneda',
+      'latido',
+      'crac',
+      'cruje',
+      'metal',
+      'latigazo',
+      'freno',
+      'zumba',
+      'gira',
+      'desliza',
+      'estira',
+      'traqueteo',
+      'timbre'
+    ]
   },
+  { grupo: 'ambientes', raices: ['viento', 'tormenta', 'hueco', 'ciudad', 'motor', 'temblor'] },
   { grupo: 'otros', raices: [] }
 ]
 
