@@ -83,8 +83,7 @@ def suyos_del_editor(d: Direccion) -> tuple[list[tuple[int, int, str, str]], dic
     usos = [{"tipo": "foto", "ref": f.relative_to(d.dib.proyecto).as_posix(), "lugar": "", "fuente": nombres[t], "archivo": f} for t, f in zip(salen, archivos)]
     ids, huecos = declaracion.huecos(usos)
     for t, id in zip(salen, ids):
-        nombre = re.sub(r"^\d+-", "", t).replace("-", " ").capitalize()
-        huecos[id] |= {"dibujo": t, "nombre": nombre, **({"lleno": True} if t in llenos else {})}
+        huecos[id] |= {"dibujo": t, "nombre": d.dib.nombre_de(nombres[t]), **({"lleno": True} if t in llenos else {})}
     de = dict(zip(salen, ids))
     return [(a, b, de[t], f"dibujos/{t}.png") for a, b, t in filas], huecos
 
@@ -142,9 +141,9 @@ def anotar_fuentes(proyecto: Path, leido: dict, d: Direccion) -> None:
     for h in leido["hechos"].values():
         lineas.append(f"- {' '.join(h.datos or h.citas)} — {'; '.join(h.fuentes)}")
     lineas += ["", "## Dibujos", "", "- Las escenas son ilustraciones de cómic hechas para este video, no fotografías ni retratos."]
-    if sale := [f"{n.replace('-', ' ').capitalize()} ({p['murio']})" for n, p in d.dib.personajes.items() if not p.get("inventado")]:
+    if sale := [f"{p.get('nombre') or d.dib.nombre_de(n)} ({p['murio']})" for n, p in d.dib.personajes.items() if not p.get("inventado")]:
         lineas.append(f"- Personas reales dibujadas como personajes, con el año en que murieron: {', '.join(sale)}.")
-    if gente := [n.replace("-", " ") for n, p in d.dib.personajes.items() if p.get("inventado")]:
+    if gente := [p.get("nombre") or n.replace("-", " ") for n, p in d.dib.personajes.items() if p.get("inventado")]:
         lineas.append(f"- Figuras sin nombre, inventadas para acompañar: {', '.join(gente)}.")
     (proyecto / "FUENTES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
 

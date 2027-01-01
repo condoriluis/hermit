@@ -38,7 +38,7 @@ CERCA = ("Close-up of what the reference image shows: the face and shoulders (or
          "with full ink detail at this size, never an enlargement and never the whole figure.")
 # Lo que convertiría un personaje de cómic en un retrato.
 RETRATO = re.compile(r"photo[ -]?realis|photographic (portrait|style)|(a|real|realistic) photo(graph)? of|fotorreal|realistic portrait|retrato realista|hyper ?realis|hiperreal", re.I)
-CLAVES = {"que", "formato", "recorta", "personajes", "puntos", "piezas", "bruma", "parches", "suyo", "cerca"}
+CLAVES = {"que", "formato", "recorta", "personajes", "puntos", "piezas", "bruma", "parches", "suyo", "cerca", "nombre"}
 
 
 def es_punto(v) -> bool:
@@ -89,8 +89,13 @@ class Dibujos:
             if not isinstance(p, dict) or not isinstance(p.get("es"), str) or len(p["es"].split()) < 12:
                 mal(f"dibujos.json: el personaje «{n}» lleva `es`, su ficha en inglés: edad, cuerpo, cara, pelo, ropa y colores (12 palabras o más)")
                 continue
-            if sobran := set(p) - {"es", "murio", "hecho", "inventado", "referencia"}:
+            if sobran := set(p) - {"es", "murio", "hecho", "inventado", "referencia", "nombre"}:
                 mal(f"dibujos.json: el personaje «{n}» no lleva {', '.join(sorted(sobran))}")
+            self._nombre_mal(f"dibujos.json: el personaje «{n}»", p)
+            if not p.get("inventado") and isinstance(suyo := p.get("nombre"), str) and suyo.strip():
+                dicen = [self.datos.get("estilo"), p["es"], *(d.get("que") for d in self.dibujos.values() if isinstance(d, dict))]
+                if any(isinstance(t, str) and suyo.strip().lower() in t.lower() for t in dicen):
+                    mal(f"dibujos.json: el nombre de «{suyo.strip()}» está en lo que se pide dibujar: descríbelo por su ficha, sin nombrarlo")
             if not p.get("inventado") and not (isinstance(p.get("murio"), int) and p.get("hecho")):
                 mal(f"dibujos.json: «{n}» es una persona real: solo se dibuja si ya murió. Pon `murio` (el año) y el `hecho` que lo dice; "
                     'si es alguien sin nombre (un vecino, un soldado), `"inventado": true`')
@@ -107,6 +112,7 @@ class Dibujos:
                 continue
             if sobran := set(d) - CLAVES:
                 mal(f"{que} no lleva {', '.join(sorted(sobran))} (lleva {', '.join(sorted(CLAVES))})")
+            self._nombre_mal(que, d)
             if (c := d.get("cerca")) is not None and (c not in self.dibujos or c == n or (isinstance(self.dibujos[c], dict) and self.dibujos[c].get("cerca"))):
                 mal(f"{que}: `cerca` es el nombre del dibujo entero del que es un acercamiento (y que no sea otro acercamiento)")
             if not d.get("suyo") and (not isinstance(d.get("que"), str) or len(d["que"].split()) < 6):
@@ -173,6 +179,19 @@ class Dibujos:
 
     def tiene(self, nombre: str, punto: str) -> bool:
         return punto in (self.dibujos.get(nombre.split("#")[0], {}).get("puntos") or {})
+
+    # ---------- cómo se llama ----------
+    def nombre_de(self, n: str) -> str:
+        """Cómo lo lee el usuario, en su idioma: su `nombre` o, sin él, lo que dice su id. No va nunca en el pedido de una imagen."""
+        suyo = (self.dibujos.get(n) or self.personajes.get(n) or {}).get("nombre")
+        return suyo.strip() if isinstance(suyo, str) and suyo.strip() else re.sub(r"^\d+-", "", n).replace("-", " ").capitalize()
+
+    def sin_nombre(self) -> list[str]:
+        return [n for d in (self.personajes, self.dibujos) for n, x in d.items() if isinstance(x, dict) and not x.get("nombre")]
+
+    def _nombre_mal(self, que: str, x: dict) -> None:
+        if "nombre" in x and not (isinstance(x["nombre"], str) and 0 < len(x["nombre"].strip()) <= 40):
+            self.errores.append(f"{que}: `nombre` es cómo lo lee el usuario, en su idioma y en 40 letras o menos («Barco Yelcho»)")
 
     # ---------- el pedido ----------
     def recorta(self, nombre: str) -> bool:

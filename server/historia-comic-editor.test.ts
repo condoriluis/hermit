@@ -19,6 +19,7 @@ const SUYA = { src: 'tuyo/medio-0123456789abcdef.png', tipo: 'foto', nombre: 'mi
 /** El proyecto de prueba con sus dibujos (manchas de color) y su `src/edicion.json`, como lo deja `hacer.py`. */
 function montado() {
   const dir = proyecto((h) => {
+    h.dibujos['rio-fondo'].nombre = 'Río Lento'
     h.momentos[0].letras = [{ tipo: 'onomatopeya', texto: '¡PLAF!', cuando: 'balsa', en: [0.5, 0.75] }]
   })
   const programa = `
@@ -61,7 +62,7 @@ test('cómic: el Editor edita cada letra y cada subtítulo, y cambia un dibujo e
     assert.ok(d.textos.some((t) => t.editable && /PLAF/.test(t.texto)))
     assert.ok(d.subtitulos.length > 5 && d.subtitulos.every((s) => s.editable))
     const suyas = d.textos.filter((t) => t.capa === 'material')
-    assert.deepEqual([...new Set(suyas.map((t) => t.texto))].sort(), ['Elena', 'Pueblo fondo', 'Rio fondo'])
+    assert.deepEqual([...new Set(suyas.map((t) => t.texto))].sort(), ['Elena', 'Pueblo fondo', 'Río Lento'])
     const elena = suyas.filter((t) => t.texto === 'Elena')
     assert.equal(elena.length, 5, 'una fila por plano')
     assert.equal(new Set(elena.map((t) => t.hueco)).size, 1, 'un solo hueco: cambia en todos')

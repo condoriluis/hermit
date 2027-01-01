@@ -21,7 +21,7 @@ sys.path[:0] = ${JSON.stringify([join(SKILL, 'scripts'), join(SKILL, 'components
 import revisar, comic_video
 P = Path(sys.argv[1])
 leido, errores = revisar.revisar(P)
-fuera = {"errores": errores}
+fuera = {"errores": errores, "avisos": leido["avisos"]}
 if not errores:
     texto = " ".join(p["texto"] for p in leido["partes"])
     from momentos import anclar, palabras_de
@@ -67,6 +67,26 @@ test('cómic: una historia sencilla pasa en los dos formatos, y el estilo le pon
     const balsa = dichas.find(([, , w]: [number, number, string]) => w === 'balsa')
     assert.equal(doc.planos[0].golpes[0].f, Math.round(balsa[0] * 30))
   }
+})
+
+test('cómic: el nombre que lee el usuario se pide, y nunca viaja en el pedido de un dibujo', {
+  skip: sinPillow
+}, () => {
+  const { errores, avisos, pedidos } = revisa((h) => {
+    h.personajes.elena.nombre = 'Elena Albor'
+    h.dibujos.elena.nombre = 'Elena con su remo'
+    h.dibujos['rio-fondo'].nombre = 'Río Lento'
+  })
+  assert.deepEqual(errores, [])
+  assert.match(avisos.find((a: string) => /sin `nombre`/.test(a)) ?? '', /: pueblo-fondo$/)
+  for (const p of Object.values(pedidos)) assert.doesNotMatch(String(p), /Elena|Albor|remo\b|Río|Lento/)
+  para((h) => {
+    h.personajes.elena.nombre = 'Elena Albor'
+    h.dibujos.elena.que = 'Portrait of Elena Albor from the front, holding a wooden oar'
+  }, /el nombre de «Elena Albor» está en lo que se pide/)
+  para((h) => {
+    h.dibujos.elena.nombre = ''
+  }, /«elena»: `nombre` es cómo lo lee/)
 })
 
 test('cómic: lo que se vería mal para antes de pedir un dibujo', { skip: sinPillow }, () => {

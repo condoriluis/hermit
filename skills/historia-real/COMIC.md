@@ -78,17 +78,19 @@ Arriba del archivo, `"musica"`: `alegre`, `tension`, `nostalgia` o `aventura`. L
 { "epoca": "1916", "lugar": "Punta Arenas, Chile",
   "personajes": {
     "pardo": { "es": "A sturdy navy pilot in his thirties, square jaw, thick black moustache, peaked cap whose visor hides his eyes, navy double-breasted coat",
-               "murio": 1935, "hecho": "H8", "referencia": "pardo" },
+               "murio": 1935, "hecho": "H8", "referencia": "pardo", "nombre": "Luis Pardo" },
     "vecina": { "es": "…", "inventado": true, "referencia": "3-vecina" } },
   "dibujos": {
     "3-mar-fondo": { "que": "Open stormy ocean, long teal waves with cream foam, low clouds" },
     "pardo": { "que": "The pilot from the front, from the knees up, both hands on a wooden ship's wheel", "personajes": ["pardo"],
                "puntos": { "cara": [0.5, 0.25], "cuello": [0.5, 0.34] } },
-    "barco": { "que": "Complete side view of a small steam tug sailing to the right", "formato": "16:9", "puntos": { "proa": [0.9, 0.6] } } } }
+    "barco": { "que": "Complete side view of a small steam tug sailing to the right", "formato": "16:9", "nombre": "Barco Yelcho", "puntos": { "proa": [0.9, 0.6] } } } }
 ```
 
 - `es` y `que`, en inglés, y solo lo que se ve. La época, el lugar, el trazo, «sin letras» y el magenta los suma el script. El
   nombre de la persona no va en el pedido.
+- `nombre`, en los personajes y en los dibujos: cómo los lee el usuario en Hermit, en su idioma y en 40 letras o menos. Ponlo siempre;
+  `--revisa` dice a cuáles les falta. Nunca viaja en el pedido.
 - **El mismo personaje en todos los planos:** su ficha se escribe una vez, y el dibujo de `referencia` se manda con los demás. Ponle
   ropa y colores que se reconozcan de espaldas, y mejor si algo le cubre los ojos.
 - Un nombre con `fondo` llena el cuadro; los demás se recortan. Lo que va abajo y pegado al lente se llama `…-frente`.

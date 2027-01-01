@@ -390,6 +390,8 @@ def _comic(proyecto: Path, datos: dict, texto: str, entran: list[int], formato: 
             elif suyo.viva:
                 errores.append(f"dibujos.json: «{n}»: {p['hecho']} dice que está viva, y a una persona viva no se la dibuja")
     avisos += d.avisos
+    if faltan := d.dib.sin_nombre():
+        avisos.append(f"dibujos.json: sin `nombre`, lo que el usuario lee en Hermit («Luis Pardo», «Barco Yelcho»): {', '.join(faltan)}")
     if not errores and (falta := d.dib.faltan(d.usados)):
         avisos.append(f"faltan {len(falta)} de {len(d.dib.dibujos)} dibujos en fuentes/dibujos/: {', '.join(falta)} (scripts/dibujos.py, COMIC.md)")
     return errores
