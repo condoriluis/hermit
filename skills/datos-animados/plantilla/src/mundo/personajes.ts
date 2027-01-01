@@ -8,7 +8,7 @@ import { azar, lerp, suave } from "./cuentas.ts";
 import type { Elenco } from "./elenco.ts";
 import { bola, caja, cilindro, Pieza, tubo, type P3, type Pinta } from "./motor.ts";
 
-export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda";
+export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda" | "prende";
 type Cara = "normal" | "feliz" | "sorpresa" | "preocupa" | "calor" | "cierra";
 
 const ROPA: Pinta = { c: "#ffffff", z: 1, r: 0.82 };
@@ -132,6 +132,8 @@ function abanico(): THREE.BufferGeometry {
   return p.junta();
 }
 
+/** Dónde queda la palanca del interruptor de quien la mueve: a su lado, y lo que sube y baja. */
+export const PALANCA = { x: 0.34, y: 1.16, z: 0.36, l: 0.13 };
 const MAX = 48;
 const CARAS: Cara[] = ["normal", "feliz", "sorpresa", "preocupa", "calor", "cierra"];
 /** Los modelos, una vez. */
@@ -194,6 +196,13 @@ function posa(q: Quien, t: number): Pose {
     celebra: () => ({ manos: [[-0.31, 1.52 + 0.03 * s(9), 0.06], [0.31, 1.52 + 0.03 * s(9, 0.7), 0.06]], codos: [[-1, -0.2, -0.2], [1, -0.2, -0.2]], como: ["abierta", "abierta"], cara: "feliz", cabeza: [-0.12, 0.08 * s(3), 0.06 * s(4.5)], tronco: [-0.03, 0, 0.03 * s(4.5)], salta: 0.07 * Math.abs(s(6.5)) }),
     preocupa: () => ({ manos: [[-0.215, 1.5, 0.075], [0.215, 1.5, 0.075]], codos: [[-1, 0.1, 0.35], [1, 0.1, 0.35]], como: ["abierta", "abierta"], cara: "preocupa", cabeza: [0.06, 0.09 * s(2.4), 0], tronco: [0.05, 0, 0] }),
   };
+  if (q.gesto === "prende") {
+    // La mano va en la palanca y la baja (o la sube, si apaga): `desde` es cuando hace clic.
+    const baja = suave(-0.14, 0.02, t - (q.desde ?? 0));
+    const y = PALANCA.y + PALANCA.l * (hy ? 2 * baja - 1 : 1 - 2 * baja);
+    const mano: P3 = [hx * PALANCA.x, y, PALANCA.z];
+    return { ...base, manos: hx < 0 ? [mano, suelto(1)] : [suelto(-1), mano], codos: [[-1, -0.7, 0], [1, -0.7, 0]], cara: t > (q.desde ?? 0) ? (hy ? "normal" : "feliz") : "normal", cabeza: [-0.12 - 0.18 * suave(0.05, 0.4, t - (q.desde ?? 0)), hx * 0.3, 0], tronco: [0.04, hx * 0.16, 0] };
+  }
   const p = { ...base, ...van[q.gesto]?.() };
   if (q.gesto === "anda") {
     const a = Math.sin((t * 1.9 + q.i) * Math.PI);

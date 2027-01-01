@@ -144,7 +144,8 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
 
 
 ESTORBOS = {"cara": "el subtítulo pasa por la cara de alguien", "manos": "el subtítulo pasa por las manos de alguien",
-            "cifra": "el subtítulo tapa una cifra", "titulo": "el título tapa una cifra", "repetido": "dos planos seguidos miran a la misma persona"}
+            "cifra": "el subtítulo tapa una cifra", "titulo": "el título tapa una cifra", "repetido": "dos planos seguidos son el mismo encuadre",
+            "largo": "el mismo encuadre se queda más de tres segundos"}
 
 
 def sin_estorbos(raiz: Path, edicion: dict, palabras: list[str]) -> list[str]:
@@ -160,7 +161,8 @@ def sin_estorbos(raiz: Path, edicion: dict, palabras: list[str]) -> list[str]:
         return []
     tomas = edicion["mundo"]["tomas"]
     return [f"momento de «{palabras[e['toma']]}», plano {e['plano'] + 1} de {len(tomas[e['toma']]['planos'])}: {ESTORBOS[e['que']]}"
-            + (f" (por {e['cuanto']} px)" if e["cuanto"] else "") + ": acorta su título, o cambia su `gesto` o su `forma`"
+            + (": acorta lo que se dice ahí, o nombra otra fila o enfócala con otro momento" if e["que"] in ("largo", "repetido") else
+               f" (por {e['cuanto']} px): acorta su título, o cambia su `gesto` o su `forma`")
             for e in json.loads(r.stdout)]
 
 

@@ -27,7 +27,7 @@ cabe aquí, sobre el lugar borroso: una por video, como mucho.
 | `grupos` | Dos o tres cifras, con la misma cosa | `tabla`, `filas`, `objeto` y `cada` o `de` |
 | `escala` | Cosas distintas a su tamaño de verdad | `objeto`: `{"bus": "bus", "autos": "auto"}` |
 | `cifra` | La cifra sobre algo del lugar | `con`: `gasolinera`, `estacion`, `mercado`, `dinero`, `hogar` o `cosecha` |
-| `tarjeta` | Una pregunta enorme sobre el lugar | `texto`, `destaca` (las palabras en color), `sub`, `objeto` (uno solo, del alto de un edificio; el foco se prende) |
+| `tarjeta` | Una pregunta enorme sobre el lugar | `texto`, `destaca` (las palabras en color), `sub`, `objeto` (uno solo, del alto de un edificio; al `foco` lo prende alguien en el primer segundo; con `viene: "termica"` se ve la planta de la que le llega la luz, y en la última tarjeta lo apaga) |
 
 ### Las que explican por qué
 
@@ -35,15 +35,17 @@ En la ciudad o en el campo. Cada cosa va en proporción desde cero; con «%», l
 
 | `forma` | Se ve | Lleva |
 |---|---|---|
-| `desfile` | De 2 a 8 filas, cada una en su tanque; la cámara las recorre | `tabla`, `filas`, `objeto`: `tanque` o `foco` |
+| `desfile` | De 2 a 8 filas, cada una en su tanque; la cámara pasa junto a ellos y corta a cada uno desde otro lado | `tabla`, `filas`, `objeto`: `tanque` o `foco` |
 | `causa` | De dónde sale algo y a dónde llega, por cables tan gruesos como su parte | `filas` (1 a 3), `origenes`: `{"gas": "termica"}` (`termica`, `rio`, `viento`, `sol`), `objeto`: `foco` o `casa` |
 | `mesa` | Dos o tres frascos sobre una mesa | `filas`, `objeto`: `monedas` o `luz` |
 | `interior` | Una casa abierta, cada cuarto del color de lo que gasta | `filas` (2 a 4), `cuartos`: `{"clima": "recamara"}` (`sala`, `cocina`, `recamara`, `lavado`), `vista`: `calor` o `normal` |
 | `relieve` | Un mapa con cada país tan alto como su dato | `filas` con el código del país (`MX`) |
 
-En todas, un momento sin `forma` y con `"enfoca": ["ar"]` lleva la cámara a esa fila cuando la voz la nombra.
+En todas, un momento sin `forma` y con `"enfoca": ["ar"]` lleva la cámara a esa fila. Si la voz dice el nombre
+de una fila tal como está en `datos.json`, la cámara corta a ella sola, sin otro momento. Al llegar pasa algo: el tanque baja
+del nivel del anterior al suyo, el frasco se llena, el país se levanta.
 
-- `gesto`, en una `cifra`: reacciona alguien de cerca y, en el plano que sigue, otros dos de cuerpo entero. `senala`, `sorpresa`, `abanica`, `piensa`, `celebra` o
+- `gesto`, en una `cifra`: reacciona alguien de cerca y, en el plano que sigue, su cara llena el cuadro. `senala`, `sorpresa`, `abanica`, `piensa`, `celebra` o
   `preocupa`.
 - `destaca`, en cualquier momento con `titulo`: las palabras que se pintan del color del video.
 - `objeto`: `persona`, `auto`, `bus`, `camion`, `casa`, `edificio`, `arbol`, `moneda`, `billete`, `telefono`, `foco`,
@@ -55,7 +57,7 @@ En todas, un momento sin `forma` y con `"enfoca": ["ar"]` lleva la cámara a esa
 ## Que cada momento sea otra idea
 
 La cámara camina entre las cosas, a la altura de quien pasa, con la cifra en un letrero del lugar; sube solo para que se
-vea la cuenta completa, y cambia cada dos a cuatro segundos. Lo demás lo pones con la voz:
+vea la cuenta completa, y **ningún encuadre pasa de tres segundos** (lo mide `--revisa`). Lo demás lo pones con la voz:
 
 - En una `multitud` con `de`, un momento **sin `forma`** y con otra `fila` cambia el letrero y las que se encienden. Hasta
   dos seguidos: una lista de países va en un `desfile`.
@@ -67,15 +69,16 @@ de cerca. `--revisa` no deja repetir la misma escena dos veces seguidas.
 
 ## Que se lea
 
-- Bajo el título va un solo renglón: dos segundos dice lo que vale cada cosa («Tanque lleno = 100 %») y después, qué se
-  mide. La fuente sale una vez por dato, chica, arriba. No pongas más avisos en pantalla.
+- El título de cada escena se va a los dos segundos y lo que se cuenta crece hasta llenar el cuadro. Bajo él, un solo renglón
+  (lo que vale cada cosa: «Tanque lleno = 100 %»); cuando se va, arriba queda solo lo que se mide. La fuente sale una vez por dato, chica, arriba. No pongas más avisos en pantalla.
 - El tercio de abajo es de los subtítulos y siempre tiene algo: un muro, un camino, agua, un puesto, siembras. Lo reparte
   el programa, sin repetir y con flores en dos planos a lo más.
 - `--revisa` mide con las cámaras del video: si un subtítulo pasa por una cara, unas manos o una cifra, dice en qué momento.
 - **Cada frase dice justo lo que dice el dato.** «41 % de la electricidad» son 4 de cada 10 *luces*, no 4 de cada 10
   *casas*. Y 74 % son casi tres cuartos, no «casi todo».
 
-Empieza con una `tarjeta` de tres a seis palabras y una en `destaca`. Y pon al menos a alguien
+Empieza con una `tarjeta` de tres a seis palabras y una en `destaca`, y que algo pase en el primer segundo. Termina con otra
+que le pregunte a quien mira, con la misma cosa: el final empalma con el principio. Y pon al menos a alguien
 que reaccione (`gesto`).
 
 El render va repartido entre varios navegadores, los que quepan en la computadora; sin tarjeta de video, un minuto de video

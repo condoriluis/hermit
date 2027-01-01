@@ -9,7 +9,7 @@
 import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
 import { bajoLinea, ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, toca, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
 import type { Gesto, Quien } from "./personajes.ts";
-import { bulto, camaraDe, letrasDe, planea, seVe, MESA, VUELO, vuela, type Puesta } from "./puestas.ts";
+import { bulto, camaraDe, DESFILE, letrasDe, MESA, type Mirada, type Puesta } from "./puestas.ts";
 
 export type Lugar = "puerto" | "ciudad" | "campo";
 export type Objeto = "persona" | "auto" | "bus" | "camion" | "lancha" | "ferry" | "casa" | "edificio" | "arbol" | "moneda" | "billete" | "telefono" | "foco" | "refrigerador" | "antena" | "molino";
@@ -27,10 +27,15 @@ export type Plano = {
   grupo?: number;
   /** El hueco de la cifra en este plano, si no es el de la toma. */
   zona?: number[];
-  /** Quién reacciona a la cifra: uno de cerca, o dos de cuerpo entero. */
-  gente?: "cerca" | "pareja";
+  /** Cómo se ve a quien reacciona: de la cintura para arriba, o solo su cara. */
+  gente?: "cerca" | "cara";
   primer?: Primer;
+  /** Desde dónde se mira una escena armada (`puestas.ts`) o una cosa enorme. */
+  vista?: Vista3D;
+  /** Lo que se lee en este plano, si ya se fue el título. */
+  textos?: number[][];
 };
+export type Vista3D = Mirada | "interruptor" | "humo" | "abajo" | "filamento";
 /** Lo que llena el tercio de abajo, entre quien mira y lo que se cuenta (`primeros.ts`). */
 export type Primer = "muro" | "cerca" | "puesto" | "jardinera" | "agua" | "camino" | "trigo" | "maiz" | "col" | "flores";
 export type Toma = {
@@ -47,7 +52,7 @@ export type Toma = {
   /** La hora de esta toma, si no es la del video. */
   hora?: number;
   /** Una sola cosa, del alto de un edificio, bajo el texto de una tarjeta; un foco se enciende en `prende`. */
-  gigante?: { objeto: Objeto; prende: number };
+  gigante?: { objeto: Objeto; prende: number; apaga?: number };
   /** Lo que dice el letrero de un plano de calle desde cada cuadro, y lo que mide cada letra. Sin `grande`, la cifra. */
   letreros?: { f: number; grande?: string; chico: string; grupo?: number }[];
   anchos?: Record<string, number>;
@@ -139,7 +144,7 @@ export type Estado = {
   bandas: { x: number; z0: number; z1: number; w: number; color: number }[];
   rotulos: { id: string; color: number; x: number; y: number }[];
   /** La puesta, la fila de la que se habla (−1, todas; una más que la última, a dónde llega) y el cuadro. */
-  puesta?: { foco: number; f: number; abre: Camara };
+  puesta?: { foco: number; vista?: Vista3D; f: number; abre: Camara; antes?: number; /** Si es la primera vez que se habla de esa fila. */ primera: boolean };
   gente: Quien[];
   /** La calle de un barrio: su centro, lo largo y la mitad de lo que hay entre las casas. */
   barrio?: { x: number; z0: number; z1: number; medio: number; cruce?: number; puente?: { y: number; z: number; w: number } };
@@ -370,7 +375,10 @@ export class Plan {
   }
 
   private rectos(t: Toma, p?: Plano) {
-    return { zona: px(p?.zona ?? t.zona, this.ancho, this.alto), marco: px(t.marco, this.ancho, this.alto) };
+    const z = p?.zona;
+    const [mx, my, mw, mh] = t.marco;
+    const [x, y] = [Math.min(mx, z?.[0] ?? mx), Math.min(my, z?.[1] ?? my)];
+    return { zona: px(z ?? t.zona, this.ancho, this.alto), marco: px([x, y, mx + mw - x, my + mh - y], this.ancho, this.alto) };
   }
   /** Dónde empieza lo que es de los subtítulos, en partes del alto; en una portada, que no lleva, bajo lo que enseña. */
   linea(t: Toma): number {
@@ -381,13 +389,13 @@ export class Plan {
   private primero(a: Armada, p: Plano, u: number): Estado["primer"] {
     if (!p.primer) return undefined;
     const de = { tipo: p.primer, linea: this.linea(a.t) };
-    if (a.t.forma === "desfile") return { ...de, corre: true, cam: this.camara(a, p, u).cam };
+    if (a.t.forma === "desfile" && p.vista !== "cara") return { ...de, corre: true, cam: this.camara(a, p, u).cam };
     const pie = p.primer === "muro" || p.primer === "cerca" || p.primer === "puesto" || p.primer === "jardinera";
     const cam = this.camara(a, p, pie ? lerp(0.5, u, 0.94) : 0.5).cam;
     // La cámara se mueve: el suelo llega hasta lo que se ve en todo el plano.
     if (!pie) { const cams = [0, 0.25, 0.5, 0.75, 1].map((v) => this.camara(a, p, v).cam); return { ...de, cam: a.t.f1 - a.t.f0 < 6 ? cams[0] : cam, cams, atras: Math.max(...cams.map((c) => Math.hypot(c.pos[0] - cam.pos[0], c.pos[2] - cam.pos[2]))) }; }
     // Delante de quien reacciona, que se asoma por encima.
-    const [quien] = p.gente === "cerca" ? this.gente(a, p, u, 0) : [];
+    const [quien] = p.gente === "cerca" || p.vista === "cara" ? this.gente(a, p, u, 0) : [];
     const d = quien ? Math.hypot(quien.x - cam.pos[0], quien.z - cam.pos[2]) * 0.74 : 3.2;
     return { ...de, cam, d };
   }
@@ -429,29 +437,21 @@ export class Plan {
     return { cam: encuadra({ fijos: a.cifra ? this.puntosCifra(a, el) : a.anclas, zona: conRotulo, libres: a.cosas, marco, az, el, fov: v.fov, aspecto: this.aspecto, holgura: lerp(1.13, 1.02, sale(u)) }), el };
   }
 
-  /** Una puesta: en las que se recorren, la cámara sale de donde acabó el plano de antes y vuela hasta el suyo. */
+  /** Una puesta, desde donde dice su plano. */
   private dePuesta(q: Puesta, t: Toma, p: Plano, u: number): { cam: Camara; foco?: { d: number; abre: number } } {
-    const { zona } = this.rectos(t);
-    const de = (x: Plano, v: number) => camaraDe(q, x.grupo ?? -1, zona, this.aspecto, this.vertical, vuela(q) ? 1 : x.lado, v);
-    const k = t.planos.indexOf(p);
-    const aqui = de(p, u);
-    const antes = t.planos[k - 1];
-    if (!vuela(q) || !antes) return aqui;
-    const dura = (t.planos[k + 1]?.f0 ?? t.f1) - p.f0;
-    const va = planea((u * dura + 1) / Math.min(VUELO, dura * 0.6));
-    if (va >= 1) return aqui;
-    const [a, b] = [de(antes, 1).cam, aqui.cam];
-    const mezcla = <T extends number[]>(x: T, y: T) => x.map((v, i) => lerp(v, y[i], va)) as T;
-    return { cam: { pos: mezcla(a.pos, b.pos), mira: mezcla(a.mira, b.mira), fov: lerp(a.fov, b.fov, va), corre: mezcla(a.corre, b.corre) } };
+    return camaraDe(q, p.grupo ?? -1, this.rectos(t, p).zona, this.aspecto, this.vertical, p.lado, u, p.vista);
   }
 
-  /** Alrededor de una cosa enorme: desde el suelo, o desde la altura de su mitad. */
+  /** Alrededor de una cosa enorme: desde el suelo, o desde la altura de su mitad. De un foco, también la mano que lo prende, de
+   *  dónde le llega la luz y, tan cerca que llena el cuadro, su vidrio. */
   private deGigante(a: Armada, p: Plano, e: number, u: number): { cam: Camara; el: number } {
-    const { zona } = this.rectos(a.t);
-    const [az, h] = ({ bajo: [[24, 10], [1.7, 2.3]], alto: [[32, 12], [15, 11]], general: [[14, -6], [3.5, 5]] } as Record<string, [[number, number], [number, number]]>)[p.tipo] ?? [[20, 8], [2, 3]];
-    const pide = (el: number) => encuadra({ fijos: a.cosas, zona, libres: [], marco: zona, az: lerp(...az, e) * p.lado, el, fov: this.vertical ? 50 : 36, aspecto: this.aspecto, holgura: lerp(1.1, 1, sale(u)) });
+    const { zona } = this.rectos(a.t, p);
+    const V: Record<string, [[number, number], [number, number], number]> = { interruptor: [[13, 7], [1.7, 2.1], 50], humo: [[-26, -14], [1.4, 3.2], 58], abajo: [[30, 14], [0.9, 1.3], 66], filamento: [[-16, 2], [10, 12], 40], bajo: [[24, 10], [1.7, 2.3], 50], alto: [[32, 12], [15, 11], 50], general: [[14, -6], [3.5, 5], 50] };
+    const [az, h, fov] = V[p.vista ?? p.tipo] ?? V.general;
+    const fijos = p.vista === "humo" ? rincones([-0.5 * PLANTA, 1.4 * PLANTA, 0], 3.2 * PLANTA, 5.2 * PLANTA, PLANTA) : p.vista === "filamento" ? rincones([0, 8.6, 0], 9.5, 7.4, 4) : a.cosas;
+    const pide = (el: number) => encuadra({ fijos, zona, libres: [], marco: zona, az: lerp(...az, e) * p.lado, el, fov: this.vertical ? fov : fov * 0.72, aspecto: this.aspecto, holgura: lerp(1.1, 1, sale(u)) });
     let cam = pide(0);
-    for (let k = 0; k < 2; k++) cam = pide(Math.asin(lim((lerp(...h, e) - cam.mira[1]) / Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])), -0.5, 0.5)) / RAD);
+    for (let k = 0; k < 3; k++) cam = pide(Math.asin(lim((lerp(...h, e) - cam.mira[1]) / Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])), -0.5, 0.5)) / RAD);
     return { cam, el: 0 };
   }
 
@@ -460,7 +460,7 @@ export class Plan {
   private deCalle(a: Armada, p: Plano, e: number): { cam: Camara; letrero: Letrero; frente?: Estado["frente"] } {
     const g = a.grupos[p.grupo ?? 0];
     const q = MEDIDAS[g.o];
-    const { zona } = this.rectos(a.t);
+    const { zona } = this.rectos(a.t, p);
     const frente = g.sube < 0 ? g.z : g.z + (g.filas - 1) * g.uz;
     const entrada = g.h > 4;
     const y = g.y + (g.h > 8 ? 2.3 : g.h * 1.35 + (flotan(g.o) ? 0.9 : 0.35));
@@ -468,7 +468,7 @@ export class Plan {
     const x = g.x + (g.cols % 2 ? (g.cols > 1 ? 0.5 : 0.9) * g.ux * p.lado : g.cols >= 6 && p.lado < 0 ? g.ux : 0);
     const fov = this.vertical ? 58 : 38;
     const alto = 2 * Math.tan((fov * RAD) / 2);
-    const [fw, fh] = this.vertical ? [0.845, 0.165] : [0.56, 0.3];
+    const [fw, fh] = this.vertical ? [0.845, p.zona ? 0.2 : 0.165] : [0.56, 0.3];
     // Lo altísimo se levanta detrás del letrero, que queda a la altura de quien mira.
     const alta = g.h > 14;
     const piso = Math.min(zona.y1, this.vertical ? 0.68 : 0.74);
@@ -538,8 +538,6 @@ export class Plan {
     };
     const v = V[p.tipo];
     const fov = this.vertical ? v.fov : v.fov * 0.72;
-    // Con dos de pie entre medias casi no se gira: lo de cerca cruzaría el cuadro.
-    if (p.gente === "pareja") v.az = [13, 10.5];
     const pide = (el: number) => encuadra({ fijos: this.puntosCifra(a, 0), zona, libres: a.cosas, marco, az: lerp(...v.az, e) * p.lado, el, fov, aspecto: this.aspecto, holgura: lerp(poca ? 1.05 : 1.1, 1.01, sale(u)) });
     let cam = pide(0);
     // Dos pasadas bastan: la altura de la cámara casi no cambia lo lejos que tiene que estar.
@@ -560,9 +558,16 @@ export class Plan {
   }
 
   /** A ras de las primeras, con el fondo borroso. Dura poco y no cuenta nada. La cámara va siempre por delante de todas. */
-  private deCerca(a: Armada, p: Plano, e: number): { cam: Camara; foco: { d: number; abre: number } } {
+  private deCerca(a: Armada, p: Plano, e: number): { cam: Camara; foco?: { d: number; abre: number } } {
     const g = a.grupos[0];
     const q = MEDIDAS[g.o];
+    if (g.barrio) {
+      // La fachada de la primera que cuenta, desde la banqueta de enfrente: ahí se prende la luz.
+      const c = puesto(g, 0);
+      const s = Math.sign(c.x - g.x);
+      const mira: V3 = [c.x - s * 3, 4.4, c.z];
+      return { cam: { pos: [g.x - s * lerp(4.6, 3.4, e), lerp(2, 2.3, e), c.z + lerp(4, 2.4, e)], mira, fov: this.vertical ? 62 : 44, corre: [0, 0.04] } };
+    }
     const alto = q.h * (g.pila > 1 ? g.pila * 0.6 : 1);
     const grande = Math.max(alto, q.l * 0.42, q.w * 0.9);
     const frente = (g.sube > 0 ? g.z + g.l - q.l : g.z) + q.l / 2;
@@ -582,8 +587,8 @@ export class Plan {
     const [az, el] = this.soles(this.horaEn((f0 + f1) / 2));
     const vistas = [0, 0.25, 0.5, 0.75, 1].map((u) => {
       const { cam, el: alza } = this.camara(a, t.planos[k], u);
-      const letras = t.textos.map((r) => px(r, this.ancho, this.alto));
-      if (t.puesta) for (const q of letrasDe(t.puesta, t.planos[k].grupo ?? -1).renglones) letras.push(ocupa(cam, rincones([q.x, q.y, q.z], q.ancho, q.alto, 0.3, q.ry), this.aspecto));
+      const letras = (t.planos[k].textos ?? t.textos).map((r) => px(r, this.ancho, this.alto));
+      if (t.puesta) for (const q of letrasDe(t.puesta, t.planos[k].grupo ?? -1, t.planos[k].vista).renglones) letras.push(ocupa(cam, rincones([q.x, q.y, q.z], q.ancho, q.alto, 0.3, q.ry), this.aspecto));
       if (t.planos[k].tipo === "calle" && a.grupos[0]) letras.push(ocupa(cam, tabla(this.deCalle(a, t.planos[k], u).letrero), this.aspecto));
       else if (a.cifra && t.planos[k].tipo !== "cerca") letras.push(ocupa(cam, this.puntosCifra(a, alza), this.aspecto));
       return { cam, letras };
@@ -633,7 +638,7 @@ export class Plan {
       for (let i = 0; i < g.n; i++) {
         const d = f - a.llega[b][i];
         // En un barrio las casas ya están: lo que llega es la luz.
-        if (g.barrio && bloque.de) { const c = llega(g, i, 999, this.doc.lugar); const si = d >= 0 && i < this.cuentan(t, bloque, i, f); if (si) llegadas++; cosas.push({ ...c, bloque: b, contada: si, gris: !si }); continue; }
+        if (g.barrio && bloque.de) { const c = llega(g, i, 999, this.doc.lugar); const si = (d >= 0 && !(plano.tipo === "cerca" && !i && f < plano.f0 + 12)) && i < this.cuentan(t, bloque, i, f); if (si) llegadas++; cosas.push({ ...c, bloque: b, contada: si, gris: !si }); continue; }
         if (d < 0) continue;
         // En una comparación, si cuentan menos de la mitad son las del fondo: delante se ve lo que falta.
         const van = this.cuentan(t, bloque, i, f);
@@ -653,18 +658,16 @@ export class Plan {
     const [x0, x1, z0, z1] = [0, 2].flatMap((i) => [Math.min(...puntos.map((p) => p[i])), Math.max(...puntos.map((p) => p[i]))]);
     const todo = puntos.length ? { c: [(x0 + x1) / 2, t.puesta?.tipo === "mesa" ? MESA.y : 0, (z0 + z1) / 2] as V3, r: Math.min(150, Math.hypot(x1 - x0, z1 - z0) / 2 + 12) } : { c: SOMBRA[this.doc.lugar], r: 95 };
     const sombra = plano.tipo === "cerca" && a.grupos[0] ? { c: cam.mira, r: Math.max(16, Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])) * 2.6) } : calle ? { c: [cam.pos[0], 0, cam.pos[2] - 32] as V3, r: 44 } : todo;
-    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam), gente: this.gente(a, plano, u, f), primer: calle || (plano.tipo === "cerca" && a.grupos[0]) ? undefined : this.primero(a, plano, u), ...(t.puesta ? { puesta: { foco: plano.grupo ?? -1, f, abre: this.camara(a, t.planos[0], 0.5).cam } } : {}), ...(a.grupos[0]?.barrio ? { barrio: { ...calleDe(a.grupos[0]), ...(calle ? { z1: this.deCalle(a, plano, 0).cam.pos[2] + 8, cruce: this.deCalle(a, plano, 1).cam.pos[2] - 5.8 } : a.cifra ? { puente: { y: a.cifra.y, z: a.cifra.z, w: a.cifra.w } } : {}) } } : {}) };
+    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam), gente: this.gente(a, plano, u, f), primer: calle || (plano.tipo === "cerca" && a.grupos[0]) ? undefined : this.primero(a, plano, u), ...(t.puesta ? { puesta: { foco: plano.grupo ?? -1, vista: plano.vista, f, abre: this.camara(a, plano, 0.5).cam, antes: k ? (t.planos[k - 1].grupo ?? -1) : undefined, primera: t.planos.findIndex((x) => x.grupo === plano.grupo) === k } } : {}), ...(a.grupos[0]?.barrio ? { barrio: { ...calleDe(a.grupos[0]), ...(calle ? { z1: this.deCalle(a, plano, 0).cam.pos[2] + 8, cruce: this.deCalle(a, plano, 1).cam.pos[2] - 5.8 } : a.cifra ? { puente: { y: a.cifra.y, z: a.cifra.z, w: a.cifra.w } } : {}) } } : {}) };
   }
 
   /** Las letras de una puesta, cada renglón tan grande como le quepa. */
   private levanta(t: Toma, plano: Plano, f: number): Letra[] {
     const nace = t.f0 ? rebota((f - t.f0 + 1) / 14) : 1;
-    return letrasDe(t.puesta as Puesta, plano.grupo ?? -1).renglones.flatMap((r) => {
-      const v = seVe(t.puesta as Puesta, r.fila, plano.grupo ?? -1, f - plano.f0);
-      if (v < 0.02) return [];
+    return letrasDe(t.puesta as Puesta, plano.grupo ?? -1, plano.vista).renglones.flatMap((r) => {
       const anchos = [...r.texto].map((c) => (t.anchos?.[c] ?? 0.66) + LETRA.junta);
       const em = anchos.reduce((m, v) => m + v, -LETRA.junta);
-      const k = Math.min(r.ancho / em, r.alto / LETRA.alto) * Math.max(0.01, nace) * v;
+      const k = Math.min(r.ancho / em, r.alto / LETRA.alto) * Math.max(0.01, nace);
       let x = (-em * k) / 2;
       return [...r.texto].flatMap((c, i) => {
         const mia = { c, x: r.x + x * Math.cos(r.ry), y: r.y, z: r.z - x * Math.sin(r.ry), ry: r.ry, rx: r.rx ?? 0, k, color: r.color ?? this.doc.color, hondo: 0.8 };
@@ -678,26 +681,27 @@ export class Plan {
     const { t } = a;
     const n = this.hechas.indexOf(a) + this.doc.semilla;
     const q = t.puesta;
-    if (t.gesto && a.cifra) {
-      if (p.gente === "cerca") return [this.cerca(a, t.gesto, p, u)];
-      if (p.gente !== "pareja") return [];
-      const { zona } = this.rectos(t, p);
-      const cam = this.camara(a, p, 0.5).cam;
-      const pie = this.linea(t) - 0.012;
-      return ([-1, 1] as const).map((s) => this.dePie(cam, s < 0 ? zona.x0 + 0.09 : zona.x1 - 0.09, pie, (pie - zona.y1) * 0.9, s, s === p.lado ? (t.gesto as Gesto) : "senala", n + (s < 0 ? 3 : 5)));
-    }
+    if (t.gesto && a.cifra) return p.gente ? [this.cerca(a, t.gesto, p, u, n, p.gente === "cara")] : [];
+    if (t.gigante?.objeto === "foco" && p.vista === "interruptor") return [this.prende(a, p, n)];
+    if (q && p.vista === "cara") { const r = q.filas[p.grupo ?? 0]; return q.tipo === "mesa" ? [] : [this.cerca(a, r.u > 0.5 || r.u < 0.2 ? "sorpresa" : "preocupa", p, u, n + (p.grupo ?? 0) + 2)]; }
     if (q?.tipo === "desfile") {
+      if (p.vista === "nivel") return [];
+      // De paso, nadie se atraviesa.
+      if (p.grupo === undefined || p.grupo < 0) return [];
+      // En el casi vacío cabe alguien de pie, con lo que hay a los tobillos.
+      if (p.vista === "dentro") return [{ x: p.grupo * DESFILE.paso, y: DESFILE.pie + 0.1, z: 0, ry: 0, s: 1.5, gesto: "sorpresa", i: n + 4 }];
       const { zona } = this.rectos(t);
-      return q.filas.map((r, i) => {
+      return q.filas.flatMap((r, i) => {
+        if (p.grupo !== i) return [];
         const gesto: Gesto = r.u > 0.5 ? (["sorpresa", "abanica", "preocupa"] as const)[i % 3] : r.u > 0.2 ? (["piensa", "senala", "piensa"] as const)[i % 3] : "senala";
-        const { cam } = camaraDe(q, i, zona, this.aspecto, this.vertical, 1, 1);
-        const suyo = { ...this.dePie(cam, this.vertical ? 0.85 : 0.8, this.linea(t) - 0.014, this.vertical ? 0.2 : 0.34, 1, gesto, i) };
-        return i === p.grupo ? { ...suyo, desde: (p.f0 + 6) / 30 + 3 } : suyo;
+        const { cam } = camaraDe(q, i, zona, this.aspecto, this.vertical, 1, 1, "baja");
+        return this.dePie(cam, this.vertical ? 0.87 : 0.8, this.linea(t) - 0.014, this.vertical ? 0.2 : 0.34, 1, gesto, i);
       });
     }
     if (q?.tipo === "causa") {
       const cam = this.camara(a, p, 0.5).cam;
       const k = p.grupo ?? -1;
+      if (p.vista === "humo" || p.vista === "cable") return [];
       const pie = this.linea(t) - 0.012;
       const alto = this.vertical ? 0.19 : 0.34;
       const [x0, x1] = this.vertical ? [0.13, 0.87] : [0.42, 0.93];
@@ -713,15 +717,22 @@ export class Plan {
     const az = Math.atan2(cam.pos[0] - cam.mira[0], cam.pos[2] - cam.mira[2]);
     return { x, y, z, ry: az - 0.5 * s, s: (alto * 2 * Math.tan((cam.fov * RAD) / 2) * d) / 1.76, gesto, i, hacia: [-0.75 * s, 0.75] };
   }
-  /** Quien reacciona a la cifra: de la cintura para arriba, bajo ella en vertical y a su lado en horizontal. Va casi con la cámara:
-   *  tan cerca, quieto cruzaría el cuadro entero. */
-  private cerca(a: Armada, gesto: Gesto, p: Plano, u0: number): Quien {
+  /** Quien prende el foco: junto a su interruptor, con la mano en la palanca. */
+  private prende(a: Armada, p: Plano, n: number): Quien {
+    const cam = this.camara(a, p, 0.5).cam;
+    const { prende, apaga } = a.t.gigante as NonNullable<Toma["gigante"]>;
+    const q = this.dePie(cam, this.vertical ? 0.5 + 0.27 * p.lado : 0.5 + 0.2 * p.lado, this.linea(a.t) - 0.012, this.vertical ? 0.24 : 0.36, p.lado, "prende", n + 1);
+    return { ...q, ry: q.ry + 0.25 * p.lado, desde: (apaga ?? prende) / 30 + 3, hacia: [p.lado, apaga ? 1 : 0] };
+  }
+  /** Quien reacciona a la cifra: de la cintura para arriba, bajo ella en vertical y a su lado en horizontal, o con la cara
+   *  llenando el cuadro. Va casi con la cámara: tan cerca, quieto cruzaría el cuadro entero. */
+  private cerca(a: Armada, gesto: Gesto, p: Plano, u0: number, n: number, cara = false): Quien {
     const { cam } = this.camara(a, p, lerp(0.5, u0, 0.94));
     const d = cam.pos.map((v, i) => v - cam.mira[i]);
     const [az, el] = [Math.atan2(d[0], d[2]), Math.asin(d[1] / Math.hypot(...d))];
     const { hacia, derecha, arriba } = ejes(az / RAD, el / RAD);
     const t = Math.tan((cam.fov * RAD) / 2);
-    const [sx, sy, alto] = this.vertical ? [0.5 + 0.17 * p.lado, 0.56, 0.165] : [0.87, 0.5, 0.3];
+    const [sx, sy, alto] = this.vertical ? (cara ? [0.5 + 0.04 * p.lado, 0.53, 0.3] : [0.5 + 0.17 * p.lado, 0.56, 0.2]) : cara ? [0.8, 0.5, 0.38] : [0.87, 0.5, 0.3];
     // Se ve igual de grande a cualquier distancia: se pone a la que le deja los pies en el suelo.
     const k = alto * 4 * t;
     const [u1, v1] = [(sx * 2 - 1 - cam.corre[0]) * t * this.aspecto, (1 - 2 * sy - cam.corre[1]) * t];
@@ -730,7 +741,7 @@ export class Plan {
     const s = k * D;
     const [u, v] = [u1 * D, v1 * D];
     const [x, y, z] = [0, 1, 2].map((i) => cam.pos[i] - hacia[i] * D + derecha[i] * u + arriba[i] * v);
-    return { x, y: y - 1.47 * s, z, ry: az - 0.3 * (this.vertical ? p.lado : 1), s, gesto, i: this.hechas.indexOf(a) + this.doc.semilla, hacia: [-0.75 * (this.vertical ? p.lado : 1), 0.95] };
+    return { x, y: y - 1.47 * s, z, ry: az - 0.3 * (this.vertical ? p.lado : 1), s, gesto, i: n, hacia: [-0.75 * (this.vertical ? p.lado : 1), 0.95] };
   }
 
   /** Lo que el lugar tiene que dejar libre en la toma `k`: el suelo donde pasa algo y lo que taparía lo que se cuenta. */
@@ -835,6 +846,8 @@ export const TALLA = (o: Objeto) => { const { w, h, l } = MEDIDAS[o]; return 17 
 const porte = (o: Objeto): [number, number, number] => { const { w, h, l } = MEDIDAS[o]; const k = TALLA(o); return [w * k, h * k, l * k]; };
 /** Lo que se gira una cosa enorme, para verla de tres cuartos. */
 export const GIRA = 0.45;
+/** Lo que crece la planta de una causa cuando es lo que llena el cuadro. */
+export const PLANTA = 3.6;
 /** Los planos donde se ve todo lo que se cuenta. */
 const deLejos = (p: Plano) => p.tipo !== "cerca" && p.tipo !== "calle";
 const tabla = (q: Letrero): V3[] => rincones([q.x, q.y - q.h / 2, q.z], q.w, q.h, 0.4);

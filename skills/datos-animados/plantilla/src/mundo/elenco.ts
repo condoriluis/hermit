@@ -13,8 +13,7 @@ import { LUGARES, lomas, type Sitio } from "./lugares.ts";
 import { montaLetreros, montaTramoya, ponFrente, ponLetrero, ponTramoya, TINTAS } from "./tramoya.ts";
 import { montaPrimeros, ponPrimero } from "./primeros.ts";
 import * as X from "./modelos.ts";
-import { letrasDe } from "./puestas.ts";
-import { brilla, montaBarrio, montaTaller, ponBarrio, ponTaller } from "./taller.ts";
+import { brilla, montaBarrio, montaTaller, ponBarrio, ponInterruptor, ponPlanta, ponTaller } from "./taller.ts";
 import { conDetalle, mat, Pieza, type Nivel } from "./motor.ts";
 import { montaPersonajes, ponPersonaje } from "./personajes.ts";
 import { flotan, GIRA, LETRA, ruedan, TALLA, type Cosa, type Estado, type Objeto, type Plan } from "./plan.ts";
@@ -101,7 +100,7 @@ export class Elenco extends Mundo {
     montaPersonajes(this);
     montaTaller(this, plan.doc.tomas, this.color);
     montaBarrio(this);
-    this.letras(letra, new Set(plan.doc.tomas.flatMap((t) => [...(t.cifra?.texto ?? ""), ...(t.puesta ? letrasDe(t.puesta, 0).renglones.flatMap((r) => [...r.texto]) : []), ...(t.puesta?.filas ?? []).flatMap((f) => [...f.nombre.toUpperCase()]), ...(t.cambios ?? []).flatMap((c) => [...c.texto]), ...(t.letreros ?? []).flatMap((l) => [...(l.grande ?? ""), ...l.chico])])));
+    this.letras(letra, new Set(plan.doc.tomas.flatMap((t) => [...(t.cifra?.texto ?? ""), ...(t.puesta?.filas ?? []).flatMap((f) => [...f.dice, ...f.nombre.toUpperCase()]), ...(t.cambios ?? []).flatMap((c) => [...c.texto]), ...(t.letreros ?? []).flatMap((l) => [...(l.grande ?? ""), ...l.chico])])));
     const raya = (w: number, l: number) => new Pieza().pon(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), { c: "#ffffff", z: 1, r: 0.9 }).junta();
     this.grupo("raya", raya(0.16, 3.2), 1400, { sombra: false, orden: 2 });
     this.grupo("banda", raya(1, 1), 3, { sombra: false, orden: 2 });
@@ -266,9 +265,12 @@ export class Elenco extends Mundo {
     this.pisa(e);
     for (const c of e.cosas) this.pone(c, e, t);
     const { gigante } = e.toma;
-    if (gigante?.objeto === "molino") this.molino(7700, mat(0, 0.1, 0, GIRA, TALLA("molino")), t);
-    else if (gigante) this.pon(gigante.objeto, 7700, mat(0, 0.1, 0, gigante.objeto === "foco" ? 0 : GIRA, TALLA(gigante.objeto)), gigante.objeto === "foco" ? { luz: f >= gigante.prende } : {});
-    if (gigante?.objeto === "foco" && f >= gigante.prende) { const k = TALLA("foco"); brilla(this, e, [0, 1.45 * k, 0], 2.1 * k, "#ffb13d", 0.34 * Math.min(1, (f - gigante.prende + 2) / 6)); }
+    const luce = !!gigante && f >= gigante.prende && !(f >= (gigante.apaga ?? Infinity));
+
+    if (e.plano.vista === "humo" && gigante) { /* en su sitio va la planta */ }
+    else if (gigante?.objeto === "molino") this.molino(7700, mat(0, 0.1, 0, GIRA, TALLA("molino")), t);
+    else if (gigante) this.pon(gigante.objeto, 7700, mat(0, 0.1, 0, gigante.objeto === "foco" ? 0 : GIRA, TALLA(gigante.objeto)), gigante.objeto === "foco" ? { luz: luce } : {});
+    if (gigante?.objeto === "foco" && luce && e.plano.vista !== "humo") { const k = TALLA("foco"); brilla(this, e, [0, 1.45 * k, 0], 2.1 * k, "#ffb13d", 0.34 * Math.min(1, (f - gigante.prende + 2) / 6)); }
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
     ponTramoya(this, e, t);
@@ -276,8 +278,9 @@ export class Elenco extends Mundo {
     ponPrimero(this, e, this.plan.doc.lugar, t);
     ponFrente(this, e, this.plan.doc.lugar, t);
     ponTaller(this, e, t);
+    if (gigante && e.plano.vista === "humo") ponPlanta(this, e, t, f - e.plano.f0);
     ponBarrio(this, e, t);
-    for (const q of e.gente) ponPersonaje(this, q, t);
+    for (const q of e.gente) { ponPersonaje(this, q, t); if (q.gesto === "prende") ponInterruptor(this, q, t); }
     ponLetrero(this, e, this.plan.doc.lugar);
     // Un video que cuenta molinos los tiene también en sus lomas.
     if (this.plan.doc.lugar === "campo" && !cuenta.has("molino") && this.plan.doc.tomas.some((q) => q.bloques.some((b) => b.objeto === "molino")))

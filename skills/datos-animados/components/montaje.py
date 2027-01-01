@@ -30,7 +30,7 @@ CAMPOS = {
     "duelo": {"lados", "rondas", "ronda"},
     "partes": {"tabla", "periodo", "resalta", "enfoca"},
     "cifra": {"tabla", "fila", "periodo", "texto", "con", "gesto"},
-    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "objeto"},
+    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "objeto", "viene"},
     **M.CAMPOS,
 }
 # Lo que un momento sin `forma` puede cambiar de la gráfica que sigue en pantalla.
@@ -285,6 +285,10 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                     mal("el `objeto` enorme de una tarjeta es del aspecto mundo, en la ciudad o en el campo")
                 elif M._objeto(crudo["objeto"], str(doc.get("lugar")), mal):
                     mo["g"]["gigante"] = crudo["objeto"]
+            if forma == "tarjeta" and crudo.get("viene") is not None:
+                if crudo["viene"] != "termica" or crudo.get("objeto") != "foco":
+                    mal('`viene`, de dónde le llega la luz al `foco` de una tarjeta, es "termica"')
+                mo["g"]["viene"] = crudo["viene"]
             if forma == "tarjeta":
                 mo["texto"], mo["sub"] = (" ".join(str(crudo.get(c) or "").split()) for c in ("texto", "sub"))
                 if not mo["texto"]:
