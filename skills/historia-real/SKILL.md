@@ -22,9 +22,15 @@ la pregunta es por qué.
   distintas. Si no la encuentras, no va.
 - **De una persona viva, solo lo publicado y probado.** Una acusación se cuenta como acusación: quién acusa y en qué quedó.
 - **Ninguna persona real hecha con IA**, ni su cara ni su voz. Las imágenes son de archivo, con su licencia.
+  Una sola excepción, y solo con `"aspecto": "comic"`: una persona **que ya murió** puede salir dibujada como personaje de
+  cómic, que no es su retrato fotográfico, **en hechos con fuente**. Sin palabras que no dijo, sin escenas humillantes ni
+  íntimas. Nunca una persona viva, nunca un menor que se pueda reconocer como alguien real, nunca fotorrealista y nunca con
+  su voz. Todo lo demás de esta regla sigue igual.
 - **Cada imagen es la del hecho.** Si no la hay, usa lo que el estilo dibuja: `mapa`, `documento`, `cifra`, `ano`. Una
   genérica (`"ilustra": true`) solo acompaña algo genérico, como un paisaje o un objeto: nunca hace de la escena, de la
   persona ni de la prueba (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
+  En el cómic, los dibujos hacen de la escena porque se ve que son dibujos; `FUENTES.md` lo dice, y en pantalla no va ningún
+  aviso.
 - El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `historia-<tema>`.
 
 ## Formato
@@ -132,6 +138,10 @@ aspectos están libres: cámbialo. Si el usuario pidió ese aspecto, o es una `S
 - `color`: `oxido`, `cobalto`, `botella`, `vino`, `petroleo`, `grafito` (oscuros), `arena`, `niebla`, `mostaza` (claros).
 - `trama`: `papel`, `cuadricula`, `puntos`, `lisa`.
 
+**En cómic.** Con `"aspecto": "comic"` en lugar de esos tres, la historia se cuenta con personajes y escenas dibujados, con
+viñetas, onomatopeyas y cámara: es para una corta, sobre todo una hazaña o un rescate. Lee [`COMIC.md`](COMIC.md), que cambia
+las partes del guion, `momentos.json` y los pasos 4 a 8.
+
 **La portada** lleva `portada_titulo`, de 2 a 5 palabras, en la letra y el color de la historia sobre su primera foto. Dice lo
 que se perdió, no el tema.
 
@@ -147,6 +157,7 @@ documento fotografiado: su frase va marcada en ese papel. Tú, para cambiar una 
 
 `scripts/`: `nuevo.py`, `hacer.py`, `final.py` y `revisar.py` (lo que `--revisa` comprueba). Las fuentes, los vecinos y los
 capítulos son de `video-base`: `hechos.py`, `variedad.py` y `capitulos.py`.
+Lo del cómic: `scripts/comic_video.py`, `scripts/dibujos.py` y `components/comic*.py`.
 `components/`: `director.py` (los tratamientos, en los dos formatos), `aspecto.py` (letras y colores) y `mapa.py`.
 Las costas y las fronteras del mapa son de Natural Earth ([de dónde salen](../video-base/assets/mapa/LEEME.md)) y son las de
 hoy: en una historia de otro siglo no hables de ellas como si fueran las de entonces.
