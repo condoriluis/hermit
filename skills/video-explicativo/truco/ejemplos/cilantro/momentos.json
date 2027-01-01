@@ -20,6 +20,6 @@
     {"palabra": "Cúbrelo", "paso": "tapa", "cosa": "vaso", "con": "bolsa", "clave": "bolsa floja", "segundos": 1.9},
     {"palabra": "y llévalo", "paso": "pone", "cosa": "vaso", "en": "refri", "clave": "refri", "segundos": 1.8},
     {"palabra": "Así aguanta", "paso": "espera", "cosa": "vaso", "dias": 4, "hecho": "guarda", "clave": "más días", "segundos": 2},
-    {"palabra": "¿Tú cómo", "paso": "cierre", "cosa": "vaso", "clave": "lo guardas", "segundos": 2, "camara": {"zoom": 1.3, "giro": -0.3}}
+    {"palabra": "¿Tú cómo", "paso": "cierre", "cosa": "vaso", "clave": "lo guardas", "segundos": 2}
   ]
 }

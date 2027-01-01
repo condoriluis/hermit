@@ -897,8 +897,8 @@ export class Plan {
         if (ramo) {
           s.vuelca.a(a - 0.1, a + 0.3, 1.45)
           this.lleva(s.id, a - 0.1, a + 0.3, { off: [q[0] + 0.55, alto(0, 0) + 0.15, q[2] + 0.75] }, 0.5)
-          s.vuelca.a(z - 0.25, z + 0.05, 0)
-          this.lleva(s.id, z - 0.25, z + 0.1, { off: mas(q, [0, 0.02, 0]) }, 0.5)
+          s.vuelca.a(z - 0.13, z, 0)
+          this.lleva(s.id, z - 0.13, z + 0.04, { off: mas(q, [0, 0.02, 0]) }, 0.5)
         }
         const c: V = ramo ? [q[0] + 0.66, 0.5, q[2] + 0.77] : [q[0] + 0.55, q[1] + 0.6, q[2] + 0.05]
         if (con) {
@@ -1175,7 +1175,7 @@ export class Plan {
       // Lo que dura mucho con lo mismo a la vista lleva un viaje más largo: el gancho se acerca y el cierre le da la vuelta.
       const largo = z - a > 2.6 && !p.camara && !q?.planos.length
       const entraC = largo && p.paso === 'gancho'
-      const rodeaC = largo && p.paso === 'cierre' && !this.llano
+      const rodeaC = largo && p.paso === 'cierre'
       const vira = entraC || rodeaC ? 0.34 : 0.14
       let k1 = this.encuadra(
         entraC ? caja(z - 0.05) : b1,
@@ -1186,6 +1186,11 @@ export class Plan {
       if (rodeaC) {
         // baja mientras le da la vuelta; más cerca, las plantas llegarían a los subtítulos
         k0 = [...k1.slice(0, 4), g + (g > 0 ? 0.4 : -0.4), al + 0.16]
+        if (this.llano) {
+          // en la cocina no hay a dónde girar: de las hojas de cerca a la cosa entera
+          k0 = this.encuadra(b0, 0.3, 0.02, zo * 1.25)
+          k1 = this.encuadra(b1, -0.24, 0.12, zo * 0.86)
+        }
       }
       if (crece) {
         const s = this.encuadra(caja(mez(a, z, 0.25)), g, al, zo)
