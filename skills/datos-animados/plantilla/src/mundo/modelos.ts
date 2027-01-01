@@ -101,7 +101,7 @@ export function persona(pose: Pose, fino: boolean, [s, k] = fino ? [16, 5] : [7,
 }
 
 /** Un casco: cada costado, de la quilla a la borda, por estaciones de popa (z -) a proa (z +). */
-function casco(L: number, B: number, y0: number, y1: (t: number) => number, forma: (t: number) => number, quilla: (t: number) => number, abre: number, desde: number, hasta: number, est: number, fil: number) {
+function casco(L: number, B: number, _y0: number, y1: (t: number) => number, forma: (t: number) => number, quilla: (t: number) => number, abre: number, desde: number, hasta: number, est: number, fil: number) {
   const an: P3[][] = [];
   for (let i = 0; i <= est; i++) {
     const t = i / est; const lado: P3[] = [];

@@ -21,7 +21,7 @@ import tablas as T  # noqa: E402
 
 ASPECTOS = ("noche", "papel", "vivo", "mundo")
 FORMAS = ("ranking", "linea", "tamanos", "mapa", "duelo", "partes", "cifra", "tarjeta")
-SIEMPRE = {"palabra", "vez", "titulo", "nota"}
+SIEMPRE = {"palabra", "vez", "titulo", "nota", "destaca"}
 CAMPOS = {
     "ranking": {"tabla", "filas", "desde", "hasta", "periodo", "resalta", "enfoca", "cuantas", "orden"},
     "linea": {"tabla", "filas", "desde", "hasta", "resalta", "enfoca", "eventos", "ventana"},
@@ -29,13 +29,13 @@ CAMPOS = {
     "mapa": {"tabla", "periodo", "resalta", "enfoca"},
     "duelo": {"lados", "rondas", "ronda"},
     "partes": {"tabla", "periodo", "resalta", "enfoca"},
-    "cifra": {"tabla", "fila", "periodo", "texto", "con"},
-    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "destaca", "objeto"},
+    "cifra": {"tabla", "fila", "periodo", "texto", "con", "gesto"},
+    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "objeto"},
     **M.CAMPOS,
 }
 # Lo que un momento sin `forma` puede cambiar de la gráfica que sigue en pantalla.
 SIGUE = {"ranking": {"hasta", "enfoca"}, "linea": {"hasta", "enfoca", "ventana"}, "tamanos": {"hasta"},
-         "mapa": {"enfoca"}, "duelo": {"ronda"}, "partes": {"enfoca"}, "cifra": set(), "tarjeta": set(), **{f: set() for f in M.FORMAS}, "multitud": {"fila", "letrero"}, "grupos": {"enfoca"}}
+         "mapa": {"enfoca"}, "duelo": {"ronda"}, "partes": {"enfoca"}, "cifra": set(), "tarjeta": set(), **{f: set() for f in M.FORMAS}, "multitud": {"fila", "letrero"}, "grupos": {"enfoca"}, **{f: {"enfoca"} for f in M.PUESTAS}}
 VISIBLES = 10
 SIN_NEGATIVOS = {"tamanos": "un área", "duelo": "una barra de duelo", "partes": "una parte de un total"}
 
@@ -271,7 +271,7 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         if forma:
             if forma in M.FORMAS:
                 ultimo = lambda crudo, t, mal=mal: _periodo(crudo, "periodo", t, mal, max(0, len(t["periodos"]) - 1))
-                abierto = M.abre(crudo, forma, tablas, str(doc.get("lugar")), ultimo, mal)
+                abierto = M.abre(crudo, forma, tablas, str(doc.get("lugar")), ultimo, mal, paises)
             else:
                 abierto = _abre(crudo, forma, tablas, paises, mal)
             mo["g"] = abierto or {"forma": forma, "malo": True}
@@ -289,17 +289,21 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                 mo["texto"], mo["sub"] = (" ".join(str(crudo.get(c) or "").split()) for c in ("texto", "sub"))
                 if not mo["texto"]:
                     mal("la tarjeta lleva `texto`")
-                mo["destaca"] = str(crudo.get("destaca") or "").strip()
-                if mo["destaca"] and (aspecto != "mundo" or mo["destaca"] not in mo["texto"]):
-                    mal("`destaca` son las palabras del `texto` que van en color, escritas igual, y es del aspecto mundo")
             elif not mo["titulo"]:
                 mal("falta `titulo`: el hallazgo en una frase corta («México bebe el doble»), no el nombre de la tabla")
             if forma == "cifra":
                 mo["texto"] = " ".join(str(crudo.get("texto") or "").split())
+            if antes := tramos[-1][0] if tramos and forma in M.EN_ESCENA and forma != "paisaje" else None:
+                if antes["compone"] == (forma, str(crudo.get("objeto")), crudo.get("con")):
+                    mal(f"se vería igual que la escena de antes (`{forma}` con lo mismo): cambia la forma, el `objeto` o el `con`")
+            mo["compone"] = (forma, str(crudo.get("objeto")), crudo.get("con"))
             tramos.append([mo])
         else:
             mo["g"] = tramos[-1][0]["g"]
             tramos[-1].append(mo)
+        mo["destaca"] = str(crudo.get("destaca") or "").strip()
+        if mo["destaca"] and (aspecto != "mundo" or mo["destaca"] not in (mo.get("texto") if forma == "tarjeta" else mo["titulo"])):
+            mal("`destaca` son las palabras del `texto` o del `titulo` que van en color, escritas igual, y es del aspecto mundo")
         g = mo["g"]
         if g.get("malo"):
             continue
@@ -309,6 +313,8 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                 mal(larga)
             if not forma:
                 mo["cambio"] = M.cambio(crudo, g, str(doc.get("lugar")), mal)
+                if len(tramos[-1]) == 4:
+                    mal("tres cambios de letrero seguidos son la misma toma: cuenta esas filas con `desfile`, que recorre una por una")
         # Lo que un momento mueve: hasta dónde, en quién.
         if la in ("ranking", "linea", "tamanos") and crudo.get("hasta") is not None:
             if la == "tamanos":
@@ -326,8 +332,10 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
                 mo["meta"] = r - 1
             else:
                 mal(f"`ronda` va de 1 a {len(g['rondas'])}")
-        if crudo.get("enfoca") is not None and la in ("ranking", "linea", "mapa", "partes", "grupos"):
-            mo["enfoca"] = _ids(crudo, "enfoca", g["tabla"], mal, {"partes": 1, "grupos": 1, "mapa": 5}.get(la, VISIBLES), 2 if la == "ranking" else 1)
+        if crudo.get("enfoca") is not None and la in ("ranking", "linea", "mapa", "partes", "grupos", *M.PUESTAS):
+            mo["enfoca"] = _ids(crudo, "enfoca", g["tabla"], mal, {"partes": 1, "grupos": 1, "mapa": 5, **{f: 1 for f in M.PUESTAS}}.get(la, VISIBLES), 2 if la == "ranking" else 1)
+            if la in M.PUESTAS and not set(mo["enfoca"]) <= {f["id"] for f in g["filas"]}:
+                mal(f"`enfoca` nombra una de las `filas` de la escena: {', '.join(f['id'] for f in g['filas'])}")
             if any(x not in [f["id"] for f in g["filas"]] for x in mo["enfoca"]):
                 mal("`enfoca` una fila que no se dibuja")
             if la == "linea" and not set(mo["enfoca"]) & set(g["resalta"]):
@@ -343,10 +351,14 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         if forma == "cifra" and g.get("fila"):
             if aspecto == "mundo":
                 g["con"] = M.con_de(crudo, g, str(doc.get("lugar")), mal)
-            elif "con" in crudo:
-                mal("`con` es del aspecto mundo")
+                if crudo.get("gesto") is not None:
+                    g["gesto"] = crudo["gesto"]
+                    if g["gesto"] not in M.GESTOS:
+                        mal(f"`gesto`, lo que hace quien ve la cifra, es {', '.join(M.GESTOS)}")
+            elif {"con", "gesto"} & set(crudo):
+                mal("`con` y `gesto` son del aspecto mundo")
         if aspecto == "mundo" and forma in ("cifra", "multitud"):
-            larga = M.error_de_cifra(M.cifra_de(g, mo.get("texto") or "", "en" if doc.get("idioma") == "en" else "es-419")[0])
+            larga = M.error_de_cifra(M.cifra_de(g, mo.get("texto") or "", "en" if doc.get("idioma") == "en" else "es-419"))
             if larga:
                 mal(larga)
     for tramo in tramos:
@@ -355,16 +367,16 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
             continue
         ts = [r["tabla"] for r in g["rondas"]] if g["forma"] == "duelo" else [g["tabla"]] if g.get("tabla") else []
         linea = director.fuentes(ts, director.FIJOS.get(doc.get("idioma", "es-419"), director.FIJOS["es-419"]))
-        ancho, tam, renglones = letras.hueco_fuente(vertical)
+        ancho, tam, renglones = (letras.hueco_fuente_mundo if aspecto == "mundo" else letras.hueco_fuente)(vertical)
         if ts and not letras.cabe(linea, ancho, tam, "inter-700", renglones, letras.FIJA)[2]:
             tramo[0]["mal"](f"la línea de la fuente no cabe («{linea[:60]}…»): acorta `fuente` en datos.json (las siglas, el nombre corto)")
         for t in ts if g["forma"] not in ("duelo", "tarjeta") else []:
             dice = director._medida(t) + (f" ({max(t['periodos'], key=len)})" if t["periodos"] and not g.get("corre") else "")
-            ancho, tam, renglones = letras.hueco_unidad(vertical)
+            ancho, tam, renglones = letras.hueco_unidad(vertical, aspecto == "mundo")
             if not letras.cabe(dice, ancho, tam, "inter-700", renglones, letras.FIJA)[2]:
                 tramo[0]["mal"](f"no cabe lo que se mide («{dice[:60]}…»): acorta `titulo` o `unidad` en datos.json")
         escala = M.dice_escala(g, "en" if doc.get("idioma") == "en" else "es-419") if aspecto == "mundo" else ""
-        if escala and not letras.cabe(escala, *letras.hueco_unidad(vertical)[:2], "inter-700", 1 if vertical else 3, letras.FIJA)[2]:
+        if escala and not letras.cabe(escala, *letras.hueco_unidad(vertical, aspecto == "mundo")[:2], "inter-700", 1 if vertical else 3, letras.FIJA)[2]:
             tramo[0]["mal"](f"la escala no cabe en pantalla («{escala[:60]}…»): acorta la `unidad` en datos.json")
         if g["forma"] in ("grupos", "escala"):
             ancho = M.hueco_rotulo(vertical, len(g["filas"]))
@@ -386,7 +398,7 @@ def _textos(mo: dict, forma: str, aspecto: str, vertical: bool, mal) -> None:
     """Que cada texto quepa en su hueco: aquí, antes de gastar voz y render."""
     fuente = letras.TITULAR[aspecto]
     corre = forma == "ranking" and mo["g"].get("corre")
-    abre = letras.hueco_paisaje(vertical) if forma == "paisaje" else letras.hueco_titulo(vertical, corre)
+    abre = letras.hueco_paisaje(vertical) if forma == "paisaje" else letras.hueco_titulo(vertical, corre, aspecto == "mundo")
     for campo, (ancho, tam, renglones), f in (
             ("titulo", abre, fuente), ("nota", letras.hueco_nota(vertical), "inter-700"),
             ("texto", letras.hueco_tarjeta(vertical) if forma == "tarjeta" else letras.hueco_cifra(vertical), fuente),

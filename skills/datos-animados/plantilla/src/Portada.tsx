@@ -39,7 +39,7 @@ export const Portada: FC = () => {
         <div className="da-portada" style={{ fontSize: tam, left: vertical ? 120 : 60, top: vertical ? 310 : 0, height: vertical ? 550 : h, width: vertical ? 740 : 620 }}>
           <div>
             {renglones.map((r) => (
-              <div key={r}>{p.clave && r.includes(p.clave) ? <>{r.split(p.clave)[0]}<span className="da-clave">{p.clave}</span>{r.split(p.clave).slice(1).join(p.clave)}</> : r}</div>
+              <div key={r}><span className={datos.mundo ? "da-r" : undefined}>{p.clave && r.includes(p.clave) ? <>{r.split(p.clave)[0]}<span className="da-clave">{p.clave}</span>{r.split(p.clave).slice(1).join(p.clave)}</> : r}</span></div>
             ))}
           </div>
         </div>

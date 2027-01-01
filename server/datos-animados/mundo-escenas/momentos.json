@@ -1,0 +1,100 @@
+{
+  "formato": "vertical",
+  "aspecto": "mundo",
+  "lugar": "campo",
+  "hora": "dia",
+  "color": "amarillo",
+  "portada_titulo": "¿Qué arde en tu foco?",
+  "momentos": [
+    {
+      "palabra": "Prendes un foco",
+      "forma": "tarjeta",
+      "texto": "¿Qué arde en tu foco?",
+      "destaca": "arde",
+      "objeto": "foco"
+    },
+    {
+      "palabra": "Mira estos tanques",
+      "forma": "desfile",
+      "tabla": "quema",
+      "titulo": "¿Quién quema más?",
+      "destaca": "quema más",
+      "enfoca": [
+        "MX"
+      ]
+    },
+    {
+      "palabra": "Argentina",
+      "enfoca": [
+        "AR"
+      ]
+    },
+    {
+      "palabra": "Uruguay",
+      "enfoca": [
+        "UY"
+      ]
+    },
+    {
+      "palabra": "De dónde sale",
+      "forma": "causa",
+      "tabla": "mezcla",
+      "origenes": {
+        "gas": "termica",
+        "rio": "rio",
+        "viento": "viento"
+      },
+      "titulo": "Así llega a tu foco",
+      "hora": "tarde"
+    },
+    {
+      "palabra": "Ponlo en frascos",
+      "forma": "mesa",
+      "tabla": "quema",
+      "filas": [
+        "MX",
+        "CL",
+        "UY"
+      ],
+      "objeto": "monedas",
+      "titulo": "En tu mesa",
+      "hora": "noche"
+    },
+    {
+      "palabra": "Abre una casa",
+      "forma": "interior",
+      "tabla": "casa",
+      "cuartos": {
+        "clima": "recamara",
+        "agua": "lavado",
+        "cocina": "cocina",
+        "tele": "sala"
+      },
+      "titulo": "El cuarto que más gasta",
+      "hora": "tarde"
+    },
+    {
+      "palabra": "Visto desde arriba",
+      "forma": "relieve",
+      "tabla": "quema",
+      "titulo": "El mapa del humo",
+      "hora": "dia"
+    },
+    {
+      "palabra": "Colombia",
+      "enfoca": [
+        "CO"
+      ]
+    },
+    {
+      "palabra": "Casi toda",
+      "forma": "cifra",
+      "tabla": "quema",
+      "fila": "MX",
+      "gesto": "sorpresa",
+      "titulo": "Casi todo se quema",
+      "destaca": "Casi todo",
+      "hora": "ocaso"
+    }
+  ]
+}

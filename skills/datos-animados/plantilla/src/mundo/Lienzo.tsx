@@ -7,7 +7,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from "
 import { continueRender, delayRender, getRemotionEnvironment, staticFile } from "remotion";
 import { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { TTFLoader } from "three/examples/jsm/loaders/TTFLoader.js";
-import { cuentaEn } from "../edicion";
 import { Elenco } from "./elenco.ts";
 import { Plan, type Doc } from "./plan.ts";
 
@@ -68,7 +67,7 @@ export const Escena: FC<Props> = ({ doc, ancho, alto, duracion, fps, f, rotulo }
         ? plan.rotulosEn(f).map((r) => (
             <div key={r.id} className="da-rotulo" style={{ left: r.x, top: r.y, width: toma.rotulo?.[0], height: toma.rotulo?.[1], borderTopColor: `var(--c${r.color % 3})` }}>
               <div className="da-rotulo-nombre">{rotulo(capa, `fila:${r.id}`)}</div>
-              <div className="da-rotulo-cifra">{cuentaEn(rotulo(capa, `valor:${r.id}`), r.llega)}</div>
+              <div className="da-rotulo-cifra">{rotulo(capa, `valor:${r.id}`)}</div>
             </div>
           ))
         : null}

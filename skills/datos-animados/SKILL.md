@@ -66,7 +66,8 @@ pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true
 | `vivo` | Amarillo con letra gruesa, azul y rojo | Comida, deporte, cultura, curiosidades |
 | `mundo` | Una ciudad, un puerto o un campo en 3D, con tantas cosas como dice la cifra | Ciudades, tráfico, dinero, casa, energía, tecnología |
 
-**`mundo` es el recomendado para un reel de esos temas**: lee [`MUNDO.md`](MUNDO.md), que tiene sus formas. Lo del pie, abajo, es
+**`mundo` es el recomendado para un reel de esos temas**: lee [`MUNDO.md`](MUNDO.md), que tiene sus formas.
+En él, **nunca dos tomas seguidas con la misma composición**. Lo del pie, abajo, es
 de los otros tres.
 
 Los subtítulos van en el pie, una franja lisa que está en todo el video y que nada cruza; en su borde avanza lo que va del

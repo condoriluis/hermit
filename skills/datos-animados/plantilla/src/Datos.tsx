@@ -127,6 +127,12 @@ function mover(el: HTMLElement, d: number, quedan: number, conBorde: boolean) {
   for (const x of el.querySelectorAll<HTMLElement>("[data-entra]")) {
     const [tipo, retraso, dura] = (x.dataset.entra ?? "").split(" ");
     const k = conBorde && !Number(retraso) ? 1 : entradaDe(d, Number(retraso) || 0, Number(dura) || 12);
+    if (tipo === "corre" || tipo === "pinta") {
+      // Los renglones de un titular se destapan de izquierda a derecha; su clave se pinta después.
+      if (tipo === "corre") x.style.clipPath = k >= 1 ? "" : `inset(-10% ${((1 - (0.12 + 0.88 * k)) * 100).toFixed(1)}% -10% -10%)`;
+      else { x.style.setProperty("--k", String(k)); x.classList.toggle("falta", k < 0.55); }
+      continue;
+    }
     // Lo que entra ya se ve en su primer cuadro: el de antes acaba de irse y la pantalla no se queda vacía.
     x.style.opacity = String(Math.min(d < (Number(retraso) || 0) ? 0 : 0.5 + 0.5 * k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
     x.style.transform = k >= 1 || tipo === "aparece" ? "" : tipo === "crece" ? `scale(${0.86 + 0.14 * k})` : `translateY(${(1 - k) * 12}px)`;

@@ -7,7 +7,9 @@
  * clase que lo que se está contando.
  */
 import { azar, lerp, lim, rebota, sale, suave } from "./cuentas.ts";
-import { encuadra, evitaElSol, ocupa, proyecta, rincones, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
+import { ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, type Camara, type Recuadro, type V3 } from "./encuadre.ts";
+import type { Gesto, Quien } from "./personajes.ts";
+import { bulto, camaraDe, letrasDe, seVe, MESA, vuela, type Puesta } from "./puestas.ts";
 
 export type Lugar = "puerto" | "ciudad" | "campo";
 export type Objeto = "persona" | "auto" | "bus" | "camion" | "lancha" | "ferry" | "casa" | "edificio" | "arbol" | "moneda" | "billete" | "telefono" | "foco" | "refrigerador" | "antena" | "molino";
@@ -19,11 +21,14 @@ export type Con = "gasolinera" | "estacion" | "parada" | "mercado" | "dinero" | 
 /** `calle`: entre lo que se cuenta, a la altura de quien pasa, con lo que dice la cifra en un letrero. `grupo`: cuál, en una
  *  comparación. */
 export type Plano = { f0: number; tipo: "general" | "alto" | "cerca" | "bajo" | "calle"; lado: 1 | -1; grupo?: number };
-export type Formato = { dec: number; antes: string; despues: string };
 export type Toma = {
   f0: number;
   f1: number;
-  forma: "paisaje" | "cifra" | "multitud" | "grupos" | "escala";
+  forma: "paisaje" | "cifra" | "multitud" | "grupos" | "escala" | Puesta["tipo"];
+  /** Una escena armada (`puestas.ts`): la fila de la que habla cada plano va en su `grupo`; sin él, todas. */
+  puesta?: Puesta;
+  /** Alguien, de cerca, que reacciona a la cifra. */
+  gesto?: Gesto;
   planos: Plano[];
   bloques: Bloque[];
   con?: Con;
@@ -36,8 +41,8 @@ export type Toma = {
   anchos?: Record<string, number>;
   /** Con `de`: cuántas cuentan desde cada cuadro. */
   cambios?: { f: number; n: number; texto: string }[];
-  /** La cifra que está en la escena: lo que dice al final, el ancho de cada letra (em) y, si cuenta, su valor. */
-  cifra?: { texto: string; anchos: Record<string, number>; valor?: number; formato?: Formato };
+  /** La cifra que está en la escena, entera desde que sale: a medio contar diría un dato que no es. Y lo ancho de cada letra (em). */
+  cifra?: { texto: string; anchos: Record<string, number> };
   /** Los cuadros en que llega la primera y la última cosa. */
   cuenta?: [number, number];
   /** En píxeles: el hueco de la cifra y los rótulos, el de las cosas, y lo que ocupa cada texto. */
@@ -91,7 +96,7 @@ export const TARIMAS: Record<Con, { alto: number; l: number; ancho: number }> = 
 export type Tarima = { con: Con; x: number; z: number; w: number; l: number; alto: number; poca: boolean };
 /** Una cosa en su sitio. `i`: su número, del que salen sus colores. `anda`: lo que lleva caminado, en pasos. */
 export type Cosa = { que: Objeto; i: number; x: number; y: number; z: number; ry: number; s: number; anda?: number; v?: number; bloque?: number; contada?: boolean; gris?: boolean; junta?: boolean };
-export type Letra = { c: string; x: number; y: number; z: number; ry: number; rx: number; k: number; hondo?: number; tinta?: "grande" | "chico" };
+export type Letra = { c: string; x: number; y: number; z: number; ry: number; rx: number; k: number; hondo?: number; tinta?: "grande" | "chico"; color?: string };
 /** El letrero de un plano de calle: su centro, lo que mide y cómo está girado. */
 export type Letrero = { x: number; y: number; z: number; w: number; h: number; rx: number; suelo: number; fijo: number };
 export type Suelo = { tipo: "asfalto" | "plaza" | "campo"; x: number; z0: number; z1: number; carriles: number; dx: number };
@@ -118,8 +123,12 @@ export type Estado = {
   /** Lo que hay entre quien mira y lo que se cuenta, cuando queda suelo de sobra: su centro y de dónde a dónde va. */
   frente?: { x: number; z0: number; z1: number };
   bandas: { x: number; z0: number; z1: number; w: number; color: number }[];
-  /** `llega`: qué parte de su grupo ya está, de 0 a 1. */
-  rotulos: { id: string; color: number; x: number; y: number; llega: number }[];
+  rotulos: { id: string; color: number; x: number; y: number }[];
+  /** La puesta, la fila de la que se habla (−1, todas; una más que la última, a dónde llega) y el cuadro. */
+  puesta?: { foco: number; f: number };
+  gente: Quien[];
+  /** La calle de un barrio: su centro, lo largo y la mitad de lo que hay entre las casas. */
+  barrio?: { x: number; z0: number; z1: number; medio: number };
 };
 
 /** Lo que el lugar deja libre, y si una caja (el centro de su base y sus medidas) taparía algo de la toma. */
@@ -139,7 +148,7 @@ function sitio(lugar: Lugar, o: Objeto): Sitio {
 
 /** Un grupo en su sitio. Cada puesto es un corro de `por` montones (uno, si no va por corros) de `pila` cosas; `dentro`: las
  *  columnas del corro. `x`, el centro; `z`, la primera fila, y las demás van hacia `sube`. */
-type Formacion = { o: Objeto; n: number; cols: number; filas: number; pila: number; por: number; dentro: number; ux: number; uz: number; x: number; y: number; z: number; sube: 1 | -1; w: number; l: number; h: number; foto?: boolean };
+type Formacion = { o: Objeto; n: number; cols: number; filas: number; pila: number; por: number; dentro: number; ux: number; uz: number; x: number; y: number; z: number; sube: 1 | -1; w: number; l: number; h: number; foto?: boolean; barrio?: boolean };
 const COLS_MUELLE = 11;
 
 function corro(o: Objeto, por: number) {
@@ -172,6 +181,10 @@ function foto(b: Bloque, s: { x: number; y: number; z: number }): Formacion {
   return { o: "persona", n, cols, filas, pila: 1, por: 1, dentro: 1, ux, uz, ...s, sube: -1, w: (cols - 1) * ux + (filas > 1 ? ux / 2 : 0) + q.w, l: (filas - 1) * uz + q.l, h: q.h, foto: true };
 }
 
+/** Pocas casas van a los dos lados de su calle, de frente a ella: lo que separa a las de enfrente y a las vecinas. */
+export const BARRIO = { ancho: 19, paso: 12.4, hasta: 24 };
+const esBarrio = (b: Bloque, lugar: Lugar) => b.objeto === "casa" && lugar !== "puerto" && !b.por && (b.de ?? b.n) >= 4 && (b.de ?? b.n) <= BARRIO.hasta;
+
 /** Cómo se reparte una toma: cuántas veces más larga que ancha es la formación, cuánto se separan los grupos y cuánto más ancha
  *  que ella va la cifra. */
 type Reparto = { hondo: number; holgado: number; cifra: number };
@@ -182,6 +195,7 @@ function formaciones(t: Toma, lugar: Lugar, { hondo, holgado }: Reparto): Formac
     const b = t.bloques[0];
     const n = b.de ?? b.n;
     if (t.con && t.bloques.length) return [foto(b, { x: s.x, y: s.y, z: s.fondo })];
+    if (esBarrio(b, lugar)) { const f = forma(b, { x: s.x, y: s.y, z: s.fondo, sube: 1 }, { cols: 2 }); return [{ ...f, ux: BARRIO.ancho, uz: BARRIO.paso, w: BARRIO.ancho + 9, l: (f.filas - 1) * BARRIO.paso + 9, barrio: true }]; }
     if (lugar === "puerto" && b.objeto === "persona" && !b.por) return [forma(b, { x: s.x, y: s.y, z: s.fondo, sube: -1 }, { cols: Math.min(COLS_MUELLE, Math.max(3, Math.round(Math.sqrt(n / 1.6)))) })];
     return [forma(b, { x: s.x, y: s.y, z: s.fondo, sube: lugar === "puerto" && b.objeto === "persona" ? -1 : 1 }, { hondo })];
   }
@@ -214,6 +228,11 @@ function puesto(f: Formacion, i: number): { x: number; y: number; z: number; ry:
     const van = Math.min(f.cols, f.n - fila * f.cols);
     return { x: f.x + (col - (van - 1) / 2 + (f.filas > 1 && van === f.cols ? (fila % 2 ? 0.25 : -0.25) : 0)) * f.ux, y: f.y, z: f.z - fila * f.uz + (azar(i, 32) - 0.5) * 0.12, ry: (azar(i, 34) - 0.5) * 0.7, fila };
   }
+  if (f.barrio) {
+    // Las primeras, las más cercanas.
+    const van = f.filas - 1 - fila;
+    return { x: f.x + (col - 0.5) * f.ux, y: f.y, z: f.z + van * f.uz, ry: col ? -Math.PI / 2 : Math.PI / 2, fila };
+  }
   const suelta = f.o === "persona" ? 0.34 : f.o === "arbol" ? 0.5 : f.pila > 1 ? 0.05 : 0;
   const mueve = (k: number) => (azar(f.pila > 1 ? i : m, k) - 0.5) * suelta;
   const x = (col - (f.cols - 1) / 2) * f.ux + ((j % f.dentro) - (f.dentro - 1) / 2) * q.dx;
@@ -225,13 +244,6 @@ function giro(o: Objeto, i: number): number {
   if (flotan(o) || ruedan(o)) return Math.PI;
   if (o === "persona") return azar(i, 33) > 0.35 ? (a - 0.5) * 1.6 : a * 6.28;
   return o === "arbol" || o === "moneda" ? a * 6.28 : (a - 0.5) * (o === "casa" ? 0.12 : 0.05);
-}
-
-/** La cifra que se escribe con parte de las cosas ya puestas. */
-export function escribeParte(c: NonNullable<Toma["cifra"]>, van: number, n: number): string {
-  if (c.valor === undefined || !c.formato || van >= n) return c.texto;
-  const { dec, antes, despues } = c.formato;
-  return `${antes}${((c.valor * van) / n).toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",")}${despues}`;
 }
 
 const SIN: V3[] = [];
@@ -254,7 +266,7 @@ export class Plan {
   /** Lo que una toma tiene fijo: dónde está cada grupo, la cifra y cuándo llega cada cosa. De todos los repartos, el que deja
    *  ver más grande lo que se cuenta con la cifra todavía legible y cada rótulo bajo su grupo. */
   private arma(t: Toma): Armada {
-    if (!t.bloques.length || t.con) return this.armaCon(t, { hondo: 1, holgado: 1, cifra: 1 });
+    if (!t.bloques.length || t.con || t.puesta) return this.armaCon(t, { hondo: 1, holgado: 1, cifra: 1 });
     let mejor: [number, Armada] | undefined;
     for (const hondo of [0.14, 0.22, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8]) for (const cifra of t.cifra ? [0.62, 0.8, 1, 1.25, 1.5] : [1]) {
       let a = this.armaCon(t, { hondo, holgado: 1, cifra });
@@ -282,6 +294,7 @@ export class Plan {
     }));
   }
   private armaCon(t: Toma, reparto: Reparto): Armada {
+    if (t.puesta) return { t, grupos: [], puntos: SIN, cosas: bulto(t.puesta), llega: [], anclas: SIN, sol: [] };
     const grupos = formaciones(t, this.doc.lugar, reparto);
     const muelle = this.doc.lugar === "puerto" && grupos[0]?.o === "persona";
     const s = sitio(this.doc.lugar, grupos[0]?.o ?? (this.doc.lugar === "puerto" ? "lancha" : "auto"));
@@ -305,7 +318,7 @@ export class Plan {
     const cosas = grupos.flatMap((g) => {
       const q = MEDIDAS[g.o];
       const z = g.z + (g.sube * (g.l - q.l)) / 2;
-      return rincones([g.x, g.y, z], g.w, g.h, g.l);
+      return rincones([g.x, g.y, z], g.barrio ? g.w * 0.78 : g.w, g.h, g.l);
     });
     const puntos = cifra ? rincones([cifra.x, cifra.y, cifra.z], cifra.w, cifra.alto, cifra.alto * LETRA.hondo, cifra.ry) : SIN;
     const anclas = grupos.length > 1 ? grupos.map((g): V3 => { const q = MEDIDAS[g.o]; return [g.x, g.y, g.z + q.l / 2 + Math.min(1.4, q.dz * 0.15)]; }) : SIN;
@@ -348,6 +361,7 @@ export class Plan {
   private vista(p: Plano, grupos: Formacion[]): [boolean, Vista] {
     const muelle = this.doc.lugar === "puerto" && grupos[0]?.o === "persona";
     if (grupos.length > 1) return [muelle, { az: [9, -6], el: Math.max(...grupos.map((g) => g.h)) > 5 && !grupos.some((g) => flotan(g.o)) ? [44, 50] : grupos[0].o === "persona" ? [22, 27] : [34, 41], fov: this.vertical ? 42 : 34 }];
+    if (grupos[0]?.barrio) return [false, { az: p.tipo === "alto" ? [-9, -2] : [8, 1], el: p.tipo === "alto" ? [22, 26] : p.tipo === "bajo" ? [9, 11] : [13, 16], fov: this.vertical ? 50 : 36 }];
     const V: Record<Plano["tipo"], Vista> = {
       general: { az: [15, 8], el: grupos[0]?.o === "persona" ? [14, 18] : [21, 26], fov: this.vertical ? 42 : 36 },
       alto: { az: [7, -5], el: (grupos[0]?.h ?? 0) > 14 ? [27, 32] : (grupos[0]?.h ?? 0) > 5 ? [42, 48] : [33, 39], fov: this.vertical ? 42 : 34 },
@@ -364,6 +378,7 @@ export class Plan {
     const e = suave(0, 1, u);
     const { zona, marco } = this.rectos(t);
     if (t.gigante) return this.deGigante(a, p, e, u);
+    if (t.puesta) return { ...this.dePuesta(t.puesta, t, p, u), el: 0 };
     if (t.forma === "paisaje") return { ...PAISAJES[this.doc.lugar][(this.doc.semilla + this.doc.tomas.indexOf(t) + t.planos.indexOf(p)) % PAISAJES[this.doc.lugar].length](u, zona, this.aspecto, p.lado), el: 8 };
     if (p.tipo === "cerca" && a.grupos[0]) return { ...this.deCerca(a, p, e), el: 10 };
     if (p.tipo === "calle" && a.grupos[0]) return { ...this.deCalle(a, p, e), el: 0 };
@@ -377,6 +392,22 @@ export class Plan {
     // Un rótulo cuelga de su ancla hacia abajo y hacia los dos lados.
     const conRotulo = a.anclas.length ? { ...zona, y1: zona.y1 - alto / this.alto, x0: zona.x0 + W / 2 / this.ancho, x1: zona.x1 - W / 2 / this.ancho } : zona;
     return { cam: encuadra({ fijos: a.cifra ? this.puntosCifra(a, el) : a.anclas, zona: conRotulo, libres: a.cosas, marco, az, el, fov: v.fov, aspecto: this.aspecto, holgura: lerp(1.13, 1.02, sale(u)) }), el };
+  }
+
+  /** Una puesta: en las que se recorren, la cámara sale de donde acabó el plano de antes y vuela hasta el suyo. */
+  private dePuesta(q: Puesta, t: Toma, p: Plano, u: number): { cam: Camara; foco?: { d: number; abre: number } } {
+    const { zona } = this.rectos(t);
+    const de = (x: Plano, v: number) => camaraDe(q, x.grupo ?? -1, zona, this.aspecto, this.vertical, vuela(q) ? 1 : x.lado, v);
+    const k = t.planos.indexOf(p);
+    const aqui = de(p, u);
+    const antes = t.planos[k - 1];
+    if (!vuela(q) || !antes) return aqui;
+    const dura = (t.planos[k + 1]?.f0 ?? t.f1) - p.f0;
+    const va = suave(0, 1, (u * dura + 1) / Math.min(26, dura * 0.6));
+    if (va >= 1) return aqui;
+    const [a, b] = [de(antes, 1).cam, aqui.cam];
+    const mezcla = <T extends number[]>(x: T, y: T) => x.map((v, i) => lerp(v, y[i], va)) as T;
+    return { cam: { pos: mezcla(a.pos, b.pos), mira: mezcla(a.mira, b.mira), fov: lerp(a.fov, b.fov, va), corre: mezcla(a.corre, b.corre) } };
   }
 
   /** Alrededor de una cosa enorme: desde el suelo, o desde la altura de su mitad. */
@@ -515,6 +546,7 @@ export class Plan {
     const vistas = [0, 0.25, 0.5, 0.75, 1].map((u) => {
       const { cam, el: alza } = this.camara(a, t.planos[k], u);
       const letras = t.textos.map((r) => px(r, this.ancho, this.alto));
+      if (t.puesta) for (const q of letrasDe(t.puesta, t.planos[k].grupo ?? -1).renglones) letras.push(ocupa(cam, rincones([q.x, q.y, q.z], q.ancho, q.alto, 0.3, q.ry), this.aspecto));
       if (t.planos[k].tipo === "calle" && a.grupos[0]) letras.push(ocupa(cam, tabla(this.deCalle(a, t.planos[k], u).letrero), this.aspecto));
       else if (a.cifra && t.planos[k].tipo !== "cerca") letras.push(ocupa(cam, this.puntosCifra(a, alza), this.aspecto));
       return { cam, letras };
@@ -542,10 +574,7 @@ export class Plan {
     const a = this.armadaEn(f);
     const { plano, u } = this.planoEn(a.t, f);
     if (plano.tipo === "calle") return [];
-    return this.rotulos(a, this.camara(a, plano, u).cam).map((r) => {
-      const turnos = a.llega[a.t.bloques.findIndex((b) => b.id === r.id)];
-      return { ...r, llega: turnos.filter((q) => f >= q).length / turnos.length };
-    });
+    return this.rotulos(a, this.camara(a, plano, u).cam);
   }
 
   /** Cuántas cuentan para la cosa `i`: al cambiar de fila, cada una se entera un poco antes o después. */
@@ -566,6 +595,8 @@ export class Plan {
       const bloque = t.bloques[b];
       for (let i = 0; i < g.n; i++) {
         const d = f - a.llega[b][i];
+        // En un barrio las casas ya están: lo que llega es la luz.
+        if (g.barrio && bloque.de) { const c = llega(g, i, 999, this.doc.lugar); const si = d >= 0 && i < this.cuentan(t, bloque, i, f); if (si) llegadas++; cosas.push({ ...c, bloque: b, contada: si, gris: !si }); continue; }
         if (d < 0) continue;
         // En una comparación, si cuentan menos de la mitad son las del fondo: delante se ve lo que falta.
         const van = this.cuentan(t, bloque, i, f);
@@ -575,21 +606,54 @@ export class Plan {
         cosas.push({ ...c, bloque: b, contada: cuenta, gris: !cuenta, ...(g.foto ? { junta: true } : {}) });
       }
     });
-    const n = t.bloques.reduce((s, b) => s + b.n, 0);
-    // Sola, la cifra corre hasta su valor; con cosas, dice las que llegaron.
-    const corre = !t.bloques.length && t.cuenta ? sale(lim((f - t.cuenta[0]) / Math.max(1, t.cuenta[1] - t.cuenta[0]))) : 1;
-    const otra = (t.cambios ?? []).reduce((s, c) => (f >= c.f + 5 ? c.texto : s), "");
-    const dice = otra || !t.cifra ? otra : escribeParte(t.cifra, n ? llegadas : corre, n || 1);
+    const dice = (t.cambios ?? []).reduce((x, c) => (f >= c.f + 5 ? c.texto : x), t.cifra?.texto ?? "");
     const calle = plano.tipo === "calle" && a.grupos[0] ? this.rotula(a, plano, f, dice) : undefined;
-    const letras = calle ? calle.letras : a.cifra && !(plano.tipo === "cerca" && a.grupos[0]) ? this.letras(a, dice, el, f) : [];
-    const suelto = plano.tipo !== "calle" && plano.tipo !== "cerca" && a.grupos.length && !a.tarima;
+    const letras = t.puesta ? this.levanta(t, plano, f) : calle ? calle.letras : a.cifra && !(plano.tipo === "cerca" && a.grupos[0]) ? this.letras(a, dice, el, f) : [];
+    const suelto = !a.grupos[0]?.barrio && plano.tipo !== "calle" && plano.tipo !== "cerca" && a.grupos.length && !a.tarima;
     const frentes = a.grupos.map((g) => (g.sube < 0 ? g.z : g.z + (g.filas - 1) * g.uz) + MEDIDAS[g.o].l / 2);
     const delante = suelto ? { x: (Math.min(...a.grupos.map((g) => g.x - g.w / 2)) + Math.max(...a.grupos.map((g) => g.x + g.w / 2))) / 2, z: Math.max(...frentes), w: Math.max(...a.grupos.map((g) => g.x + g.w / 2)) - Math.min(...a.grupos.map((g) => g.x - g.w / 2)) } : undefined;
     const puntos = [...a.cosas, ...a.puntos];
     const [x0, x1, z0, z1] = [0, 2].flatMap((i) => [Math.min(...puntos.map((p) => p[i])), Math.max(...puntos.map((p) => p[i]))]);
-    const todo = puntos.length ? { c: [(x0 + x1) / 2, 0, (z0 + z1) / 2] as V3, r: Math.min(150, Math.hypot(x1 - x0, z1 - z0) / 2 + 12) } : { c: SOMBRA[this.doc.lugar], r: 95 };
+    const todo = puntos.length ? { c: [(x0 + x1) / 2, t.puesta?.tipo === "mesa" ? MESA.y : 0, (z0 + z1) / 2] as V3, r: Math.min(150, Math.hypot(x1 - x0, z1 - z0) / 2 + 12) } : { c: SOMBRA[this.doc.lugar], r: 95 };
     const sombra = plano.tipo === "cerca" && a.grupos[0] ? { c: cam.mira, r: Math.max(16, Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])) * 2.6) } : calle ? { c: [cam.pos[0], 0, cam.pos[2] - 32] as V3, r: 44 } : todo;
-    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam) };
+    return { toma: t, k: cual, plano, cosas, letras, llegadas, dice, cam, foco, hora: this.horaEn(f), sol: a.sol[k], sombra, suelo: this.suelo(a), tarima: a.tarima, delante, letrero: calle?.letrero, frente: calle?.frente, bandas: this.bandas(a), rotulos: calle ? [] : this.rotulos(a, cam), gente: t.gesto && a.cifra ? [this.cerca(a, t.gesto, plano, u)] : [], ...(t.puesta ? { puesta: { foco: plano.grupo ?? -1, f } } : {}), ...(a.grupos[0]?.barrio ? { barrio: calleDe(a.grupos[0]) } : {}) };
+  }
+
+  /** Las letras de una puesta, cada renglón tan grande como le quepa. */
+  private levanta(t: Toma, plano: Plano, f: number): Letra[] {
+    const nace = t.f0 ? rebota((f - t.f0 + 1) / 14) : 1;
+    return letrasDe(t.puesta as Puesta, plano.grupo ?? -1).renglones.flatMap((r) => {
+      const v = seVe(t.puesta as Puesta, r.fila, plano.grupo ?? -1, f - plano.f0);
+      if (v < 0.02) return [];
+      const anchos = [...r.texto].map((c) => (t.anchos?.[c] ?? 0.66) + LETRA.junta);
+      const em = anchos.reduce((m, v) => m + v, -LETRA.junta);
+      const k = Math.min(r.ancho / em, r.alto / LETRA.alto) * Math.max(0.01, nace) * v;
+      let x = (-em * k) / 2;
+      return [...r.texto].flatMap((c, i) => {
+        const mia = { c, x: r.x + x * Math.cos(r.ry), y: r.y, z: r.z - x * Math.sin(r.ry), ry: r.ry, rx: 0, k, color: r.color ?? this.doc.color, hondo: 0.8 };
+        x += anchos[i] * k;
+        return c.trim() ? [mia] : [];
+      });
+    });
+  }
+  /** Quien reacciona a la cifra: de la cintura para arriba, bajo ella en vertical y a su lado en horizontal. Va casi con la cámara:
+   *  tan cerca, quieto cruzaría el cuadro entero. */
+  private cerca(a: Armada, gesto: Gesto, p: Plano, u0: number): Quien {
+    const { cam } = this.camara(a, p, lerp(0.5, u0, 0.94));
+    const d = cam.pos.map((v, i) => v - cam.mira[i]);
+    const [az, el] = [Math.atan2(d[0], d[2]), Math.asin(d[1] / Math.hypot(...d))];
+    const { hacia, derecha, arriba } = ejes(az / RAD, el / RAD);
+    const t = Math.tan((cam.fov * RAD) / 2);
+    const [sx, sy, alto] = this.vertical ? [0.5 + 0.17 * p.lado, 0.625, 0.185] : [0.87, 0.5, 0.3];
+    // Se ve igual de grande a cualquier distancia: se pone a la que le deja los pies en el suelo.
+    const k = alto * 4 * t;
+    const [u1, v1] = [(sx * 2 - 1 - cam.corre[0]) * t * this.aspecto, (1 - 2 * sy - cam.corre[1]) * t];
+    const baja = 1.47 * k + hacia[1] - derecha[1] * u1 - arriba[1] * v1;
+    const D = lim(baja > 0 ? (cam.pos[1] - 0.12) / baja : 9, 1.2, 9);
+    const s = k * D;
+    const [u, v] = [u1 * D, v1 * D];
+    const [x, y, z] = [0, 1, 2].map((i) => cam.pos[i] - hacia[i] * D + derecha[i] * u + arriba[i] * v);
+    return { x, y: y - 1.47 * s, z, ry: az - 0.3 * (this.vertical ? p.lado : 1), s, gesto, i: this.hechas.indexOf(a) + this.doc.semilla, hacia: [-0.75 * (this.vertical ? p.lado : 1), 0.95] };
   }
 
   /** Lo que el lugar tiene que dejar libre en la toma `k`: el suelo donde pasa algo y lo que taparía lo que se cuenta. */
@@ -660,6 +724,7 @@ export class Plan {
     if (this.doc.lugar === "puerto") return [];
     const g = a.grupos;
     if (!g.length) return [{ tipo: a.t.forma === "paisaje" && !a.t.gigante ? "asfalto" : this.doc.lugar === "campo" ? "campo" : "plaza", x: 0, z0: -60, z1: 200, carriles: 4, dx: 3.4 }];
+    if (g[0].barrio) return [{ tipo: "asfalto", x: g[0].x, z0: -280, z1: 260, carriles: 2, dx: 3.3 }];
     if (!g.some((x) => ruedan(x.o))) return [{ tipo: this.doc.lugar === "ciudad" ? "plaza" : "campo", x: 0, z0: -60, z1: 200, carriles: 0, dx: 0 }];
     return g.map((x) => ({ tipo: "asfalto", x: x.x, z0: -280, z1: 260, carriles: x.cols, dx: MEDIDAS[x.o].dx }));
   }
@@ -673,7 +738,7 @@ export class Plan {
     if (!a.anclas.length || !a.t.rotulo) return [];
     const [w, h] = a.t.rotulo;
     const [zx, zy, zw, zh] = a.t.zona;
-    const van = a.anclas.map((p, i) => { const q = proyecta(cam, p, this.aspecto); return { id: a.t.bloques[i].id, color: a.t.bloques[i].color ?? i, x: lim(q.x * this.ancho, zx + w / 2, zx + zw - w / 2), y: lim(q.y * this.alto, zy, zy + zh - h), llega: 1 }; }).sort((p, q) => p.x - q.x);
+    const van = a.anclas.map((p, i) => { const q = proyecta(cam, p, this.aspecto); return { id: a.t.bloques[i].id, color: a.t.bloques[i].color ?? i, x: lim(q.x * this.ancho, zx + w / 2, zx + zw - w / 2), y: lim(q.y * this.alto, zy, zy + zh - h) }; }).sort((p, q) => p.x - q.x);
     const y = Math.max(...van.map((r) => r.y));
     for (const r of van) r.y = y;
     for (let i = 1; i < van.length; i++) van[i].x = Math.max(van[i].x, van[i - 1].x + w + 12);
@@ -682,6 +747,7 @@ export class Plan {
   }
 }
 
+const calleDe = (g: Formacion) => ({ x: g.x, z0: g.z - 8, z1: g.z + (g.filas - 1) * g.uz + 34, medio: g.ux / 2 - 4.6 });
 /** Lo que mide una cosa enorme: su mayor lado, el de un edificio de seis pisos. */
 export const TALLA = (o: Objeto) => { const { w, h, l } = MEDIDAS[o]; return 17 / Math.max(h, w, l * 0.7); };
 const porte = (o: Objeto): [number, number, number] => { const { w, h, l } = MEDIDAS[o]; const k = TALLA(o); return [w * k, h * k, l * k]; };
