@@ -48,6 +48,10 @@ En el momento o en un paso:
   vista ya trae los suyos: úsalos para separar dos partes.
 - `acerca` (de 1 a 1,35) cierra el lente. Una vista que vuelve ya sale más cerca y desde otro lado: no hay que pedirlo.
 
+Una vista que cambia con lo que se dice (`estados` en `gigantes.json`) lo hace en su palabra, y suena ahí: los `dientes` se cierran
+al decir «calor» y se abren al decir «frío». Deja la frase entera en ese paso: los tres segundos de un encuadre se cuentan desde su
+último cambio, y `--revisa` para el paso que corta antes de que se vea.
+
 El sonido sale de cada vista: el viento, el motor, el temblor, el golpe. No hay que pedirlo.
 
 ## Las vistas

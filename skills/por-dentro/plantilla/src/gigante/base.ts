@@ -25,8 +25,8 @@ export const AUTOS = ["#2f6fe0", "#f3eedd", "#ffc53a", "#26324a", "#1f9a8a", "#e
 
 /* ---------- la cámara ---------- */
 
-/** Lo que una vista sabe: los segundos que lleva (`t`), los del video (`T`) y lo que mide de verdad lo que enseña. */
-export type Ctx<M = Gigante> = { m: M; t: number; T: number; valor: number };
+/** Lo que una vista sabe: los segundos que lleva (`t`), los del video (`T`) y lo que mide de verdad lo que enseña y cuándo se dice cada `estado`. */
+export type Ctx<M = Gigante> = { m: M; t: number; T: number; valor: number; estados: Record<string, number> };
 /** Lo que una vista pinta y desde dónde; `ancha`, lo que cambia de la cámara a lo ancho; `gira`, cómo la rodea cuando la vista vuelve. */
 export type Mirada = Vistazo & { ancha?: Partial<Vistazo["cam"]>; gira?: Giro };
 export type Vistas<M> = Record<string, (c: Ctx<M>) => Mirada>;

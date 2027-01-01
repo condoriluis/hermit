@@ -44,6 +44,8 @@ DURA = (40, 90)
 QUIETO, MINIMO, VECES = 3.0, 1.0, 3
 # Lo que una vista se queda de más, en segundos, para no cortar a media palabra.
 AGUANTA = 0.3
+# Lo que se queda a la vista un estado que entra con su palabra («con frío»), al menos; y hasta cuándo se busca el que se quedó fuera.
+SE_VE, CERCA = 1.0, 2.5
 # Lo que el video sigue tras la última palabra.
 RESPIRO = 1.8
 DISTINTAS = 6
@@ -184,6 +186,30 @@ def _opciones(cual: str, forma: str, vista: str | None) -> list[str]:
     return [vista, *hay] if vista else hay
 
 
+def estados(cual: str, v: str, subs: list, a: float, b: float) -> dict[str, float]:
+    """Cuándo entra, entre `a` y `b`, cada estado de una vista que cambia con lo que se dice: al empezar la palabra que lo nombra."""
+    fuera = {}
+    for id_, x in GIGANTES[cual]["vistas"][v].get("estados", {}).items():
+        if (t := next((t for t, _, w in subs if a - 0.02 <= t < b - 0.02 and set(palabras_de(w)) & set(x["dice"])), None)) is not None:
+            fuera[id_] = t
+    return dict(sorted(fuera.items(), key=lambda q: q[1]))
+
+
+def mal_dichos(cual: str, tomas: list[dict], subs: list) -> list[str]:
+    """Lo que se nombra se ve: ningún estado se corta antes de que dé tiempo a mirarlo, ni se dice ya con otra vista delante."""
+    fuera = []
+    for t in tomas:
+        suyos = estados(cual, t["vista"], subs, t["t0"], t["t1"])
+        nombre = GIGANTES[cual]["vistas"][t["vista"]]["nombre"]["es"]
+        for id_, en in suyos.items():
+            sigue = min([x for x in suyos.values() if x > en], default=t["t1"])
+            if sigue - en < SE_VE - 0.02:
+                fuera.append(f"{t['q']}: «{id_}» se ve {sigue - en:.1f} s en «{nombre}» (pide {SE_VE:g}): alarga lo que se dice ahí o quita el paso que corta")
+        tarde = estados(cual, t["vista"], subs, t["t1"], t["t1"] + CERCA) if suyos else {}
+        fuera += [f"{t['q']}: «{id_}» se dice cuando ya no se ve «{nombre}», que cambia con esa palabra: quita el paso que corta la frase" for id_ in tarde if id_ not in suyos]
+    return fuera
+
+
 def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -> tuple[list[dict], list[str]]:
     """Las tomas del video, cada una de hasta tres segundos: las vistas de la forma de cada momento, cortadas donde empieza una palabra.
     Si no alcanzan, siguen las del gigante entero. `con_voz`: los tiempos ya son los de verdad, y una vista aguanta un poco más
@@ -204,6 +230,12 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
         suyos = [t["otra"] for t in fuera if _como(cual, t["vista"]) == _como(cual, v)]
         ultimo = next((t["otra"] for t in reversed(fuera) if t["vista"] == v), None)
         return min(range(len(OTRA_VEZ)), key=lambda k: (k == ultimo, suyos.count(k), k))
+
+    def aguanta(v: str, e: dict) -> float:
+        """Lo que se alarga una vista que cambia con lo que se dice: cada cambio es algo nuevo que mirar, y los tres segundos cuentan
+        desde el último."""
+        cambia = [e["t0"], *estados(cual, v, subs, e["t0"], e["t1"]).values()]
+        return cambia[-1] - cambia[0] if all(b - a <= QUIETO for a, b in zip(cambia, cambia[1:])) else 0
 
     for n, (p, e) in enumerate(zip(leido["planos"], escenas)):
         mo = leido["momentos"][p["momento"]]
@@ -241,10 +273,10 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
                 v = min(libres, key=lambda v: (bool(elegidas) and v in mias, v not in suyas, bool(elegidas) and v in pedidas, usadas[v] + elegidas.count(v)))
             elegidas.append(v)
             # aguanta un poco más que lo suyo antes que partirse en un plano que no da tiempo a ver
-            tope = vistas[v]["dura"]
+            tope = vistas[v]["dura"] + (aguanta(v, e) if len(elegidas) == 1 else 0)
             va = sum(vistas[x].get("minimo", MINIMO) for x in elegidas)
             falta = 0 if falta <= tope + AGUANTA or (falta <= QUIETO and dura - va < MINIMO + 0.5) else falta - tope
-        cortes = _cortes(e["t0"], e["t1"], [vistas[v] for v in elegidas], empiezan)
+        cortes = _cortes(e["t0"], e["t1"], [{**vistas[v], "mas": 0 if k else aguanta(v, e)} for k, v in enumerate(elegidas)], empiezan)
         for k, (v, a, b) in enumerate(zip(elegidas, cortes, cortes[1:])):
             minimo = vistas[v].get("minimo", MINIMO)
             if b - a < minimo - 0.05:
@@ -252,7 +284,7 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
             fuera.append({"t0": a, "t1": b, "vista": v, "forma": mo["tipo"], "momento": p["momento"], "paso": p["paso"], "q": q, "acerca": cerca(v), "otra": otra(v),
                           "letrero": g["letrero"] if not k else None, "nota": g.get("nota") if not k else None, **{c: g[c] for c in ("hora", "clima") if c in g}})
             usadas[v] += 1
-    return fuera, malos
+    return fuera, malos + mal_dichos(cual, fuera, subs)
 
 
 def _cerca(cual: str, v: str, formato: str, otra: int, mesa: Mesa) -> float:
@@ -265,10 +297,10 @@ def _cerca(cual: str, v: str, formato: str, otra: int, mesa: Mesa) -> float:
 
 def _cortes(t0: float, t1: float, vistas: list[dict], empiezan: list[float]) -> list[float]:
     """Dónde se corta entre vistas: cada una, lo suyo, y al empezar una palabra si hay una cerca."""
-    bajo = [v.get("minimo", MINIMO) for v in vistas]
-    alto = [min(QUIETO, v["dura"] + AGUANTA) for v in vistas]
+    bajo = [max(v.get("minimo", MINIMO), v["mas"] + SE_VE if v["mas"] else 0) for v in vistas]
+    alto = [min(QUIETO, v["dura"] + AGUANTA) + v["mas"] for v in vistas]
     if sum(alto) < t1 - t0:
-        alto = [QUIETO] * len(vistas)
+        alto = [QUIETO + v["mas"] for v in vistas]
     sobra = (t1 - t0 - sum(bajo)) / max(1e-6, sum(alto) - sum(bajo))
     duran = [a + (b - a) * sobra for a, b in zip(bajo, alto)] if sobra >= 0 else [(t1 - t0) * a / sum(bajo) for a in bajo]
     cortes = [t0]
@@ -558,12 +590,14 @@ def componer(leido: dict, escenas: list[dict], subs: list, total: float) -> dire
     planos = []
     for n, t in enumerate(tomas):
         x, a = vistas[t["vista"]], F(t["t0"])
+        cambia = estados(cual, t["vista"], subs, t["t0"], t["t1"])
         b = fin if n == len(tomas) - 1 else F(t["t1"])
         if b <= a:
             continue
         planos.append({"f0": a, "f1": b, "forma": t["forma"], "vista": t["vista"], "valor": leido["valor"], **({"letrero": True} if t["letrero"] else {}),
-                       **({"acerca": t["acerca"]} if t["acerca"] != 1 else {}), **({"otra": t["otra"]} if t["otra"] else {}), **{c: t[c] for c in ("hora", "clima") if c in t}, **({"pelicula": True} if x.get("pelicula") else {})})
-        golpes += [(t["t0"] + s, suena, v) for s, suena, v in x.get("golpes") or [] if t["t0"] + s < t["t1"] - 0.1]
+                       **({"acerca": t["acerca"]} if t["acerca"] != 1 else {}), **({"otra": t["otra"]} if t["otra"] else {}), **({"estados": {k: round(s - t["t0"], 3) for k, s in cambia.items()}} if cambia else {}), **{c: t[c] for c in ("hora", "clima") if c in t}, **({"pelicula": True} if x.get("pelicula") else {})})
+        suenan = [(t["t0"], x.get("golpes") or []), *((s, x["estados"][k].get("golpes") or []) for k, s in cambia.items())]
+        golpes += [(en + s, suena, v) for en, suyos in suenan for s, suena, v in suyos if en + s < t["t1"] - 0.1]
         if n:
             golpes.append((t["t0"], "swish_1", 0.06 if t["paso"] == 0 and tomas[n - 1]["momento"] != t["momento"] else 0.035))
         if t["letrero"] and (c := colgar(t["letrero"], t["nota"], mesa, techo(cual, t["vista"], formato, t["acerca"], mesa, t["otra"])) or colgar(t["letrero"], None, mesa, mesa.alto)):

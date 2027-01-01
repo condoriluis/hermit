@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { cae, corre, ladea, tabla } from '../skills/por-dentro/plantilla/src/gigante/mide.ts'
+import { cae, corre, ladea, peines, tabla } from '../skills/por-dentro/plantilla/src/gigante/mide.ts'
 import { encuadra, planoEn, reloj } from '../skills/por-dentro/plantilla/src/gigante/plan.ts'
 import { conCapas, huellaDeCapa, piezasDeTexto } from '../skills/video-base/capas/edicion.ts'
 import { rutaPython } from './medios.ts'
@@ -52,8 +52,11 @@ type Plano = {
   acerca?: number
   otra?: number
   letrero?: boolean
+  estados?: Record<string, number>
 }
 type Armado = {
+  /** Cada palabra de la voz, con su segundo. */
+  voz: [number, string][]
   avisos: string[]
   golpes: [number, string, number][]
   ed: {
@@ -97,7 +100,7 @@ voz = [{**s, "start": s["start"] * k, "end": s["end"] * k} for s in json.loads((
 total = voz[-1]["end"] + gigante.RESPIRO
 escenas = tiempos_de_escenas([{c: p[c] for c in ("palabra", "vez") if c in p} for p in leido["planos"]], voz, total, de="momentos.json")
 h = gigante.componer(leido, escenas, palabras_tiempo(voz, 0.0), total)
-print(json.dumps({"ed": h.edicion, "avisos": h.fallos, "golpes": h.golpes}, ensure_ascii=False))`,
+print(json.dumps({"ed": h.edicion, "avisos": h.fallos, "golpes": h.golpes, "voz": [[a, w] for a, _, w in palabras_tiempo(voz, 0.0)]}, ensure_ascii=False))`,
     dir,
     formato,
     String(ritmo)
@@ -207,6 +210,11 @@ const RECHAZA: [string, (dir: string) => void, RegExp][] = [
     momento(-1, (m) => (m.acerca = 2)),
     /`acerca` va de 1 a 1\.35/
   ],
+  [
+    'nombrar el frío con los autos ya delante de los dientes',
+    momento(-2, (m) => m.pasos.push({ palabra: 'con frío', vista: 'junta' })),
+    /«frio» se dice cuando ya no se ve «Los dientes de acero»/
+  ],
   ['una hora que no existe', momento(1, (m) => (m.hora = 25)), /`hora` va de 0 a 3/],
   ['un escenario', (d) => conJson(d, 'momentos.json', (x) => (x.escenario = 'mar')), /sin `escenario`/],
   [
@@ -235,9 +243,12 @@ test('gigante: con cualquier voz, ningún encuadre pasa de tres segundos ni se r
         assert.equal(planos[0].f0, 0)
         assert.equal(planos.at(-1)?.f1, ed.duracion)
         for (const [i, p] of planos.entries()) {
-          // Con la voz de verdad, un plano aguanta cuatro décimas antes que poner otro que no toca.
-          assert.ok(p.f1 - p.f0 <= 3.45 * 30, `${q}: «${p.vista}» dura ${(p.f1 - p.f0) / 30} s`)
-          if (ritmo === 1) assert.ok(p.f1 - p.f0 <= 3.2 * 30, `${q}: «${p.vista}» dura ${(p.f1 - p.f0) / 30} s`)
+          // Con la voz de verdad, un plano aguanta cuatro décimas antes que poner otro que no toca. El que cambia con lo que se
+          // dice, desde cada cambio.
+          const cambia = [0, ...Object.values(p.estados ?? {}), (p.f1 - p.f0) / 30]
+          const dura = Math.max(...cambia.slice(1).map((x, k) => x - cambia[k]))
+          assert.ok(dura <= 3.45, `${q}: «${p.vista}» dura ${dura} s`)
+          if (ritmo === 1) assert.ok(dura <= 3.2, `${q}: «${p.vista}» dura ${dura} s`)
           if (i) assert.equal(p.f0, planos[i - 1].f1, `${q}: hay un hueco antes de «${p.vista}»`)
           if (i) assert.notEqual(p.vista, planos[i - 1].vista, `${q}: «${p.vista}» va dos veces seguidas`)
           if (CATALOGO.gigantes[cual].formas.regla.includes(p.vista)) assert.equal(p.forma, 'regla', q)
@@ -251,6 +262,41 @@ test('gigante: con cualquier voz, ningún encuadre pasa de tres segundos ni se r
       }
     })
 })
+
+test('gigante: los dientes se cierran al decir «calor» y se abren al decir «frío», sin que otra vista los tape', () =>
+  con('puente', (dir) => {
+    for (const formato of FORMATOS)
+      for (const ritmo of [0.87, 1, 1.12]) {
+        const { ed, voz, golpes, avisos } = armar(dir, formato, ritmo)
+        const q = `${formato}, ritmo ${ritmo}`
+        assert.deepEqual(avisos, [], q)
+        const dice = (w: RegExp) => voz.find(([, x]) => w.test(x))?.[0] ?? Number.NaN
+        const p = ed.gigante.planos.find((x) => x.vista === 'dientes')
+        assert.ok(p?.estados, q)
+        const [desde, hasta] = [p.f0 / 30, p.f1 / 30]
+        // La frase entera es suya: de «dientes» a «abren».
+        assert.ok(Math.abs(desde - dice(/^dientes/i)) < 0.05 && hasta > dice(/^abren/i) + 0.3, q)
+        for (const [estado, palabra] of [
+          ['calor', /^calor/i],
+          ['frio', /^frío/i]
+        ] as const) {
+          const en = dice(palabra)
+          assert.ok(Math.abs(desde + p.estados[estado] - en) < 0.04, `${q}: «${estado}» entra fuera de su palabra`)
+          assert.ok(
+            golpes.some(([t, s]) => s === 'desliza' && t >= en && t < en + 0.15),
+            `${q}: «${estado}» no suena con su palabra`
+          )
+        }
+        assert.ok(hasta - dice(/^frío/i) >= 1, `${q}: el frío se ve ${hasta - dice(/^frío/i)} s`)
+        // Y lo que se dibuja: abiertos hasta «calor», cerrados y sin frío hasta «frío», abiertos y helados después.
+        const ve = (t: number) => peines(t - desde, p.estados ?? {})
+        assert.deepEqual(ve(dice(/^calor/i) - 0.02), { abre: 0.4, frio: 0 }, q)
+        const cerrados = ve(dice(/^frío/i) - 0.1)
+        assert.ok(cerrados.abre < 0.06 && cerrados.frio === 0, `${q}: ${JSON.stringify(cerrados)}`)
+        const abiertos = ve(dice(/^frío/i) + 0.9)
+        assert.ok(abiertos.abre > 0.39 && abiertos.frio === 1, `${q}: ${JSON.stringify(abiertos)}`)
+      }
+  }))
 
 test('gigante: nada tapa una cara ni una cifra, en los dos formatos, y cada letrero cabe en su cuadro', () => {
   const px = (html: string, que: string) => Number(new RegExp(`${que}:(-?[\\d.]+)px`).exec(html)?.[1])

@@ -14,7 +14,7 @@ import { bola, conDetalle, mat, Pieza, type P3 } from "../mundo/motor.ts";
 import type { Quien } from "../mundo/plan.ts";
 import { AUTOS, AVISO, en, FUERZA, Gigante, mas, mezcla, mira, pulso, tiende, viaje, type Ctx, type Luz, type Mirada, type Vistas } from "./base.ts";
 import { ANGOSTO, Forma, PUENTE, type Medidas, type Mueve } from "./forma.ts";
-import { ladea } from "./mide.ts";
+import { ladea, peines } from "./mide.ts";
 import { soga } from "./piezas.ts";
 import * as G from "./piezas-puente.ts";
 import { PASO } from "./plan.ts";
@@ -526,10 +526,9 @@ export const VISTAS: Vistas<Puente> = {
     const k = viaje(t / 1.5);
     return mira(mas([lerp(1.75, 1.5, k), Y0 + lerp(1.05, 1.2, k), Z0 + lerp(3.9, 3.7, k)], pulso(T, 0.012)), [-1.5, Y0 + 0.72, Z0 - 0.2], 50, { hora: 0.9, sol: [74, 24], r: 12, cerca: 0.05, centro: [-1, Y0, Z0], foco: [5, 5], gira: { da: [0.42, -0.2] } });
   },
-  dientes: ({ m, t, T }) => {
-    // se cierran cuando la voz ya dijo qué son, y el frío entra al acabar: no la contradice
-    const frio = suave(2.05, 2.4, t);
-    const abre = lerp(0.045, 0.4, t < 2.05 ? 1 - suave(0.7, 1.85, t) : suave(2.1, 2.8, t));
+  // el calor los cierra y el frío los abre, cada uno cuando la voz lo dice
+  dientes: ({ m, t, T, estados }) => {
+    const { abre, frio } = peines(t, estados);
     junta(m, abre, frio);
     const k = viaje(t / 3);
     const v = mira(mas([lerp(0.75, 0.35, k), Y0 + lerp(2.9, 2.55, k), Z0 + lerp(2.6, 2.25, k)], pulso(T, 0.006)), [0, Y0, Z0 + abre / 2 + 0.3], 44, { hora: lerp(0.9, 0.1, frio), clima: frio * 0.55, sol: [60, 40], r: 7, cerca: 0.05, centro: [0, Y0, Z0] });

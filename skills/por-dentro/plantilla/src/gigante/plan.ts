@@ -25,6 +25,8 @@ export type Plano = {
   otra?: number;
   /** Lo que mide de verdad lo que se enseña, en metros (`medida` de su hecho). */
   valor?: number;
+  /** Lo que cambia con la voz: a los cuántos segundos de la vista se dice la palabra de cada estado. Lo que no se dice, no pasa. */
+  estados?: Record<string, number>;
   /** Como una película de entonces. */
   pelicula?: boolean;
 };
