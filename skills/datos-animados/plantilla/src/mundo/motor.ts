@@ -153,7 +153,7 @@ if (pun < 0.5) shadow = 0.0; else if (pun > 2.5) shadow = 1.0; else shadow = (`)
 }
 
 /** El sol, la noche y el ruido, iguales para todo lo que hay en el mundo. */
-export const COMUN = { uNoche: { value: 0 }, uRuido: { value: null as THREE.Texture | null }, uT: { value: 0 }, /** Hasta qué x se ve con sus temperaturas lo que es de la clase `casa`, y el calor de cada cuarto: su centro, de dónde sale y cuánto. */ uBarre: { value: -1e4 }, uCalor: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) } };
+export const COMUN = { uNoche: { value: 0 }, /** El cielo de esa hora, para lo que lo refleja. */ uCenit: { value: new THREE.Color() }, uHoriz: { value: new THREE.Color() }, uRuido: { value: null as THREE.Texture | null }, uT: { value: 0 }, /** Hasta qué x se ve con sus temperaturas lo que es de la clase `casa`, y el calor de cada cuarto: su centro, de dónde sale y cuánto. */ uBarre: { value: -1e4 }, uCalor: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) } };
 
 /** Quien camina mueve las piernas desde la cadera, dobla la rodilla que va por el aire y balancea los brazos al revés.
  *  `iF`: cuántos pasos lleva, cuánto abre la zancada y cuánto mueve los brazos. */
@@ -180,6 +180,21 @@ float raya = max(smoothstep(0.47 - an.x, 0.5, jb.x), smoothstep(0.47 - an.y, 0.5
 float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); diffuseColor.rgb *= vTinte * (0.78 + 0.3 * grano.a + 0.1 * (cual - 0.5)) * (0.8 + 0.4 * gr2.r) * (1.0 - 0.34 * raya);`,
   mar: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.045 + uT * 0.006); vec4 gr2 = texture2D(uRuido, pt.yx * 0.012 - uT * 0.002); float ola = sin(pt.y * 2.6 + grano.r * 9.0 + uT * 0.9) * sin(pt.x * 0.7 + grano.g * 7.0);
 diffuseColor.rgb *= vTinte * (0.72 + 0.56 * gr2.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.86, 1.0), 0.34 * smoothstep(0.62, 0.9, ola) * smoothstep(0.4, 0.62, gr2.g + 0.1));`,
+  // el concreto de un muro: los tableros del colado, sus hoyos, las manchas y los escurridos
+  concreto: `vec3 ca = normalize(vCara); vec2 pt = abs(ca.y) > 0.6 ? vSuyo.xz : vec2(abs(ca.z) > 0.5 ? vSuyo.x : vSuyo.z + 0.37, vSuyo.y); vec4 grano = texture2D(uRuido, pt * 0.37); vec4 gr2 = texture2D(uRuido, pt * 0.045 + 0.2); vec4 gr3 = texture2D(uRuido, vec2(pt.x * 0.31, pt.y * 0.017));
+vec2 cu = pt / vec2(1.2, 1.75); vec2 an = fwidth(cu); vec2 jb = abs(fract(cu) - 0.5); float raya = max(smoothstep(0.492 - an.x, 0.5, jb.x), smoothstep(0.494 - an.y, 0.5, jb.y)); vec2 ho = (abs(fract(cu) - 0.5) - vec2(0.3, 0.34)) * vec2(1.2, 1.75); float hoyo = smoothstep(0.03, 0.02, length(ho));
+float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5);
+diffuseColor.rgb *= vTinte * (0.76 + 0.36 * gr2.r) * (0.86 + 0.28 * grano.g) * (0.94 + 0.12 * cual) * mix(1.0, 0.74, smoothstep(0.52, 0.74, gr3.r)) * (1.0 - 0.45 * raya) * (1.0 - 0.6 * hoyo);`,
+  // la tierra cortada: capas que ondulan, cada una con su grano y sus piedras. `vAz`, lo que subió la tierra ahí; `vNivel`, su escala
+  estrato: `float es = vNivel > 0.0 ? vNivel : 1.0; vec2 pt = vec2(vSuyo.x + vSuyo.z * 0.8, vSuyo.y - vAz) / es; vec4 grano = texture2D(uRuido, pt * 0.23); vec4 gr2 = texture2D(uRuido, pt * vec2(0.021, 0.05)); vec4 gr3 = texture2D(uRuido, pt * 0.9);
+float ho = -pt.y + (gr2.r - 0.5) * 2.1 + (grano.r - 0.5) * 0.35; vec3 tc = vec3(0.16, 0.085, 0.04);
+tc = mix(tc, vec3(0.36, 0.19, 0.085), smoothstep(0.55, 0.7, ho)); tc = mix(tc, vec3(0.62, 0.42, 0.2), smoothstep(1.9, 2.05, ho)); tc = mix(tc, vec3(0.43, 0.17, 0.08), smoothstep(3.5, 3.62, ho)); tc = mix(tc, vec3(0.53, 0.4, 0.27), smoothstep(5.2, 5.35, ho)); tc = mix(tc, vec3(0.2, 0.2, 0.22), smoothstep(7.4, 7.6, ho)); tc = mix(tc, vec3(0.31, 0.27, 0.25), smoothstep(10.4, 10.7, ho));
+float veta = smoothstep(0.42, 0.5, abs(fract(ho * 1.7 + grano.a * 0.5) - 0.5)); tc *= (0.62 + 0.5 * grano.a + 0.34 * gr3.g) * (1.0 - 0.2 * veta);
+for (int k = 0; k < 2; k++) { float pa = k == 0 ? 0.34 : 0.85; vec2 ce = floor(pt / pa); vec2 h2 = fract(sin(vec2(dot(ce, vec2(127.1, 311.7)), dot(ce, vec2(269.5, 183.3)))) * 43758.5); if (h2.x < (k == 0 ? 0.42 : 0.3)) { vec2 q = (fract(pt / pa) - 0.3 - 0.4 * h2) * vec2(1.0, 1.45 + h2.y); float r = length(q) + (grano.g - 0.5) * 0.1; float pi = smoothstep(0.235, 0.205, r); tc = mix(tc, mix(vec3(0.5, 0.44, 0.36), vec3(0.24, 0.21, 0.19), h2.y) * (0.62 + 1.9 * (q.y + 0.24)) * (0.8 + 0.4 * gr3.g), pi); tc *= 1.0 - 0.45 * smoothstep(0.3, 0.235, r) * (1.0 - pi); } }
+diffuseColor.rgb *= tc * vTinte;`,
+  // un piso pulido: deja ver debajo lo que se le puso al revés (`refleja`)
+  espejo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.06); vec4 gr2 = texture2D(uRuido, pt * vec2(0.19, 0.05) + grano.r * 0.25); vec2 cu = pt / 1.2; vec2 an = fwidth(cu); vec2 jb = abs(fract(cu) - 0.5); float raya = max(smoothstep(0.494 - an.x, 0.5, jb.x), smoothstep(0.494 - an.y, 0.5, jb.y));
+float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); float veta = smoothstep(0.05, 0.0, abs(gr2.r - 0.5)) * 0.05; diffuseColor.rgb *= vTinte * (0.8 + 0.3 * grano.r + 0.12 * (cual - 0.5)) * (1.0 - veta) * (1.0 - 0.3 * raya);`,
   cultivo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.09); vec4 gr2 = texture2D(uRuido, pt.yx * 0.011); float cu = (vAz > 0.5 ? pt.x : pt.y) * 0.62 + (grano.r - 0.5) * 0.35; float an = fwidth(cu);
 float raya = mix(smoothstep(0.1, 0.42, abs(fract(cu) - 0.5)), 0.55, smoothstep(0.15, 0.5, an)); diffuseColor.rgb *= mix(vec3(0.42, 0.3, 0.19), vTinte, raya) * (0.6 + 0.55 * grano.a) * (0.72 + 0.55 * gr2.r);`,
 };
@@ -194,9 +209,35 @@ vec3 calor(vec3 p, vec3 luz, float az) {
   for (int i = 0; i < 4; i++) { vec4 q = uCalor[i]; vec2 d = abs(p.xy - q.xy) - vec2(2.3, 1.5); if (max(d.x, d.y) < 0.0 && abs(p.z) < 2.25) t = q.w * (0.72 + 0.34 * exp(-length(vec2(p.x - q.z, p.y - q.y + 0.6)) * 0.75)); }
   if (az > 0.49 && az < 0.51) t = max(t + 0.16, 0.5);
   return tono(t + (clamp(s, 0.0, 1.2) - 0.42) * 0.22) * 1.15; }`;
+/** Una fachada de vidrio: detrás de cada ventana hay un cuarto con su lámpara, sus muebles y a veces alguien, y encima se refleja el cielo
+ *  con la ciudad. El cuarto no está: se calcula por dónde entra la mirada. */
+const FACHADA = /* glsl */ `
+uniform vec3 uCenit, uHoriz; varying vec3 vHacia; varying vec3 vCara;
+float hz(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); }
+vec3 cuarto(vec3 o, vec3 d, vec3 n, float piso) {
+  bool z = abs(n.z) > 0.5; float s = sign(z ? n.z : n.x); d = z ? vec3(d.x, d.y, -d.z * s) : vec3(d.z, d.y, -d.x * s); vec2 u = z ? o.xy : o.zy; d.z = max(d.z, 1e-3);
+  const float W = 4.4; float cx = floor(u.x / W + 0.5); float lado = z ? s : s * 2.0; vec2 id = vec2(cx * 3.1 + lado * 17.0, piso * 7.7); vec3 p = vec3(u.x - (cx - 0.5) * W, u.y, 0.0);
+  float h1 = hz(id), h2 = hz(id + 3.3), h3 = hz(id + 8.1); float luz = step(mix(0.42, 0.25, uNoche), h1);
+  vec3 a = vec3(d.x > 0.0 ? W : 0.0, d.y > 0.0 ? 3.62 : 0.34, 4.6); vec3 t3 = (a - p) / d; t3 = mix(t3, vec3(1e3), step(abs(d), vec3(1e-4))); float t = min(t3.x, min(t3.y, t3.z)); vec3 q = p + d * t;
+  vec3 muro = mix(mix(vec3(0.72, 0.5, 0.3), vec3(0.42, 0.55, 0.55), step(0.5, h2)), vec3(0.8, 0.72, 0.58), step(0.72, h3)); vec3 c;
+  if (t == t3.y) c = d.y > 0.0 ? vec3(0.62) + 2.6 * luz * step(abs(q.x - W * 0.5), 0.9) * step(abs(fract(q.z * 0.5) - 0.5), 0.14) : vec3(0.3, 0.17, 0.09) * (0.8 + 0.3 * step(0.5, fract(q.x * 2.0)));
+  else if (t == t3.z) { c = muro; vec2 k = q.xy - vec2(W * (0.3 + 0.4 * h3), 2.1); if (max(abs(k.x) - 0.55, abs(k.y) - 0.4) < 0.0) c = mix(vec3(0.75, 0.2, 0.08), vec3(0.06, 0.3, 0.42), h1); if (q.y < 1.9 && abs(q.x - W * h2) < 0.6) c = vec3(0.2, 0.12, 0.08) + 0.5 * step(0.62, hz(floor(vec2(q.x * 9.0, q.y * 2.6)))) * vec3(hz(floor(q.xy * 9.0)), 0.4, 0.3); }
+  else c = muro * 0.72;
+  c *= 0.42 + 0.3 * smoothstep(0.3, 3.0, q.y) + 0.35 * exp(-q.z * 0.8);
+  // los muebles y quien anda ahí, de pie a metro y medio del vidrio
+  float tm = 1.5 / d.z; vec2 m = p.xy + d.xy * tm; if (tm < t) { float mx = W * (0.3 + 0.4 * h2); if (m.y < 1.1 && abs(m.x - mx) < 0.85 && (m.y > 1.0 || abs(abs(m.x - mx) - 0.8) < 0.05)) c = vec3(0.5, 0.33, 0.18); if (max(abs(m.x - mx - 0.3) - 0.3, abs(m.y - 1.4) - 0.19) < 0.0) c = mix(vec3(0.06), vec3(0.35, 0.75, 1.1), luz); if (h3 > 0.45) { vec2 g = m - vec2(mx - 0.62 + 0.25 * h1, 0.34); float cu = length((g - vec2(0.0, 0.95)) / vec2(0.25, 0.56)); if (g.y < 0.75 && g.y > 0.0 && abs(g.x) < 0.17) c = vec3(0.05, 0.06, 0.1); if (cu < 1.0) c = mix(vec3(0.85, 0.2, 0.08), vec3(0.1, 0.3, 0.7), step(0.5, h1)); if (length(g - vec2(0.0, 1.66)) < 0.2) c = mix(vec3(0.62, 0.36, 0.2), vec3(0.2, 0.1, 0.06), h2); if (length(g - vec2(0.0, 1.76)) < 0.2 && g.y > 1.72) c = vec3(0.04, 0.03, 0.03); } }
+  c *= mix(vec3(0.34, 0.38, 0.45), mix(vec3(1.0, 0.82, 0.58), vec3(1.5, 0.98, 0.52), uNoche), luz);
+  // las cortinas, a medio bajar
+  float ba = hz(id + 21.0); if (ba > 0.52 && p.y > mix(3.4, 1.5, fract(ba * 7.0))) c = mix(vec3(0.78, 0.7, 0.58), vec3(0.7, 0.36, 0.2), step(0.86, ba)) * (0.5 + 0.2 * step(0.5, fract(p.y * 5.0))) * (0.75 + 0.5 * luz);
+  return c; }
+vec3 espejea(vec3 d, vec3 n, vec2 hoja) {
+  vec3 m = normalize(n + 0.022 * (vec3(hz(hoja), hz(hoja + 5.0), hz(hoja + 9.0)) - 0.5)); vec3 r = reflect(d, m); float y = max(r.y, 0.0);
+  vec3 c = mix(uHoriz * vec3(0.72, 0.88, 1.12), uCenit * 1.15, smoothstep(0.0, 0.42, y)); vec2 u = r.xz / (y + 0.25) * 0.2; float nu = texture2D(uRuido, u).r * 0.65 + texture2D(uRuido, u * 2.9).r * 0.35; c = mix(c, vec3(1.0, 0.95, 0.88) * mix(1.0, 0.12, uNoche), smoothstep(0.5, 0.66, nu) * 0.85);
+  float az = atan(r.x, r.z) * 9.0; float al = 0.05 + 0.2 * hz(vec2(floor(az), 2.0)) * step(0.25, hz(vec2(floor(az), 4.0))); if (r.y < al) { float ve = step(0.4, fract(az * 5.0)) * step(0.45, fract(r.y * 46.0)); c = mix(mix(vec3(0.46, 0.32, 0.22), vec3(0.34, 0.33, 0.34), hz(vec2(floor(az), 7.0))), vec3(0.1, 0.13, 0.17), ve) * mix(1.0, 0.2, uNoche); }
+  return c; }`;
 const PIEZA = "vec4 grano = texture2D(uRuido, vec2(vSuyo.x + vSuyo.z * 0.7, vSuyo.y + vSuyo.z * 0.3) * 0.11 + vAz);\ndiffuseColor.rgb *= vTinte * (0.9 + 0.2 * mix(grano.r, grano.g, 0.4));\nif (vAz < -0.5 && vP.y > 9.5) diffuseColor.rgb = vec3(0.13, 0.15, 0.19);";
 
-export type Clase = "pieza" | "gente" | "casa" | "vidrio" | "lleno" | "halo" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo" | "mar";
+export type Clase = "concreto" | "estrato" | "espejo" | "fachada" | "humo" | "pieza" | "gente" | "casa" | "vidrio" | "lleno" | "halo" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo" | "mar";
 export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
@@ -204,33 +245,38 @@ export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
 attribute vec3 color; attribute vec4 aP; attribute vec3 iA; attribute vec3 iB; attribute vec3 iC; attribute vec4 iD; attribute vec3 iF;
-varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "gente" ? PASO : ""}`)
+varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;varying vec3 vCara;${clase === "fachada" ? "varying vec3 vHacia;" : ""}${clase === "gente" ? PASO : ""}`)
       .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${clase === "gente" ? "\nobjectNormal.yz = paso(objectNormal.yz, position, iF, 0.0);" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>${clase === "gente" ? "\ntransformed.yz = paso(transformed.yz, position, iF, 1.0);" : ""}
-vNivel = iF.x; vP = aP; vSuyo = ${SUELOS[clase] || clase === "casa" ? "(instanceMatrix * vec4(position, 1.0)).xyz" : "position"}; vAz = iD.w;
+vNivel = iF.x; vP = aP; vCara = ${clase === "fachada" ? "objectNormal" : "mat3(instanceMatrix) * objectNormal"};${clase === "fachada" ? " vHacia = position - (inverse(instanceMatrix) * vec4(cameraPosition, 1.0)).xyz;" : ""} vSuyo = ${SUELOS[clase] || clase === "casa" ? "(instanceMatrix * vec4(position, 1.0)).xyz" : "position"}; vAz = iD.w;
 vTinte = color * (aP.x < 0.5 ? vec3(1.0) : aP.x < 1.5 ? iA : aP.x < 2.5 ? iB : aP.x < 3.5 ? iC : iD.rgb);`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform sampler2D uRuido; uniform float uNoche, uT; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "casa" ? CALOR : ""}`)
+uniform sampler2D uRuido; uniform float uNoche, uT; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "casa" ? CALOR : ""}${clase === "fachada" ? FACHADA : SUELOS[clase] ? "varying vec3 vCara;" : ""}`)
       .replace("#include <color_fragment>", `
 ${clase === "lleno" ? "if (vSuyo.y > vNivel) discard;\n" : ""}${SUELOS[clase] ?? PIEZA}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vP.z + (grano.a - 0.5) * 0.16, 0.05, 1.0);")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vP.w;")
+      .replace("#include <metalnessmap_fragment>", clase === "espejo" ? "float metalnessFactor = 0.0;" : "float metalnessFactor = vP.w;")
       .replace("#include <emissivemap_fragment>", `
 // vAz: -1, apagado del todo; de 2 a 3, todo encendido.
 if (vAz < -0.5) {}
+${clase === "fachada" ? "else if (vP.y > 30.0) { vec3 hd = normalize(vHacia); vec3 hn = normalize(vCara); float fr = pow(1.0 - min(1.0, abs(dot(hd, hn))), 4.0); diffuseColor.rgb *= 0.1; totalEmissiveRadiance += mix(cuarto(vSuyo, hd, hn, floor(vAz * 99.0 + 0.5)) * mix(0.62, 1.15, uNoche), espejea(hd, hn, floor(vSuyo.xy * vec2(0.47, 0.3) + vSuyo.z)) * mix(0.95, 0.4, uNoche), clamp(0.34 + 0.66 * fr, 0.0, 0.92)); }" : ""}
 else if (vP.y > 19.5) { float cara = abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += mix(vTinte, vec3(1.0, 0.74, 0.36), cara * cara) * (vP.y - 20.0) * mix(0.22, 1.0, pow(cara, 2.2)); } // el vidrio de un foco prendido: blanco por dentro y ámbar en la orilla
 else if (vP.y > 9.5) totalEmissiveRadiance += vTinte * (vP.y - 10.0) * mix(0.4, 1.0, uNoche);
 else if (vP.y > 0.0) { float id = floor(vP.y * 1000.0 + 0.5); vec3 q = mod(id, 100.0) < 0.5 ? floor(vSuyo * 0.62 + 0.31) : vec3(id, 0.0, 0.0); float h = fract(sin(dot(q, vec3(12.98, 78.23, 37.7)) + vAz * 91.7) * 43758.5);
   float enc = vP.y > 1.5 || vAz > 1.5 ? 1.0 : smoothstep(0.0, 0.08, uNoche * 0.66 - h); totalEmissiveRadiance += (vP.y > 1.5 ? vTinte : mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.6, 0.24), fract(h * 7.0))) * enc * vP.y * mix(0.8, 1.0, uNoche) * 1.25; }`);
     if (clase === "casa") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "if (vSuyo.x < uBarre) outgoingLight = calor(vSuyo, outgoingLight, vAz);\n#include <opaque_fragment>");
     if (clase === "vidrio") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float borde = 1.0 - abs(dot(normal, normalize(vViewPosition))); diffuseColor.a = vP.y > 0.0 ? 1.0 : 0.1 + 0.6 * borde * borde * borde + min(0.5, dot(reflectedLight.directSpecular, vec3(0.5)));\n#include <opaque_fragment>");
+    if (clase === "humo") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float cuerpo = abs(dot(normal, normalize(vViewPosition))); diffuseColor.a = smoothstep(0.12, 1.0, cuerpo) * (0.3 + 0.55 * grano.r) * clamp(vAz, 0.0, 1.0);\n#include <opaque_fragment>");
+    if (clase === "espejo") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float roce = 1.0 - abs(dot(normal, normalize(vViewPosition))); diffuseColor.a = 1.0 - vP.w * mix(0.5, 1.0, roce * roce);\n#include <opaque_fragment>");
     if (clase === "halo") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float lz = max(0.0, 1.0 - length(vSuyo.xy) * 2.0); gl_FragColor = vec4(vTinte * lz * lz * lz * vAz, 1.0);").replace("#include <fog_fragment>", "");
     if (clase === "luz") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float lz = max(0.0, 1.0 - length(vSuyo.xz) * 2.0); gl_FragColor = vec4(vTinte * lz * lz * uNoche * 0.5, 1.0);").replace("#include <fog_fragment>", "");
   };
   // El charco de luz de un farol en el suelo: solo se ve de noche.
   if (clase === "luz" || clase === "halo") { m.transparent = true; m.depthWrite = false; m.blending = THREE.AdditiveBlending; }
   if (clase === "vidrio") { m.transparent = true; m.depthWrite = false; m.side = THREE.FrontSide; }
+  if (clase === "espejo" || clase === "humo") m.transparent = true;
+  if (clase === "humo") { m.depthWrite = false; m.side = THREE.FrontSide; }
   m.customProgramCacheKey = () => clase;
   return m;
 }

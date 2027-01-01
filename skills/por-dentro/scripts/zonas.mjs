@@ -14,7 +14,7 @@ import { guardar } from '../../video-base/scripts/disco.mjs'
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SUYOS = join(SKILL, 'plantilla', 'src', 'gigante')
 /** Los archivos de los que salen las medidas: si cambia uno, hay que volver a medir. */
-export const MIRA = ['ascensor.ts', 'base.ts', 'edificio.ts', 'forma.ts', 'mide.ts', 'mundos.ts', 'plan.ts', 'puente.ts', 'zonas.ts']
+export const MIRA = ['ascensor.ts', 'base.ts', 'edificio.ts', 'forma.ts', 'mide.ts', 'mundos.ts', 'plan.ts', 'puente.ts', 'reparto.ts', 'zonas.ts']
 export const huella = () => {
   const h = createHash('sha256')
   for (const f of MIRA) h.update(readFileSync(join(SUYOS, f), 'utf8').replaceAll('\r\n', '\n'))

@@ -5,7 +5,9 @@
 import * as THREE from "three";
 import { azar, lerp, lim, sale, suave } from "../mundo/cuentas.ts";
 import type { Elenco } from "../mundo/elenco.ts";
-import { conDetalle, mat, type P3 } from "../mundo/motor.ts";
+import { conDetalle, mat, Pieza, type P3 } from "../mundo/motor.ts";
+import { suma, VERDES } from "../mundo/lugares.ts";
+import { arbol } from "../mundo/modelos.ts";
 import { AVISO, en, FUERZA, Gigante, mas, mezcla, mira, pulso, tiende, viaje, type Ctx, type Luz, type Mirada, type Vistas } from "./base.ts";
 import { corre } from "./mide.ts";
 import * as B from "./piezas-edificio.ts";
@@ -26,12 +28,24 @@ type Torre = { base?: number; curva?: number; /** De qué piso a qué piso. */ d
 export class Edificio extends Gigante {
   protected monta(m: Elenco) {
     this.ciudad(m, (x, z) => Math.hypot(x, z) > 30 && !(z > 0 && Math.abs(x) < 46 && z < 150));
-    this.grupo("nivel", [{ geo: B.nivel(true), desde: 9 }, { geo: conDetalle(0.6, () => B.nivel(false)), desde: 0 }], 30);
+    for (const par of [0, 1, 2]) this.grupo(`nivel${par}`, [{ geo: B.nivel(true, par), desde: 9 }, { geo: conDetalle(0.6, () => B.nivel(false, par)), desde: 0 }], par > 1 ? 2 : 16);
+    this.grupo("vidrios", B.vidrios(), 30, { clase: "fachada", sombra: false });
+    this.grupo("acera", B.acera(), 2);
+    this.grupo("zapato", B.zapato(), 6);
+    this.grupo("tubo", B.tuberia(), 60);
+    this.grupo("raices", B.raices(), 16);
+    this.grupo("terreno", new Pieza().pon(new THREE.BoxGeometry(1, 1, 1), { c: "#ffffff", z: 1, r: 0.97 }).junta(), 220, { clase: "estrato", sombra: false });
+    this.grupo("copa", [{ geo: arbol(5, true), desde: 40 }, { geo: arbol(5, true, 2), desde: 0 }], 24);
+    // los árboles de la banqueta; enfrente de la puerta no hay, que taparían la torre
+    for (let i = -4; i <= 4; i++) { const x = i * 5.2 + 1.3; if (x > 8) suma(m.g[`arbol${(i + 4) % 2}`], mat(x, 0.25, 23.4, i * 2, 0.62 + (i % 3) * 0.05), VERDES[(i + 4) % 5]); }
+    this.grupo("cuadra_plaza", B.plaza(), 1);
+    suma(m.g.cuadra_plaza, mat(0, 0, 0));
+    for (const q of [-1, 1]) for (const [k, z] of [-20, -14, -8, 0, 7].entries()) if (q > 0 || z < 0) suma(m.g[`arbol${k % 2}`], mat(q * (17 + (k % 2) * 3.4), 0.4, z, k * 2, 0.7 + (k % 3) * 0.08), VERDES[(k + (q > 0 ? 2 : 0)) % 5]);
     this.grupo("hueso", B.hueso(), 30);
     this.grupo("cristal", B.cristal(), 30, { clase: "vidrio", sombra: false, orden: 8 });
     this.grupo("azotea", B.azotea(), 1);
     this.grupo("entrada", B.entrada(), 1);
-    this.grupo("aislador", B.aislador(), 24);
+    this.grupo("aislador", B.aislador(), 30);
     this.grupo("aislador_c", B.aislador(true), 1);
     this.grupo("oficina", B.oficina(), 1);
     this.grupo("escritorio", B.escritorio(), 6);
@@ -59,41 +73,60 @@ export class Edificio extends Gigante {
       const [x0, x1] = [this.corrido(i * E.piso, q), this.corrido((i + 1) * E.piso, q)];
       const M = sesga(x0, (q.y ?? 0) + i * E.piso + 0.25, q.z ?? 0, (x1 - x0) / E.piso);
       const ve = q.hueso && i >= q.hueso[0] && i < q.hueso[1];
-      this.mas(ve ? "hueso" : "nivel", M, this.color);
-      if (ve) this.mas("cristal", M);
+      this.mas(ve ? "hueso" : i ? `nivel${i % 2}` : "nivel2", M, i % 6 === 5 ? "#ffc53a" : this.color);
+      if (ve) this.mas("cristal", M); else this.mas("vidrios", M, undefined, i / 99);
     }
     if (b === E.pisos) this.mas("azotea", mat(this.corrido(ALTO, q), (q.y ?? 0) + ALTO + 0.25, q.z ?? 0), this.color);
     if (a === 0 && !q.sinEntrada) this.mas("entrada", mat(q.base ?? 0, (q.y ?? 0) + 0.1, q.z ?? 0), this.color);
   }
   /** La calle de enfrente: semáforos, faroles y autos parados. */
-  calle(T: number, para = true) {
-    for (const s of [-1, 1]) this.mas("semaforo", mat(s * 20, 0.1, 27 * (s > 0 ? 1 : 0.95), s > 0 ? 0 : Math.PI));
+  calle(T: number, para = true, semaforos = true) {
+    this.mas("acera", mat(0, 0.1, 25));
+    if (semaforos) for (const s of [-1, 1]) this.mas("semaforo", mat(s * 20, 0.1, 27 * (s > 0 ? 1 : 0.95), s > 0 ? 0 : Math.PI));
     for (let i = -6; i <= 6; i++) this.mas("luminaria", mat(i * 15 + 6, 0.1, 24.4, Math.PI));
     for (let i = -18; i < 18; i++) this.mas("guia", mat(i * 6, 0.05, 33, 0, [3, 0.02, 0.16]), "#f5f1e6");
     for (let i = 0; i < 9; i++) this.mas("guia", mat(-27.5 + i * 0.01, 0.05, 27 + i * 1.5, 0, [3.4, 0.02, 0.7]), "#f5f1e6");
     this.transito(para ? 0 : T, 30, 1, 9, 14); this.transito(para ? 0.6 : T, 36.5, -1, 8, 17);
   }
-  /** El suelo cortado bajo la torre: sus capas, el cajón donde va y los aisladores. `s`: lo que se ha corrido el suelo. */
+  /** Un trozo de tierra de `w` de ancho, con su cara de arriba en `y`, subido `sube`. `e`, la escala de sus capas. */
+  tierra(x: number, y: number, z: number, w: number, hondo: number, l: number, sube = 0, e = 1, k = 0) {
+    const g = this.g.terreno;
+    const i = g.cuantos;
+    if (i >= g.max) return;
+    // `k`: lo que sube de un lado al otro
+    const M = new THREE.Matrix4().set(w, 0, 0, x, k * w, hondo, 0, y - hondo / 2, 0, 0, l, z, 0, 0, 0, 1);
+    g.camina(i, e, 0, 0);
+    this.mas("terreno", M, "#ffffff", sube);
+  }
+  /** El suelo cortado bajo la torre: sus capas, los tubos, las raíces, el cajón de concreto y los aisladores. `s`: lo que se ha corrido el suelo. */
   cimiento(s: number, base: number, ancho = 46, hondo = 15, fondo = true) {
     const [w, l] = [E.w, E.l];
-    const C = ["#b9a98c", "#9a7a52", "#8a6a45", "#7a5b3c", "#6d5136", "#5d4630"];
+    const cara = l / 2 + 2;
     for (const q of [-1, 1]) {
       const x = s + q * (w / 2 + 2 + (ancho - 4) / 2);
-      for (let i = 0; i < 6; i++) this.mas("losa", mat(x, -0.3 - i * (hondo / 6), -2, 0, [ancho - 4, hondo / 6 + 0.02, l + 8]), C[i]);
-      this.mas("losa", mat(s + q * (w / 2 + 1.75), -2.3, 0, 0, [0.5, 5, l + 4]), "#d2cabb");
-      this.mas("losa", mat(x, 0.24, -2, 0, [ancho - 4, 0.14, l + 8]), "#e3d6bf");
-      for (let i = 0; i < 46; i++) this.mas("cascote", mat(x + (azar(i, q + 5) - 0.5) * (ancho - 5), -1.2 - azar(i, q + 6) * (hondo - 3), l / 2 + 2, i, 0.1 + azar(i, q + 7) * 0.3), ["#b59a72", "#5d4630", "#c9b48c"][i % 3]);
+      if (fondo) this.tierra(x, 0.06, -2, ancho - 4, hondo, l + 8);
+      // el muro del cajón y la banqueta, con su guarnición
+      this.mas("bloque", mat(s + q * (w / 2 + 1.75), -2.35, 0, 0, [0.5, 5.1, l + 4]), "#d2c8b6");
+      if (!fondo) continue;
+      this.mas("losa", mat(x, 0.16, -2, 0, [ancho - 4, 0.24, l + 8.1]), "#d9c9ab");
+      for (let i = 0; i < 13; i++) this.mas("losa", mat(s + q * (w / 2 + 3 + i * 1.9), 0.29, cara - 1.5, 0, [1.82, 0.04, 2.9]), i % 2 ? "#e9d9b8" : "#c9b48e");
+      // lo que va enterrado: el agua, el drenaje y los cables
+      for (let i = 0; i * 8 < ancho - 4; i++) { const X = s + q * (w / 2 + 6 + i * 8); this.mas("tubo", mat(X, -2.5, cara - 0.1, 0, [1.01, 0.42, 0.42]), "#3a7fb0"); this.mas("tubo", mat(X, -4.15, cara + 0.05, 0, [1.01, 0.62, 0.62]), "#b5643a"); this.mas("tubo", mat(X, -1.55, cara, 0, [1.01, 0.16, 0.16]), "#ffc53a"); }
+      for (let i = 0; i < 3; i++) { const X = s + q * (w / 2 + 6.4 + i * 7.5); this.mas("raices", mat(X, -0.05, cara - 0.15, i, [1.1, 0.95, 1.1])); this.mas("copa", mat(X, 0.2, cara - 2.6, i * 2, 0.72), VERDES[i + (q > 0 ? 1 : 0)]); }
     }
-    this.mas("losa", mat(s, -4.8, 0, 0, [w + 4, 0.9, l + 4]), "#d2cabb");
-    if (fondo) this.mas("losa", mat(s, -5.2 - hondo / 2, -2, 0, [w + 4, hondo, l + 8]), "#7a5b3c");
+    this.mas("bloque", mat(s, -4.95, 0, 0, [w + 4, 0.9, l + 4]), "#d2c8b6");
+    if (fondo) this.tierra(s, -5.38, -2, w + 4, hondo - 5.4, l + 8);
     // entre el cajón y la torre, los aisladores: abajo van con el suelo; arriba, con ella
     for (let i = 0; i < 5; i++) for (const z of [l / 2 - 1.2, -1, -l / 2 + 1]) {
       const x = -w / 2 + 1.4 + (i * (w - 2.8)) / 4;
-      this.mas("losa", mat(s + x, -3.95, z, 0, [1.9, 0.9, 1.9]), "#c4bba9");
-      this.mas("aislador", sesga(s + x, -3.5, z, base - s, [1.1, 1.7, 1.1]), "#ffc53a");
-      this.mas("losa", mat(base + x, -1.45, z, 0, [1.5, 0.75, 1.5]), this.color);
+      this.mas("bloque", mat(s + x, -4, z, 0, [2.1, 1, 2.1]), "#c9bda8");
+      this.mas("aislador", sesga(s + x, -3.5, z, base - s, [1.25, 1.75, 1.25]), "#ffc53a");
+      this.mas("losa", mat(base + x, -1.45, z, 0, [1.7, 0.6, 1.7]), this.color);
     }
-    this.mas("losa", mat(base, -0.55, 0, 0, [w + 0.4, 1.1, l + 0.4]), "#eee4d0");
+    // las luces del sótano y la franja de la orilla que se mueve
+    for (let i = 0; i < 4; i++) this.mas("guia", mat(base - 7.2 + i * 4.8, -1.2, l / 2 - 0.3, 0, [1.5, 0.08, 0.16]), "#ffe7b8");
+    this.mas("losa", mat(base, -0.55, 0, 0, [w + 0.9, 1.1, l + 0.9]), "#eee0c4");
+    for (let i = 0; i < 38; i++) this.mas("losa", mat(base - w / 2 - 0.15 + i * 0.6, -0.97, l / 2 + 0.46, 0, [0.6, 0.26, 0.04]), i % 2 ? "#ffc024" : "#1b1d22");
   }
   /** Un edificio de ladrillo sin nadie. `cae`: los segundos que lleva cayéndose; antes, `raja` de 0 a 1. */
   ladrillo(X: number, Z: number, raja: number, cae: number, T: number) {
@@ -122,7 +155,7 @@ export class Edificio extends Gigante {
 
 /* ---------- las vistas ---------- */
 
-const DIA: Luz = { hora: 0.75, sol: [-142, 36] };
+const DIA: Luz = { hora: 0.88, sol: [-140, 26] };
 const A0 = 20 * E.piso;
 
 function calleQueMira({ m, t, T }: Ctx<Edificio>, calma: boolean): Mirada {
@@ -134,7 +167,45 @@ function calleQueMira({ m, t, T }: Ctx<Edificio>, calma: boolean): Mirada {
   for (let k = 0; k < 7; k++) m.gente({ i: k + 12, x: -15 + k * 5 + azar(k, 1) * 2, y: 0.2, z: 13 + azar(k, 2) * 3, ry: (azar(k, 3) - 0.5) * 2, gesto: calma ? "pie" : (["sorpresa", "equilibra"] as const)[k % 2] }, T + k);
   if (calma) m.aves(T, [-8, 44, -6], 22, 2);
   const u = viaje(t / 2.5);
-  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, hora: calma ? 1.05 : 0.8, sol: calma ? [-128, 20] : [-138, 34], r: 46, centro: [0, 12, 10], cerca: 0.3 });
+  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, hora: calma ? 1.05 : 0.88, sol: calma ? [-148, 20] : [-136, 26], r: 46, centro: [0, 12, 10], cerca: 0.3 });
+}
+
+/** La orilla de la torre, su junta abierta y la regla: se corre lo que dice el hecho. `zapatos`: ese mismo hueco, medido a zapatos. */
+function junta({ m, t, T, valor }: Ctx<Edificio>, zapatos: boolean): Mirada {
+  const x = zapatos ? 0 : corre(t, valor);
+  const hueco = zapatos ? valor : valor * 1.5 + 0.1;
+  const FRENTE = 2.05;
+  // la torre de verdad, metida un paso de la orilla de su base
+  m.torre({ base: x - E.w / 2 - 0.75, y: 0.16, z: FRENTE - E.l / 2 - 1.3, a: 4, sinEntrada: true });
+  m.mas("bloque", mat(x - 6, -0.14, FRENTE - 7, 0, [12, 0.62, 14]), "#f0dfbd");
+  m.mas("losa", mat(x - 6, -0.3, FRENTE - 6.99, 0, [12.02, 0.3, 14.02]), m.color);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) m.mas("losa", mat(x - 0.48 - i * 0.9, 0.18, FRENTE - 0.5 - j * 0.9, 0, [0.88, 0.02, 0.88]), (i + j) % 2 ? "#c98a52" : "#dba56a");
+  m.mas("guia", mat(x - 0.025, 0.195, FRENTE - 6, 0, [0.05, 0.02, 12]), FUERZA);
+  // el hueco: sus muros, el piso de abajo, los aisladores y sus luces
+  m.mas("bloque", mat(hueco + 0.3, -1.95, FRENTE - 7, 0, [0.6, 3.9, 14]), "#d9ccb4"); m.mas("bloque", mat(hueco / 2, -3.9, FRENTE - 7, 0, [20, 0.3, 14]), "#c9bda8"); m.mas("bloque", mat(0, -1.95, FRENTE + 0.3, 0, [24, 3.9, 0.6]), "#cdbfa6");
+  for (let j = 0; j < 4; j++) { m.mas("aislador", sesga(-0.75, -3.72, 0.7 - j * 3, x, [1.1, 2.4, 1.1]), "#ffc53a"); m.mas("losa", mat(x - 0.75, -0.95, 0.7 - j * 3, 0, [1.5, 0.8, 1.5]), m.color); m.mas("guia", mat(hueco - 0.03, -1.1, 0.9 - j * 2, 0, [0.06, 0.08, 1.1]), "#ffe2a8"); }
+  // la plaza, que se queda quieta: sus baldosas y la orilla de acero
+  const baldosa = (X: number, Z: number, k: number) => m.mas("losa", mat(X, 0.06, Z, 0, [0.585, 0.12, 0.585]), ["#e2cfa8", "#d3b98c", "#dcc59b", "#e8d8b6"][(k * 7) % 4]);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 16; j++) baldosa(hueco + 0.36 + i * 0.6, FRENTE - 0.3 - j * 0.6, i * 3 + j);
+  for (let i = -9; i < 9; i++) for (let j = 0; j < 5; j++) baldosa(i * 0.6 + 0.3, FRENTE + 0.36 + j * 0.6, i * 3 + j + 60);
+  m.mas("losa", mat(hueco + 0.03, 0.065, FRENTE - 6.5, 0, [0.06, 0.13, 13]), "#56606c"); m.mas("losa", mat(hueco / 2 - 3, 0.065, FRENTE + 0.03, 0, [14, 0.13, 0.06]), "#56606c");
+  for (let j = 0; j < 3; j++) { m.mas("losa", mat(hueco + 2.1, 0.3, -2.4 - j * 3.2, 0, [1.2, 0.5, 1.2]), "#b9a482"); m.mas("copa", mat(hueco + 2.1, 0.4, -2.4 - j * 3.2, j, 0.5), VERDES[j]); }
+  const g = Math.max(0.12, valor * (zapatos ? 0.24 : 0.32));
+  m.regla(mat(0, 0.15, FRENTE + 0.09 + g / 2, 0, 1, -1.15), valor, g);
+  for (const [X, c] of [[0, FUERZA], [zapatos ? valor : x, AVISO]] as const) m.mas("guia", mat(X, 0.2, FRENTE - 0.02, 0, [0.014, 0.03, 0.2]), c);
+  const k = viaje(t / 3);
+  const c = valor / 2;
+  if (zapatos) {
+    // una tabla cruza el hueco, y los zapatos van uno tras otro, de orilla a orilla
+    const Z = FRENTE - 0.27;
+    m.mas("losa", mat(c, 0.215, Z, 0, [valor + 0.5, 0.03, 0.27]), "#a8683a");
+    const n = Math.max(1, Math.floor(valor / 0.3 + 1e-6));
+    for (let i = 0; i < n; i++) { const d = t - 0.12 - i * 0.45; if (d < 0) continue; const alto = d < 0.2 ? 0.45 * (1 - (d / 0.2) ** 2) : 0.03 * Math.max(0, Math.sin((d - 0.2) * 22)) * Math.exp(-9 * (d - 0.2)); m.mas("zapato", mat(i * 0.3, 0.23 + alto, Z, 0, [1, 1, 1.1], 0, d < 0.2 ? 0.25 : 0), i % 2 ? "#1f8f9a" : "#e2401f"); m.polvo(d - 0.2, [i * 0.3 + 0.15, 0.24, Z + 0.1], 7, 0.08, "#e0cfae", i * 9, 0.5); }
+    return mira(mas([c + lerp(0.34, 0.16, k), lerp(1.3, 1.16, k), FRENTE + lerp(1.62, 1.44, k)], pulso(T, 0.004)), [c - 0.01, 0.17, FRENTE - 0.16], 44, { hora: 0.85, sol: [142, 34], r: 4, centro: [c, 0, FRENTE], cerca: 0.05, foco: [1.75, 4] });
+  }
+  m.gente({ i: 22, x: hueco + 0.34, y: 0.12, z: FRENTE - 3.1, ry: -0.25, gesto: "sorpresa" }, T);
+  const l = 0.55 + valor * 1.1;
+  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.62, 0.56, k), FRENTE - 0.7], 50, { hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
 }
 
 export const VISTAS: Vistas<Edificio> = {
@@ -169,41 +240,34 @@ export const VISTAS: Vistas<Edificio> = {
     return mira(mas([lerp(46, 34, k) - s, lerp(70, 54, k), lerp(112, 98, k)], pulso(T, 0.2)), [0, lerp(46, 48, k), 0], 54, { ...DIA, r: 110, centro: [0, 20, 0], cerca: 2 });
   },
   // la regla en la junta: el edificio se corre lo que dice el hecho, ni un palmo más
-  foso: ({ m, t, T, valor }) => {
-    const x = corre(t, valor);
-    const hueco = valor * 1.35 + 0.15;
-    // el edificio, a la izquierda: su base, su fachada y su vestíbulo
-    m.mas("losa", mat(x - 6, -0.25, -3, 0, [12, 0.7, 10]), "#eee4d0");
-    m.mas("losa", mat(x - 6, 3.9, -3, 0, [12, 0.5, 10]), "#f4ecdc");
-    for (let i = 0; i < 4; i++) { m.mas("losa", mat(x - 1.5 - i * 2.9, 1.9, -0.9, 0, [0.5, 3.6, 0.5]), m.color); m.mas("losa", mat(x - 1.5, 1.9, -0.9 - i * 2.6, 0, [0.5, 3.6, 0.5]), m.color); }
-    m.mas("losa", mat(x - 6.4, 1.9, -7.9, 0, [11, 3.6, 0.2]), "#f0d9a8"); m.mas("losa", mat(x - 4.2, 1.9, -7.7, 0, [2, 1.3, 0.06]), "#2f6fe0");
-    for (const [i, c] of ["#e8633a", "#1f9a8a"].entries()) { m.mas("losa", mat(x - 3.4 - i * 2.6, 0.4, -4.6, 0, [1.9, 0.5, 0.8]), c); m.mas("losa", mat(x - 3.4 - i * 2.6, 0.75, -5, 0, [1.9, 0.6, 0.2]), c); }
-    // la plaza, a la derecha, con su junta abierta; abajo se ven los aisladores
-    m.mas("losa", mat(hueco + 6, -0.05, -1, 0, [12, 0.3, 14]), "#d8cdb8"); m.mas("losa", mat(hueco + 0.25, -1.9, -1, 0, [0.5, 3.4, 14]), "#b9b2a6");
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) m.mas("losa", mat(hueco + 1.3 + i * 1.9, 0.105, 4.6 - j * 1.9, 0, [1.82, 0.02, 1.82]), (i + j) % 2 ? "#e6dac4" : "#cbbda4");
-    m.mas("losa", mat(hueco / 2, -3.6, -1, 0, [22, 0.3, 14]), "#a8adb2");
-    for (let j = 0; j < 4; j++) { m.mas("aislador", sesga(-1, -3.4, 0.9 - j * 3, x, [1.1, 2, 1.1]), "#ffc53a"); m.mas("losa", mat(x - 1, -1, 0.9 - j * 3, 0, [1.4, 0.8, 1.4]), m.color); }
-    for (let j = 0; j < 5; j++) m.mas("cascote", mat(hueco + 7 + j, 0.5, -7 - (j % 2), j, 0.9), "#4f8f3f");
-    // la regla va sobre la junta; el cero, donde estaba la orilla
-    const g = Math.max(0.2, valor * 0.3);
-    m.regla(mat(0, 0.16, 2.35, 0, 1, -0.95), valor, g);
-    m.mas("guia", mat(0, 0.2, 1.1, 0, [0.03, 0.05, 2.1]), FUERZA);
-    m.mas("guia", mat(x, 0.16, 0.9, 0, [0.045, 0.1, 2.5]), AVISO);
-    const k = viaje(t / 3);
-    const l = 0.35 + valor * 2;
-    return mira(mas([valor * 0.5 + lerp(0.3, 0.08, k) * l, 0.25 + l * lerp(0.95, 0.8, k), 2.35 + l * lerp(1.14, 1.04, k)], pulso(T, 0.005)), [valor * 0.5, 0.16 + l * 0.05, 1.8], 54, { hora: 0.75, sol: [146, 44], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
-  },
+  foso: (c) => junta(c, false),
+  // lo mismo, con algo que todos conocen: cuántos zapatos en fila caben ahí
+  zapatos: (c) => junta(c, true),
   // la sacudida sube por la tierra hasta el edificio
   ondas: ({ m, t, T }) => {
-    const ola = (x: number) => 0.75 * Math.sin(x * 0.2 - t * 9) * suave(0, 0.35, t);
-    const C = ["#c9b48c", "#a98a5c", "#8a6a45", "#7a5b3c", "#6d5136", "#5d4630"];
-    for (let i = -32; i <= 32; i++) { const x = i * 1.6; const y = Math.abs(x) < 15 ? ola(x) * 0.5 : ola(x); for (let c = 0; c < 6; c++) m.mas("losa", mat(x, -6.6 - c * 4.6 + y * (1 - c * 0.08), -3, 0, [1.61, 4.62, 24]), C[c]); if (Math.abs(x) > 14.5) m.mas("losa", mat(x, -2.1 + y, -3, 0, [1.61, 4.6, 24]), "#bfae8c"); if (Math.abs(x) > 16 && i % 5 === 0) m.mas(i % 2 ? "auto0" : "auto1", mat(x, 0.3 + ola(x), 6, Math.PI / 2, 1, 0, 0.1 * Math.cos(x * 0.2 - t * 9)), ["#2f6fe0", "#f3eedd", "#1f9a8a", "#ffc53a"][Math.abs(i) % 4]); }
-    m.cimiento(0.55 * Math.sin(-t * 9), 0, 4, 15, false);
+    const ola = (x: number) => 0.9 * Math.sin(x * 0.2 - t * 9) * suave(0, 0.35, t) * (0.55 + 0.45 * suave(11, 20, Math.abs(x)));
+    const s = 0.55 * Math.sin(-t * 9);
+    const cara = 9;
+    const PASO_X = 0.9;
+    for (let i = -52; i <= 52; i++) {
+      const x = i * PASO_X;
+      const k = (ola(x + PASO_X / 2) - ola(x - PASO_X / 2)) / PASO_X;
+      const fuera = Math.abs(x) > 13.3;
+      m.tierra(x, fuera ? ola(x) : -5.3, -3 + 0.012 * (i & 1), PASO_X * 1.03, fuera ? 44 : 38.7, cara * 2 + 6, ola(x), 2.3, k);
+      if (!fuera) continue;
+      const gira = Math.atan(k);
+      m.mas("losa", mat(x, ola(x) + 0.12, -3, 0, [PASO_X * 1.03, 0.26, 24.2], 0, gira), Math.abs(x) < 20 ? "#dccba9" : "#6b6d72");
+      if (Math.abs(x) >= 20 && i % 3 === 0) m.mas("guia", mat(x, ola(x) + 0.27, 5.6, 0, [1.3, 0.03, 0.2], 0, gira), "#f5f1e6");
+      if (Math.abs(x) > 21 && i % 7 === 0) m.mas(i % 2 ? "auto0" : "auto1", mat(x, 0.26 + ola(x), 7.2, Math.PI / 2, 1, 0, 0).premultiply(mat(0, 0, 0)), ["#2f6fe0", "#f3eedd", "#1f9a8a", "#ffc53a"][Math.abs(i) % 4]);
+    }
+    for (const x of [-18.6, -15.6, 15.6, 18.6]) { m.mas("raices", mat(x, ola(x) - 0.05, cara - 0.1, x, [1.5, 1.2, 1.3])); m.mas("copa", mat(x, ola(x) + 0.2, 4.6, x, 0.85, 0, 0.05 * Math.cos(x * 0.2 - t * 9)), VERDES[Math.abs(Math.round(x)) % 5]); }
+    for (let i = -6; i <= 6; i++) { const x = i * 4; if (Math.abs(x) < 15) continue; for (const [y, g, c] of [[-4.2, 0.6, "#3a7fb0"], [-7.4, 0.85, "#b5643a"]] as const) m.mas("tubo", mat(x, y + ola(x), cara + 0.05, 0, [1.02, g, g], 0, Math.atan((ola(x + 2) - ola(x - 2)) / 4)), c); }
+    m.cimiento(s, 0, 4, 15, false);
     m.torre({ hueso: [0, 24], a: 9, curva: 0 });
     const k = viaje(t / 2.4);
-    const v = mira(mas([lerp(9, 4, k), lerp(-3, 2, k), 50], pulso(T, 0.1)), [0, -1.5, 0], 52, { ...DIA, sol: [-158, 40], r: 60, centro: [0, 0, 0], cerca: 1 });
+    const v = mira(mas([lerp(12, 5, k), lerp(4, 9, k), lerp(84, 78, k)], pulso(T, 0.1)), [0, 2.5, 0], 52, { ...DIA, sol: [-168, 36], r: 52, centro: [0, 2, 0], cerca: 1 });
     // las ondas, desde lo hondo
-    for (let n = 0; n < 4; n++) { const r = 6 + ((n * 9 + t * 22) % 36); const f = Math.sin((Math.PI * (r - 6)) / 36); for (let a = 0; a < 26; a++) { const g = Math.PI * (0.06 + (a / 26) * 0.88); const q = (h: number): P3 => [Math.cos(h) * r, -36 + Math.sin(h) * r, 9.4]; const [p, w] = [q(g), q(g + 0.085)]; if (p[1] > -5.3 || f < 0.1) continue; m.mas("brasa", tiende(p, w, 0.34 * f), FUERZA); if (a % 3 === 0) m.resplandor(v, p, 6, "#ff9a1e", 0.35 * f); } }
+    for (let n = 0; n < 4; n++) { const r = 8 + ((n * 9 + t * 22) % 36); const f = Math.sin((Math.PI * (r - 8)) / 36); for (let a = 0; a < 26; a++) { const g = Math.PI * (0.06 + (a / 26) * 0.88); const q = (h: number): P3 => [Math.cos(h) * r, -40 + Math.sin(h) * r, 9.6]; const [p, w] = [q(g), q(g + 0.085)]; if (p[1] > -6.4 || f < 0.1) continue; m.mas("brasa", tiende(p, w, 0.3 * f), FUERZA); if (a % 3 === 0) m.resplandor(v, p, 6, "#ff9a1e", 0.35 * f); } }
     return v;
   },
   // el esqueleto: el empujón sube de piso en piso y las columnas lo reparten
@@ -231,9 +295,9 @@ export const VISTAS: Vistas<Edificio> = {
     // abajo nadie se cae; en la calle, sí
     for (const [i, x, g, r] of [[6, -6, "pie", 0.3], [16, -2.6, "piensa", -0.2], [9, 3.2, "celebra", -0.3]] as const) m.gente({ i, x, y: 0.4, z: 7.2, ry: r, gesto: g }, T);
     for (const [i, x] of [[4, -14.8], [11, 15.3], [10, 17.4]] as const) m.gente({ i, x: x + s, y: 0.32, z: 7, ry: x < 0 ? 0.5 : -0.5, gesto: "equilibra" }, T + i);
-    m.mas("auto1", mat(-19 + s, 0.32, 6, Math.PI / 2), "#2f6fe0"); m.mas("auto0", mat(22 + s, 0.32, 6, -Math.PI / 2), "#f3eedd");
+    m.mas("auto1", mat(-19 + s, 0.32, 4.4, Math.PI / 2), "#2f6fe0"); m.mas("auto0", mat(22 + s, 0.32, 4.4, -Math.PI / 2), "#f3eedd");
     const k = viaje(t / 2.5);
-    const v = mira(mas([lerp(-11, -7.5, k), lerp(1.2, 0.2, k), lerp(27, 23.5, k)], pulso(T, 0.04)), [lerp(-3.2, -2, k), -1, 0], 50, { ...DIA, sol: [-160, 30], expo: 1.1, r: 30, centro: [0, -1, 4], cerca: 0.5 });
+    const v = mira(mas([lerp(-11.5, -9.5, k), lerp(1.4, 0.6, k), lerp(32, 29, k)], pulso(T, 0.04)), [lerp(-7.6, -6.6, k), -0.8, 0], 50, { ...DIA, sol: [-164, 32], expo: 1.1, r: 30, centro: [0, -1, 4], cerca: 0.5 });
     const d = Math.sign(sismo(T + 0.05) - sismo(T - 0.05)) || 1;
     for (const x of [-16.5, -5.5, 5.5, 16.5]) { m.mas("flecha", mat(x + s + d * 0.6, -6.6, 10.5, 0, [1, 1.3, 1], 0, d > 0 ? Math.PI / 2 : -Math.PI / 2), FUERZA); m.resplandor(v, [x + s, -6.6, 11], 5, "#ff9a1e", 0.3); }
     return v;
@@ -241,14 +305,22 @@ export const VISTAS: Vistas<Edificio> = {
   // un aislador por dentro: goma, acero y un corazón de plomo
   capas: ({ m, t, T }) => {
     const s = 0.34 * Math.sin((t * 2 * Math.PI) / 1.7);
-    m.mas("losa", mat(s, -0.3, 0, 0, [5, 0.6, 5]), "#c4bba9"); m.mas("losa", mat(s, -0.9, -1, 0, [40, 0.6, 30]), "#a8adb2");
-    m.mas("losa", mat(0, 1.55, 0, 0, [1.9, 1.1, 1.9]), m.color); m.mas("losa", mat(0, 2.4, -2, 0, [30, 0.7, 24]), "#eee4d0");
+    m.mas("bloque", mat(s, -0.31, 0, 0, [2.3, 0.62, 2.3]), "#d6c9b2"); m.mas("bloque", mat(s, -0.9, -6, 0, [40, 0.56, 34]), "#bdb19c");
+    for (const q of [-1, 1]) m.mas("losa", mat(s, -0.12, q * 1.155, 0, [2.3, 0.1, 0.01]), "#ffc024");
+    m.mas("bloque", mat(0, 1.3, 0, 0, [1.9, 0.6, 1.9]), "#e6d8bd"); m.mas("losa", mat(0, 1.12, 0, 0, [1.92, 0.12, 1.92]), m.color);
+    m.mas("bloque", mat(0, 2, -6, 0, [30, 0.8, 34]), "#dccdb0");
+    // las vigas de la torre, un tubo y las lámparas del sótano
+    for (const a of [-1, 1]) m.mas("losa", mat(a * 1.9, 1.5, -6, 0, [0.3, 0.3, 34]), m.color); m.mas("losa", mat(0, 1.5, -1.9, 0, [30, 0.3, 0.3]), m.color);
+    for (let i = 0; i < 4; i++) m.mas("guia", mat(1.1 - i * 0.1, 1.575, -1 - i * 3.2, 0, [0.9, 0.05, 0.14]), "#ffe7b8");
     m.mas("aislador_c", sesga(s, 0, 0, -s), "#ffc53a");
-    for (let i = 1; i < 6; i++) for (const q of [-1, 1]) { const [x, z] = [q * (2.6 + (i % 2) * 1.6), -i * 3.4]; m.mas("losa", mat(s + x, -0.3, z, 0, [1.9, 0.6, 1.9]), "#c4bba9"); m.mas("aislador", sesga(s + x, 0, z, -s), "#ffc53a"); m.mas("losa", mat(x, 1.55, z, 0, [1.5, 1.1, 1.5]), m.color); m.mas("lampara", mat(x * 0.5, 2.9, z + 1), "#ffc53a"); }
-    m.mas("losa", mat(0, 0.6, -21, 0, [40, 4, 0.4]), "#8d9399");
-    m.gente({ i: 16, x: -1.7 + s, y: -0.6, z: -1.9, ry: 0.7, gesto: "sorpresa", hacia: [0.5, -0.4] }, T);
+    for (let i = 1; i < 6; i++) for (const q of [-1, 1]) { const [x, z] = [q * (2.6 + (i % 2) * 1.6), -i * 3.4]; m.mas("bloque", mat(s + x, -0.31, z, 0, [2, 0.62, 2]), "#cfc2ab"); m.mas("aislador", sesga(s + x, 0, z, -s), "#ffc53a"); m.mas("bloque", mat(x, 1.3, z, 0, [1.6, 0.6, 1.6]), "#e6d8bd"); }
+    for (const y of [1.6, 1.25]) m.mas("tubo", mat(0, y, -18.6, 0, [5, 0.13, 0.13]), y > 1.5 ? "#c9502c" : "#3a7fb0");
+    m.mas("bloque", mat(0, 0.6, -21, 0, [40, 4, 0.4]), "#b3a78f");
+    // en cada extremo se sacude el polvo que traía encima
+    for (let n = 0; n < 3; n++) { const d = t - 0.42 - n * 0.85; m.polvo(d, [0, 0.12, 0.62], 10, 0.3, "#d9c7a6", n * 17, 0.8); for (let i = 0; i < 9; i++) { const y = 0.95 - 4.9 * d * d * 0.7; if (d > 0 && y > 0.05) m.mas("cascote", mat((azar(i, n) - 0.5) * 1.3, y - azar(i, n + 3) * 0.1, 0.62 + azar(i, n + 7) * 0.25, i + d * 6, 0.006 + 0.012 * azar(i, n + 9)), "#c9b48c"); } }
+    m.gente({ i: 21, x: -1.35 + s, y: -0.62, z: -2.1, ry: 0.7, gesto: "sorpresa", hacia: [0.5, -0.4] }, T);
     const k = viaje(t / 2.5);
-    const v = mira(mas([lerp(1.5, 1.05, k), lerp(1.05, 0.8, k), lerp(3, 2.55, k)], pulso(T, 0.006)), [-0.04, 0.52, 0], 44, { hora: 0.8, expo: 1.55, sol: [150, 24], r: 5, centro: [0, 0.4, 0], cerca: 0.05, foco: [2.7, 5] });
+    const v = mira(mas([lerp(1.9, 1.35, k), lerp(1.25, 0.98, k), lerp(3.7, 3.15, k)], pulso(T, 0.006)), [-0.1, 0.5, 0], 46, { hora: 0.8, expo: 1.55, sol: [150, 24], r: 5, centro: [0, 0.4, 0], cerca: 0.05, foco: [3.3, 5] });
     m.resplandor(v, [s * 0.5 + 0.06, 0.5, 0.2], 0.9, "#ffb04a", 0.25 + 0.2 * Math.abs(Math.sin((t * 2 * Math.PI) / 1.7)));
     return v;
   },
@@ -260,6 +332,9 @@ export const VISTAS: Vistas<Edificio> = {
     const pon = (id: string, q: THREE.Matrix4, c?: string) => m.mas(id, M.clone().multiply(q), c);
     // los cuatro pisos de arriba, cortados
     for (const y of [-4.2, 9.6]) pon("losa", mat(0, y, -2, 0, [17, 0.5, 14]), "#eee4d0");
+    // el techo, con sus vigas y sus luces
+    for (const z of [-7, -4.6, -0.2, 2.2, 4.6]) pon("losa", mat(0, 9.15, z, 0, [16, 0.45, 0.34]), m.color); for (const x0 of [-5.4, 5.4]) pon("losa", mat(x0, 9.1, -2, 0, [0.34, 0.5, 13.8]), m.color);
+    for (const x0 of [-3.2, 3.2]) for (const z of [-5.8, 1, 3.4]) pon("guia", mat(x0, 9.25, z, 0, [2.6, 0.08, 0.3]), "#ffe7b8");
     for (const s of [-1, 1]) { pon("losa", mat(s * 7.9, 2.7, -2, 0, [0.9, 13.4, 0.9]), m.color); pon("losa", mat(s * 7.9, 2.7, -8, 0, [0.9, 13.4, 0.9]), m.color); pon("losa", mat(s * 2.7, 2.7, -8.4, 0, [0.5, 13.4, 0.5]), m.color); viga2(m, P(s * 7.9, 9.2, -8.2), P(s * 2.7, -3.9, -8.2)); }
     for (const y of [0.4, 5]) pon("losa", mat(0, y, -8.4, 0, [16, 0.4, 0.4]), m.color);
     const x = -1.5 * w;
@@ -272,7 +347,7 @@ export const VISTAS: Vistas<Edificio> = {
     pon("balcon", mat(0, -3.5, 3.4), undefined);
     for (const [i, px, g, r] of [[6, -2.5, "senala", 2.6], [16, -0.6, "sorpresa", 3.3], [10, 1.5, "celebra", 2.9], [4, 3, "sorpresa", 3.6]] as const) m.gente({ i, x: px, y: -3.5, z: 3.3, ry: r, gesto: g, hacia: [0.3, 0.6], en: M }, T);
     const k = viaje(t / 2.5);
-    const v = mira(mas([lerp(-2.6, -1.2, k), A0 + lerp(-0.4, 0.4, k), lerp(18.5, 16.5, k)], pulso(T, 0.03)), [0.45 * w, A0 + 1.7, -2], 56, { hora: 0.95, expo: 1.1, sol: [-150, 24], r: 20, centro: [0, A0, 0], cerca: 0.3 });
+    const v = mira(mas([lerp(-2.6, -1.2, k), A0 + lerp(-0.4, 0.4, k), lerp(18.5, 16.5, k)], pulso(T, 0.03)), [0.45 * w, A0 + 0.9, -2], 56, { hora: 0.95, expo: 1.1, sol: [-150, 24], r: 20, centro: [0, A0, 0], cerca: 0.3 });
     m.resplandor(v, P(c[0], c[1], c[2] + 2.6), 7, "#ffb04a", 0.22);
     return v;
   },
@@ -301,7 +376,7 @@ export const VISTAS: Vistas<Edificio> = {
   grietas: ({ m, t, T }) => {
     const s = sismo(T * 1.4);
     m.ladrillo(-24, 18, 0.6 + 0.4 * Math.abs(s), 0, T);
-    m.calle(T);
+    m.calle(T, true, false);
     // la grieta corre en zigzag por las juntas
     for (const [r, x0, y0] of [[0, -21.5, 3.2], [1, -25.2, 5.4], [2, -22.6, 8]] as const) {
       let p: P3 = [x0, y0, 18.16];
@@ -315,7 +390,7 @@ export const VISTAS: Vistas<Edificio> = {
   },
   derrumbe: ({ m, t, T }) => {
     m.ladrillo(-24, 18, 1, t + 0.1, T);
-    m.calle(T);
+    m.calle(T, true, false);
     for (let i = 0; i < 5; i++) m.polvo(t - 0.35 - i * 0.14, [-30 + i * 3, 1, 21], 46, 5.4, "#d9c9b2", i * 31, 2.4);
     m.torre({ curva: 2 * mece(T) });
     const k = viaje(t / 2);

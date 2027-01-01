@@ -4,7 +4,7 @@
 
 ## Abrir
 
-Adentro se siente como un barco. Y desde la calle se ve cómo se mece. Pero moverse es lo que lo salva. Algunos se corren hasta 60 centímetros. Por eso llevan una junta vacía alrededor.
+Adentro se siente como un barco. Y desde la calle se ve cómo se mece. Pero moverse es lo que lo salva. Algunos se corren hasta 60 centímetros. Ahí caben dos zapatos en fila. Por eso llevan una junta vacía alrededor.
 
 ## Funciona
 

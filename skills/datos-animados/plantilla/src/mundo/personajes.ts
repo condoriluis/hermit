@@ -10,16 +10,16 @@ import { bola, caja, cilindro, Pieza, tubo, type P3, type Pinta } from "./motor.
 import type { Cara, Gesto, Quien } from "./plan.ts";
 
 
-const ROPA: Pinta = { c: "#ffffff", z: 1, r: 0.82 };
-const PAN: Pinta = { c: "#ffffff", z: 2, r: 0.86 };
-const PIEL: Pinta = { c: "#ffffff", z: 3, r: 0.55 };
-const PELO: Pinta = { c: "#ffffff", z: 4, r: 0.7 };
+export const ROPA: Pinta = { c: "#ffffff", z: 1, r: 0.82 };
+export const PAN: Pinta = { c: "#ffffff", z: 2, r: 0.86 };
+export const PIEL: Pinta = { c: "#ffffff", z: 3, r: 0.55 };
+export const PELO: Pinta = { c: "#ffffff", z: 4, r: 0.7 };
 const TINTA: Pinta = { c: "#1a1418", r: 0.28 };
 
 /** La cabeza: ancha de mejillas y plana por delante. `frente`, dónde queda la piel en ese punto de la cara. */
 const [RX, RY, RZ] = [0.205, 0.222, 0.19];
 const mejilla = (y: number) => 1 + 0.07 * suave(0.35, -0.35, y) - 0.2 * suave(-0.5, -1, y);
-const frente = (x: number, y: number) => RZ * Math.sqrt(Math.max(0, 1 - (x / (RX * mejilla(y / RY))) ** 2 - (y / RY) ** 2));
+export const frente = (x: number, y: number) => RZ * Math.sqrt(Math.max(0, 1 - (x / (RX * mejilla(y / RY))) ** 2 - (y / RY) ** 2));
 const sobre = (x: number, y: number, sale = 0): P3 => [x, y, frente(x, y) + sale];
 
 function cabeza(): THREE.BufferGeometry {
@@ -41,7 +41,7 @@ const PEINADOS: ((p: Pieza) => void)[] = [
   (p) => { for (let i = 0; i < 46; i++) { const a = i * 2.4; const y = 1 - (i / 45) * 1.15; const r = Math.sqrt(Math.max(0, 1 - y * y)); const z = Math.sin(a) * r; if (z > 0.35 && y < 0.55) continue; p.pon(bola(0.072, 9, 7), { ...PELO, ao: () => 0.84 + azar(i, 3) * 0.3 }, [Math.cos(a) * r * 0.205, y * 0.215 + 0.02, z * 0.19 - 0.02]); } }, // rizos
 ];
 /** El pelo que envuelve la cabeza por detrás y deja libre la cara. `baja`: hasta dónde llega por la nuca. */
-function casco(p: Pieza, baja: number, gordo: number) {
+export function casco(p: Pieza, baja: number, gordo: number) {
   const g = bola(1, 34, 26);
   const q = g.attributes.position;
   for (let i = 0; i < q.count; i++) {
@@ -133,7 +133,7 @@ function abanico(): THREE.BufferGeometry {
 
 /** Dónde queda la palanca del interruptor de quien la mueve: a su lado, y lo que sube y baja. */
 export const PALANCA = { x: 0.34, y: 1.16, z: 0.36, l: 0.13 };
-const MAX = 48;
+export const MAX = 48;
 const CARAS: Cara[] = ["normal", "feliz", "sorpresa", "preocupa", "calor", "cierra"];
 /** Los modelos, una vez. */
 export function montaPersonajes(m: Elenco) {
@@ -218,17 +218,19 @@ function posa(q: Quien, t: number): Pose {
 }
 
 const CUELLO: P3 = [0, 1.19, -0.004];
-/** Pone a uno. Quién es (su ropa, su piel, su pelo) sale de su número. */
-export function ponPersonaje(m: Elenco, q: Quien, t: number) {
+/** Pone a uno y devuelve dónde le quedan el tronco y la cabeza. Quién es (su ropa, su piel, su pelo) sale de su número, o de `viste`. */
+export function ponPersonaje(m: Elenco, q: Quien, t: number): { tronco: THREE.Matrix4; cabeza?: THREE.Matrix4 } {
   const p = posa(q, t);
   const e = (l: string[], k: number) => l[Math.floor(azar(q.i, k) * l.length) % l.length];
-  const tintes = [ROPAS[q.i % ROPAS.length], e(PANTALONES, 51), e(PIELES, 52), e(PELOS, 53)];
+  const tintes = q.viste?.tintes ?? [ROPAS[q.i % ROPAS.length], e(PANTALONES, 51), e(PIELES, 52), e(PELOS, 53)];
+  const gordo = q.viste?.ancho ?? 1;
   const raiz = new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y + p.salta * q.s, q.z), new THREE.Quaternion().setFromAxisAngle(Y, q.ry), new THREE.Vector3(q.s, q.s, q.s));
   if (q.en) raiz.premultiply(new THREE.Matrix4().fromArray(q.en.elements));
   const pon = (id: string, local: THREE.Matrix4) => { const g = m.g[`p_${id}`]; const i = g.cuantos; if (i >= g.max) return; g.pinta(i, ...(tintes as [string, string, string, string]), 0.5); g.pon(i, raiz.clone().multiply(local)); };
   const respira = 1 + 0.006 * Math.sin(t * 2.1 + q.i);
   const T = new THREE.Matrix4().makeTranslation(0, 0.74, 0).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...p.tronco))).multiply(new THREE.Matrix4().makeScale(respira, 1, respira)).multiply(new THREE.Matrix4().makeTranslation(0, -0.74, 0));
-  pon("tronco", T);
+  const pecho = gordo === 1 ? T : T.clone().multiply(new THREE.Matrix4().makeScale(gordo, 1, gordo));
+  pon("tronco", pecho);
   for (const k of [0, 1] as const) {
     const l = k ? 1 : -1;
     const [codo, mano] = junta(v3([l * HOMBRO[0], HOMBRO[1], HOMBRO[2]]), v3(p.manos[k]), BRAZO, ANTE, v3(p.codos[k]));
@@ -243,11 +245,12 @@ export function ponPersonaje(m: Elenco, q: Quien, t: number) {
     pon("muslo", tiende(v3([l * CADERA[0], CADERA[1], CADERA[2]]), rodilla));
     pon("pierna", tiende(rodilla, tobillo, l * 0.16));
   }
-  if (q.sin?.includes("cabeza")) return;
+  if (q.sin?.includes("cabeza")) return { tronco: raiz.clone().multiply(pecho) };
   const C = T.clone().multiply(new THREE.Matrix4().makeTranslation(...CUELLO)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(p.cabeza[0], p.cabeza[1], p.cabeza[2], "YXZ"))).multiply(new THREE.Matrix4().makeTranslation(0, 0.262, 0.014)).multiply(new THREE.Matrix4().makeScale(1.12, 1.12, 1.12));
   pon("cabeza", C);
-  pon(`pelo${Math.floor(azar(q.i, 54) * PEINADOS.length) % PEINADOS.length}`, C);
+  pon(`pelo${q.viste?.pelo ?? Math.floor(azar(q.i, 54) * PEINADOS.length) % PEINADOS.length}`, C);
   pon(`cara_${p.cara}`, C);
+  return { tronco: raiz.clone().multiply(pecho), cabeza: raiz.clone().multiply(C) };
 }
 /** Lo que mide de alto, hasta el pelo. */
 export const ALTO = 1.76;
