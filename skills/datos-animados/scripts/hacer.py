@@ -65,7 +65,8 @@ MUSICAS = ("public/musica.mp3", "musica.mp3", "public/musica.wav")
 # Cómo se ve cada aspecto, para la portada con IA.
 MUNDO = {"noche": "a deep navy night background with a subtle dot grid, one glowing orange bar among grey-blue ones, bold grotesque lettering",
          "papel": "a pale sage paper background, one plum bar among soft grey ones, a thin rule, bold serif lettering",
-         "vivo": "a flat warm yellow background, one royal blue bar among darker yellow ones, chunky black lettering"}
+         "vivo": "a flat warm yellow background, one royal blue bar among darker yellow ones, chunky black lettering",
+         "mundo": "a bright 3D miniature of a {lugar} seen from above, with rows of identical everyday objects and a giant golden number standing among them, chunky cream lettering"}
 
 
 def quietos(tramos: list, guion: list[str]) -> list[str]:
@@ -224,7 +225,7 @@ def portada(raiz: Path, doc: dict, edicion: dict, ia: Path | None) -> Path:
     aspecto = doc.get("aspecto", "noche")
     guardar_json(ficha, {"version": 1, "de": "datos-animados", "propuesto": edicion["portada"]["titulo"],
                          "fuente": f"public/assets/datos/fonts/{letras.ARCHIVO[letras.TITULAR[aspecto]]}",
-                         "color": {"noche": "#f1f5fb", "papel": "#1c2320", "vivo": "#16130a"}[aspecto]})
+                         "color": {"noche": "#f1f5fb", "papel": "#1c2320", "vivo": "#16130a", "mundo": "#fffaf0"}[aspecto]})
     if vertical:
         subprocess.run(["node", str(BASE / "portada.mjs"), str(raiz / "out" / f"{nombre_de(raiz)}.mp4"), str(png)], check=True)
     return png
@@ -277,7 +278,8 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     if not voz:
         sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
     aspecto = doc.get("aspecto", "noche")
-    ia = pedir_portada(raiz, con, doc["portada_titulo"], f"flat data-visualization poster, {MUNDO[aspecto]}",
+    ia = pedir_portada(raiz, con, doc["portada_titulo"], ("" if aspecto == "mundo" else "flat data-visualization poster, ")
+                       + MUNDO[aspecto].replace("{lugar}", {"puerto": "harbor town", "ciudad": "city avenue", "campo": "countryside"}.get(doc.get("lugar"), "")),
                        tramos[0][0]["titulo"] or tramos[0][0].get("texto", ""), horizontal=ancho > alto,
                        idioma=doc.get("idioma", "es-419"))
     total = duracion(voz) + RESPIRO

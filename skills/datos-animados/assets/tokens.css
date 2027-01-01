@@ -1,8 +1,8 @@
 /* ==========================================================================
    DATOS ANIMADOS — tokens y piezas del estilo
-   Tres aspectos, elegidos por el tema (SKILL.md): `noche` (ciencia, tecnología,
-   espacio), `papel` (historia, sociedad, economía) y `vivo` (deporte, comida,
-   vida diaria). Los tres colores de los protagonistas (--c0, --c1, --c2) se
+   Cuatro aspectos, elegidos por el tema (SKILL.md): `noche` (ciencia, tecnología,
+   espacio), `papel` (historia, sociedad, economía), `vivo` (deporte, comida, vida
+   diaria) y `mundo` (ciudades, dinero, casa: un lugar en 3D, `src/mundo/`). Los tres colores de los protagonistas (--c0, --c1, --c2) se
    distinguen entre sí y del fondo también con daltonismo: si cambias uno, vuelve
    a comprobar los tres juntos. Lo demás va en el neutro.
    Las fuentes las copia nuevo.py de video-base a public/assets/datos/fonts. Las
@@ -45,6 +45,17 @@
   --titular: "Datos Archivo Black", sans-serif; --peso: 400;
 }
 
+.da-marco[data-aspecto="mundo"] {
+  --fondo: #101623; --tinta: #fffaf0; --tinta2: #dfe4ec;
+  --c0: #ffc21f; --c1: #3b9bff; --c2: #ff6a4d;
+  --neutro: #8c98ad; --neutro2: #66728a;
+  --raya: #3a465c; --eje: #b3bfd1; --tierra: #33405a;
+  --clase0: #6b5a2a; --clase1: #94792a; --clase2: #c39a26; --clase3: #ffc21f; --clase4: #ffe7a3;
+  --div0: #3b9bff; --div1: #3a6fae; --div2: #8792a6; --div3: #b9604c; --div4: #ff6a4d;
+  --pie: #10131c; --pie-tinta: #fffaf0; --dicha: #ffc21f;
+  --titular: "Datos Archivo Black", sans-serif; --peso: 400;
+}
+
 .da-marco { background: var(--fondo); color: var(--tinta); }
 .da-cuadro { position: relative; overflow: hidden; font-family: "Datos Inter", sans-serif; font-weight: 600; }
 .da-fondo { position: absolute; inset: 0; background: var(--fondo); }
@@ -78,3 +89,25 @@
 .da-avance { position: absolute; left: 0; top: 0; height: 10px; background: var(--c0); }
 
 .da-portada { position: absolute; display: flex; align-items: center; line-height: 0.98; letter-spacing: -0.02em; white-space: nowrap; }
+
+/* ---------- El mundo ----------
+   El lugar llena el cuadro y los textos van encima. Cada uno trae su propio fondo oscuro: se lee igual sobre una nube, el
+   mar o una ventana encendida. */
+.da-escena, .da-escena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Una sombra suave donde van los textos: arriba en vertical, a la izquierda en horizontal. */
+.da-escena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(10, 14, 24, .62), rgba(10, 14, 24, .46) 23%, transparent 38%); }
+.da-ancha::after { background: linear-gradient(90deg, rgba(10, 14, 24, .66), rgba(10, 14, 24, .4) 24%, transparent 40%); }
+.da-velada canvas { filter: blur(9px) brightness(.62); transform: scale(1.03); }
+.da-velada::after { background: rgba(12, 17, 30, .6); }
+.da-marco[data-aspecto="mundo"] :is(.da-titulo, .da-tarjeta-1, .da-tarjeta-2, .da-unidad, .da-nota, .da-escala, .da-portada) { color: var(--tinta); text-shadow: 0 2px 0 #10131c, 0 0 14px rgba(10, 13, 22, .75), 0 6px 30px rgba(10, 13, 22, .7); }
+.da-marco[data-aspecto="mundo"] .da-unidad { color: var(--tinta2); }
+.da-escala { position: absolute; line-height: 1.2; }
+.da-marco[data-aspecto="mundo"] :is(.da-escala, .da-fuente) { box-sizing: border-box; }
+.da-marco[data-aspecto="mundo"] .da-escala { color: var(--dicha); text-shadow: none; padding: 1px 14px 3px; margin-left: -14px; background: rgba(16, 19, 28, .8); }
+.da-marco[data-aspecto="mundo"] .da-fuente { color: #f3f5f9; padding: 6px 14px; margin: -6px 0 0 -14px; background: rgba(16, 19, 28, .72); }
+.da-marco[data-aspecto="mundo"] .da-tarjeta-1 { letter-spacing: -.01em; }
+.da-marco[data-aspecto="mundo"] .da-karaoke { background: none; }
+.da-marco[data-aspecto="mundo"] .da-karaoke .w { background: var(--pie); box-shadow: 0 0 0 14px var(--pie); }
+.da-rotulo { position: absolute; transform: translateX(-50%); box-sizing: border-box; padding: 8px 12px 0; text-align: center; white-space: nowrap; background: var(--pie); color: var(--pie-tinta); border-top: 8px solid; }
+.da-rotulo-nombre { font-size: 36px; line-height: 1.2; }
+.da-rotulo-cifra { font: 400 44px/1.15 "Datos Archivo Black", sans-serif; font-variant-numeric: tabular-nums; }

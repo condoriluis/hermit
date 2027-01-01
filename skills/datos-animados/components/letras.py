@@ -11,7 +11,7 @@ import medidas  # noqa: E402
 from medidas import MINIMA, tabla  # noqa: E402
 
 # La letra de los titulares de cada aspecto, por su nombre en anchos.json; y el de `EM` de declaracion.py para su caja.
-TITULAR = {"noche": "archivo-var", "papel": "newsreader", "vivo": "archivo"}
+TITULAR = {"noche": "archivo-var", "papel": "newsreader", "vivo": "archivo", "mundo": "archivo"}
 EM = {"archivo-var": "Archivo mixta", "newsreader": "Newsreader mixta", "archivo": "Archivo Black mixta", "inter-700": "Inter mixta"}
 ARCHIVO = {"archivo-var": "Archivo-Bold.ttf", "newsreader": "Newsreader-Bold.ttf", "archivo": "ArchivoBlack-Regular.ttf",
            "inter-700": "Inter-SemiBold.ttf"}
@@ -35,9 +35,33 @@ def cabe(texto: str, ancho: float, tam: int, fuente: str, renglones: int, minima
     return medidas.cabe(texto, ancho, tam, fuente, renglones, minima, JUNTAS.get(fuente, 0))
 
 
+def justo(texto: str, hueco: tuple[int, int, int], fuente: str) -> int:
+    """Lo más angosto que puede ser un texto con los mismos renglones que en su hueco, con algo de aire."""
+    ancho, tam, _ = hueco
+    parte = lambda w: medidas.parte(texto, w, tam, fuente, JUNTAS.get(fuente, 0))
+    n = len(parte(ancho))
+    w = next((w for w in range(ancho, 0, -10) if len(parte(w - 10)) > n or any(medidas.mide(r, tam, fuente) > w - 10 for r in parte(w - 10))), ancho)
+    return min(ancho, w + 10)
+
+
+def firme(texto: str, hueco: tuple[int, int, int], fuente: str, minima: float) -> int:
+    """El ancho con el que el navegador parte un título en los renglones que aquí se midieron, aunque mida unos píxeles más o
+    menos: lejos de donde entraría uno de menos, y con aire para que no le salga uno de más."""
+    tam, lineas, _ = cabe(texto, hueco[0], hueco[1], fuente, hueco[2], minima)
+    ancho = hueco[0]
+    junta = JUNTAS.get(fuente, 0)
+    menor = next((w for w in range(ancho, 0, -2) if len(medidas.parte(texto, w - 2, tam, fuente, junta)) > len(lineas)), ancho)
+    return max(menor + 12, (menor + ancho) // 2)
+
+
 # Los huecos: (ancho, letra, renglones). En vertical la columna es de 840 px: a la derecha van los botones de las redes.
 def hueco_titulo(vertical: bool, reloj: bool) -> tuple[int, int, int]:
     return ((520, 60, 3) if reloj else (840, 80, 2)) if vertical else (500, 76, 4)
+
+
+def hueco_paisaje(vertical: bool) -> tuple[int, int, int]:
+    """El título sobre un paisaje (aspecto mundo): no hay nada más que leer."""
+    return (840, 116, 4) if vertical else (900, 120, 3)
 
 
 def minima_titulo(vertical: bool, reloj: bool) -> float:

@@ -300,7 +300,8 @@ const ciudad: Sitio = {
 
 /* ---------- el campo ---------- */
 const lomas = (x: number, z: number) => {
-  const d = Math.max(Math.abs(x) - 150, -z - 150, 0);
+  // Llano hasta donde llegan las siembras, que van planas encima.
+  const d = Math.max(Math.abs(x) - 178, -z - 178, 0);
   const cresta = 1 - Math.abs(fbm(x / 620 + 3, z / 620 + 8, 3) * 2 - 1);
   return 46 * suave(0, 340, d) * (0.35 + 1.1 * fbm(x / 190 + 5, z / 190 + 1, 3)) + 420 * suave(420, 1500, d) * cresta ** 1.5;
 };
