@@ -1,3 +1,5 @@
+import { heredocs, sinDatos } from '../../shared/heredocs.ts'
+import { nombreDeTexto } from './legible.ts'
 import { textos } from './textos/index'
 import { accionesDe, deAccion, enPalabras, rutasDeCambio, sinMcp, toolSummary, type Item } from './items'
 
@@ -20,11 +22,60 @@ function legible(v: unknown): string {
   return v.trim()
 }
 
+/** Un archivo de datos del video en una herramienta. `text` va vacío si solo se sabe un trozo. */
+export type DeDatos = { ruta: string; text: string }
+
+/** En un video (`enVideo`), todo `.json` es suyo; en otro hilo, solo el que se llama como uno de una etapa. */
+const esDeDatos = (ruta: unknown, enVideo: boolean): ruta is string =>
+  typeof ruta === 'string' && /\.json$/i.test(ruta) && (enVideo || !!nombreDeTexto(ruta.replaceAll('\\', '/')))
+
+/**
+ * Los archivos de datos que escribe una herramienta: con «Ver todo» se leen como en su etapa (`DatosLegibles.tsx`), no en
+ * crudo. De uno que solo se retoca no se sabe el resto: basta con decir que está guardado.
+ */
+export function datosEscritos(name: string, input: any, enVideo = false): DeDatos[] {
+  const texto = (x: unknown) => (typeof x === 'string' ? x : '')
+  const todos: DeDatos[] =
+    name === 'Write'
+      ? [{ ruta: input?.file_path, text: texto(input?.content) }]
+      : name === 'Edit' || name === 'MultiEdit'
+        ? Array.isArray(input?.changes)
+          ? input.changes.map((c: any) => ({
+              ruta: c?.path,
+              text: (c?.kind?.type ?? c?.kind) === 'add' ? texto(c?.diff) : ''
+            }))
+          : [{ ruta: input?.file_path, text: '' }]
+        : name === 'Bash' || name === 'PowerShell'
+          ? heredocs(texto(input?.command)).map((h) => ({ ruta: h.path, text: h.text }))
+          : []
+  return todos.filter((d) => esDeDatos(d.ruta, enVideo))
+}
+
+/**
+ * Lo que devolvió una herramienta, si es un archivo de datos del video: `Read`, `cat`, lo que encontró `Grep`. En un video,
+ * también lo que una consola saca en JSON sin decir de dónde.
+ */
+export function datosLeidos(name: string, input: any, salida: string, enVideo = false): DeDatos | undefined {
+  if (!/"[^"\n]+"\s*:/.test(salida)) return
+  const nombrados = [
+    input?.file_path,
+    input?.path,
+    ...(String(input?.command ?? '').match(/[^\s"'`<>|;&()=]+\.json\b/gi) ?? []),
+    /^(\S+\.json):/im.exec(salida)?.[1]
+  ]
+  // `Read` numera los renglones.
+  const text = salida.replace(/^ *\d+[\t→]/gm, '').trim()
+  const entero = /^[[{]/.test(text) && !input?.offset
+  const ruta = nombrados.find((r) => esDeDatos(r, enVideo))
+  if (ruta) return { ruta, text: entero ? text : '' }
+  return enVideo && entero && /^(Bash|PowerShell)$/.test(name) ? { ruta: '', text } : undefined
+}
+
 const TOPE_VALOR = 400
 const corto = (t: string) => (t.length > TOPE_VALOR ? `${t.slice(0, TOPE_VALOR).trimEnd()}…` : t)
 
 /** Lo que se le pidió a una herramienta, con etiquetas. Una ruta de dentro de `carpeta` se dice desde ella. */
-export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
+export function camposDe(name: string, input: unknown, carpeta = '', enVideo = false): Campo[] {
   if (!input || typeof input !== 'object') return []
   const i = input as Record<string, unknown>
   const t = textos('chat')
@@ -61,7 +112,11 @@ export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
   const campos: Campo[] = []
   // Los que se entienden solos, de las herramientas de los agentes y de las de Hermit. Los demás, en «Ver todo».
   const etiquetas: Record<string, string> = t.campos
-  for (const [campo, v] of Object.entries(i)) {
+  const conDatos = datosEscritos(name, input, enVideo).length > 0
+  for (const [campo, crudo] of Object.entries(i)) {
+    // Lo que lleva un archivo de datos se lee en «Ver todo».
+    if (conDatos && /^(content|old_string|new_string)$/.test(campo)) continue
+    const v = campo === 'command' && typeof crudo === 'string' ? sinDatos(crudo) : crudo
     const nombre = Object.hasOwn(etiquetas, campo) ? etiquetas[campo] : desconocida ? enPalabras(campo) : ''
     const valor = decir(v)
     // Los adaptadores ponen la ruta también como `file_path`: se dice una vez.

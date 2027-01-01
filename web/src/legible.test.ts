@@ -275,3 +275,30 @@ test('las pestañas dicen lo que hay, no cómo se llama el archivo', () => {
   }
   assert.equal(nombreDeTexto('constructor.json'), undefined)
 })
+
+test('una foto que ilustra es una foto: no lleva aviso', async (t) => {
+  const foto = { foto: 'fuentes/a.jpg', ilustra: true }
+  const dicho = ['Imagen ilustrativa', 'Imagen ilustrativa, hecha con IA', 'AI-generated image', 'La foto del puente']
+  const dato = { momentos: dicho.map((nota) => ({ palabra: 'Hola', ...foto, nota })) }
+  const v = await abrir(t, { 'momentos.json': JSON.stringify(dato) }, 'momentos.json')
+  assert.match(v.texto, /Foto/)
+  assert.doesNotMatch(v.texto, /ilustra|\bIA\b|AI-/i)
+  assert.match(v.texto, /La foto del puente/)
+})
+
+test('en una vista, las cifras van de una sola manera', () => {
+  const cuenta = (texto: string) =>
+    legible({ momentos: [{ palabra: 'x', cifra: { valor: 12500, que: texto } }] })!.secciones[0].fichas![0].titulo
+  assert.equal(cuenta('un pueblo'), (12500).toLocaleString('es-419'))
+  assert.equal(cuenta('son 84.000 vecinos'), '12.500')
+  assert.equal(cuenta('costó 12,000 pesos'), '12,500')
+  assert.equal(cuenta('de 84.000 a 12,000'), (12500).toLocaleString('es-419'))
+  assert.equal(cuenta('mide 0.500 desde 1919'), '12,500')
+})
+
+test('una tabla de muchos años empieza por unos pocos, del primero al último', async (t) => {
+  const v = await abrir(t, EJEMPLOS['datos-animados'][0], 'datos.json')
+  const anos = v.nodos.filter((n) => n.type === 'th' && n.props.scope === 'col').map((n) => String(n.props.children))
+  assert.deepEqual(anos.slice(0, 6), ['Nombre', '2000', '2006', '2012', '2018', '2024'])
+  assert.match(v.texto, /Ver todos los años/)
+})

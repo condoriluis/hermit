@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { urlSesion } from './archivos'
 import { useTextos } from './idioma'
 import {
@@ -196,35 +196,85 @@ function Fuentes({ fuentes, enlace }: { fuentes: Fuente[]; enlace?: boolean }) {
   )
 }
 
+/** De muchas columnas, cuáles se ven al principio: el nombre, la primera, la última y unas pocas entre medias. */
+const A_LA_VISTA = 5
+const algunas = (n: number) =>
+  n - 1 <= A_LA_VISTA + 2
+    ? Array.from({ length: n }, (_, k) => k)
+    : [0, ...Array.from({ length: A_LA_VISTA }, (_, k) => 1 + Math.round((k * (n - 2)) / (A_LA_VISTA - 1)))]
+
 function UnaTabla({ x }: { x: Tabla }) {
   const t = useTextos('legible')
+  const [entera, setEntera] = useState(false)
+  const pocas = algunas(x.columnas.length)
+  const caben = pocas.length === x.columnas.length
+  const ve = caben || entera ? x.columnas.map((_, k) => k) : pocas
+  // Un borde suave dice por qué lado sigue la tabla.
+  const rueda = useRef<HTMLDivElement>(null)
+  const [sigue, setSigue] = useState('')
+  const mirar = () => {
+    const el = rueda.current
+    if (!el) return
+    const falta = el.scrollWidth - el.clientWidth - el.scrollLeft
+    setSigue(falta > 1 ? 'sigue' : '')
+  }
+  useEffect(() => {
+    if (!rueda.current) return
+    const ojo = new ResizeObserver(mirar)
+    ojo.observe(rueda.current)
+    if (rueda.current.firstElementChild) ojo.observe(rueda.current.firstElementChild)
+    return () => ojo.disconnect()
+  }, [])
   return (
     <div className="legible-tabla">
       <h4>{x.titulo}</h4>
       {x.detalle && <p className="legible-detalle">{x.detalle}</p>}
-      <div className="legible-rueda" role="region" aria-label={t.tablaDesliza(x.titulo)} tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              {x.columnas.map((c) => (
-                <th key={c} scope="col">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {x.filas.map((fila, n) => (
-              <tr key={n}>
-                <th scope="row">{fila[0]}</th>
-                {fila.slice(1).map((c, k) => (
-                  <td key={k}>{c}</td>
+      <div className={`legible-marco ${sigue}`}>
+        <div
+          ref={rueda}
+          className="legible-rueda"
+          role="region"
+          aria-label={t.tablaDesliza(x.titulo)}
+          tabIndex={0}
+          onScroll={mirar}
+        >
+          <table>
+            <thead>
+              <tr>
+                {ve.map((k) => (
+                  <th key={k} scope="col">
+                    {x.columnas[k]}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {x.filas.map((fila, n) => (
+                <tr key={n}>
+                  {ve.map((k) =>
+                    k ? (
+                      <td key={k}>{fila[k]}</td>
+                    ) : (
+                      <th key={k} scope="row">
+                        {fila[k]}
+                      </th>
+                    )
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
+      {!caben && (
+        <button className="link small legible-mas" aria-expanded={entera} onClick={() => setEntera(!entera)}>
+          {entera
+            ? t.verMenos
+            : x.columnas.slice(1).every((c) => /^\d{4}$/.test(c))
+              ? t.verTodosLosAnos
+              : t.verTodasLasColumnas}
+        </button>
+      )}
       {(x.notas.length > 0 || x.huecos) && (
         <p className="legible-detalle">{[...x.notas, ...(x.huecos ? [t.faltan] : [])].join(' · ')}</p>
       )}

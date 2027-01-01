@@ -134,7 +134,7 @@ export const es = {
     creditos: 'Créditos',
     creditosAyuda: 'Se hace con clips de Google Flow: gasta créditos de tus cuentas de Google',
     duplicar: (skill: string) =>
-      `Duplicar: sale una card nueva con la misma skill${skill ? ` /${skill}` : ''}, que puedes cambiar a tu gusto en cards.json`,
+      `Duplicar: sale una card nueva con la misma skill${skill ? ` /${skill}` : ''}, que se guarda en tus cards y puedes pedirle a Hermit que cambie a tu gusto`,
     trabajando: (n: number) => `${n} trabajando`,
     sinHilos: 'Sin hilos aún'
   },

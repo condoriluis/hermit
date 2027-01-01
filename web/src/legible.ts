@@ -88,6 +88,8 @@ type Contexto = {
   fuentes: Map<string, Fuente>
   hechos: Map<string, Fuente[]>
   material: Objeto
+  /** El idioma con que se escriben las cifras. */
+  cifras: string
   /** Son escenas de gráficas: la que no dice cuál sigue con la de antes. */
   graficas: boolean
 }
@@ -102,12 +104,31 @@ const conId = (x: unknown): [string, Objeto][] =>
     ? objetos(x).map((o) => [String(o.id ?? ''), o])
     : Object.entries(objeto(x)).filter((e): e is [string, Objeto] => esObjeto(e[1]))
 
+/**
+ * Las cifras van como las escribe el idioma de la app, salvo que los textos del archivo usen el punto de miles («84.000
+ * vecinos»): esos no se tocan, y en una misma lista no puede haber dos maneras.
+ */
+function comoCuenta(dato: unknown): string {
+  const textos: string[] = []
+  const mirar = (x: unknown) => {
+    if (typeof x === 'string') !tecnico(x) && textos.push(x)
+    else if (x && typeof x === 'object') Object.values(x).forEach(mirar)
+  }
+  mirar(dato)
+  const todo = textos.join('\n')
+  const [punto, coma] = ['.', ','].map((s) =>
+    new RegExp(`(^|[^\\d.,])[1-9]\\d{0,2}(\\${s}\\d{3})+(?![\\d.,]*\\d)`, 'm').test(todo)
+  )
+  return punto === coma ? idioma() : punto ? 'de' : 'en'
+}
+
 function contexto(dato: unknown, vecinos: Vecinos): Contexto {
   const c: Contexto = {
     nombres: new Map(),
     fuentes: new Map(),
     hechos: new Map(),
     material: objeto(objeto(dato).material),
+    cifras: comoCuenta(dato),
     graficas: false
   }
   const llamar = (id: string, nombre: unknown) => {
@@ -201,7 +222,7 @@ function fuentesDe(o: Objeto, c: Contexto): Fuente[] {
 
 // Un valor, en palabras
 
-const cifra = (n: number) => n.toLocaleString(idioma(), { maximumFractionDigits: 2 })
+const cifra = (n: number, c: Contexto) => n.toLocaleString(c.cifras, { maximumFractionDigits: 2 })
 const ano = (n: number) => (n < 0 ? textos('legible').antesDeCristo(-n) : String(n))
 const conMayuscula = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 
@@ -220,12 +241,17 @@ function pais(codigo: string): string | undefined {
   return new Intl.DisplayNames([idioma()], { type: 'region', fallback: 'none' }).of(codigo)
 }
 
+/** El aviso de que una imagen solo ilustra o la hizo una IA: no se enseña, la escena dice «Foto». */
+const AVISO_DE_IMAGEN =
+  /^\W*(?:imagen|foto|image|illustrative|ai[- ]generated)\b[^.]{0,30}(?:ilustrativa|image|photo|\b(?:con|por) (?:ia|inteligencia artificial)|\b(?:with|by) ai)\W*$/i
+
 /** Un texto suelto: el nombre de un id, la palabra de una lista conocida o el texto mismo. Vacío si no es para leer. */
 function decir(clave: string, v: string, c: Contexto): string {
   const s = v.trim()
   // Las barras del gancho son sus saltos de línea en la pantalla.
   if (clave === 'gancho') return s.replace(/\s+\/\s+/g, ' ')
   if (clave === 'tags') return s
+  if (AVISO_DE_IMAGEN.test(s)) return ''
   const [id, fecha] = s.split('@')
   if (fecha !== undefined && c.nombres.has(id))
     return /^-?\d+$/.test(fecha) ? `${c.nombres.get(id)} (${ano(Number(fecha))})` : c.nombres.get(id)!
@@ -264,10 +290,10 @@ function enLinea(o: Objeto, c: Contexto, hondo: number): string {
       if (k === 'en' && typeof v === 'number') return ''
       if (k === 'donde' && o.es !== undefined) return ''
       if (k === 'tacha' && typeof v === 'string') return `${t.campos.tacha}: ${v.trim()}`
-      if (k === 'km2' && typeof v === 'number') return t.superficie(cifra(v))
+      if (k === 'km2' && typeof v === 'number') return t.superficie(cifra(v, c))
       const conocido = ORDEN.includes(k) || de(t.campos, k) !== undefined
       if (typeof v === 'number' && !conocido) return ''
-      if (typeof v === 'number' && !ORDEN.includes(k)) return `${de(t.campos, k) || ''} ${cifra(v)}`.trim()
+      if (typeof v === 'number' && !ORDEN.includes(k)) return `${de(t.campos, k) || ''} ${cifra(v, c)}`.trim()
       if (typeof v === 'string' && !conocido)
         return esFrase(v) ? v.trim() : k === 'hace' ? (de(t.valores, v) ?? '') : ''
       return enTexto(k, v, c, hondo + 1)
@@ -283,7 +309,7 @@ function enLinea(o: Objeto, c: Contexto, hondo: number): string {
 /** Cualquier valor, en una frase. Vacío si no hay nada que leer. */
 function enTexto(clave: string, v: unknown, c: Contexto, hondo = 0): string {
   if (typeof v === 'string') return decir(clave, v, c)
-  if (typeof v === 'number') return ANOS.has(clave) && Number.isInteger(v) ? ano(v) : cifra(v)
+  if (typeof v === 'number') return ANOS.has(clave) && Number.isInteger(v) ? ano(v) : cifra(v, c)
   if (hondo > 3) return ''
   if (Array.isArray(v)) return varios(clave, v, c, hondo).join(', ')
   return esObjeto(v) ? enLinea(v, c, hondo) : ''
@@ -534,7 +560,6 @@ function ficha(m: Objeto, c: Contexto, fijo?: string): Ficha {
     poner(etiqueta, Array.isArray(v) ? varios(k, v, c) : enTexto(k, v, c))
   }
   for (const x of lista(m.ve).slice(1)) poner(t.campos.ve, seVe(x, c))
-  if (m.ilustra === true) poner('', t.ilustrativa)
 
   // Lo que se ve de cerca es un objeto: cuál es sí importa.
   if (m.trato === 'objeto') poner(t.campos.dibujo, enTexto('dibujo', m.dibujo, c))
@@ -569,7 +594,7 @@ function tabla(x: Objeto, c: Contexto): Tabla | undefined {
   const [antes, despues] = [x.antes, x.despues].map((s) => (typeof s === 'string' ? s : ''))
   const celda = (v: unknown) =>
     typeof v === 'number'
-      ? `${antes}${cifra(v)}${despues}`
+      ? `${antes}${cifra(v, c)}${despues}`
       : typeof v === 'string' && v.trim()
         ? decir('valor', v, c) || '—'
         : '—'

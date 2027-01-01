@@ -132,7 +132,7 @@ export const en: Textos<typeof es> = {
     creditos: 'Credits',
     creditosAyuda: 'Made with Google Flow clips: uses credits from your Google accounts',
     duplicar: (skill) =>
-      `Duplicate: creates a new card with the same skill${skill ? ` /${skill}` : ''}, which you can customize in cards.json`,
+      `Duplicate: creates a new card with the same skill${skill ? ` /${skill}` : ''}, which is saved with your cards, and you can ask Hermit to customize it`,
     trabajando: (n) => `${n} working`,
     sinHilos: 'No threads yet'
   },

@@ -135,7 +135,7 @@ export const en: Textos<typeof es> = {
       '1 is still queued: it goes out on its own once its date is close enough to schedule, or when you reconnect the account.',
       `${n} are still queued: they go out on their own once their date is close enough to schedule, or when you reconnect the account.`
     ),
-  enPausa: 'Social media paused: redes.json is damaged',
+  enPausa: 'Social media paused: your saved social media is damaged',
   sesionCerrada: (red) => `${red}: signed out`,
   sesionCerradaAyuda: 'Connect it again in Settings → Social media. Whatever is in its queue will continue on its own.',
   fallaron: (n, estilo) => `${n} failed on social media · ${estilo}`,

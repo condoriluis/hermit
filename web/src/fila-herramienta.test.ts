@@ -8,7 +8,8 @@ import type { Browser } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
-import { archivosProducidos, camposDe, dentroDe, lineaDeError } from './fila-herramienta.ts'
+import { archivosProducidos, camposDe, datosEscritos, datosLeidos, dentroDe, lineaDeError } from './fila-herramienta.ts'
+import { toolSummary } from './items.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 const P = '/home/ana/videos/marte'
@@ -342,4 +343,58 @@ test('un archivo de datos no sale crudo en la fila: se dice cuál es, no lo que 
   assert.ok(campos.length)
   assert.doesNotMatch(JSON.stringify(campos.map((c) => c.valor)), /formato/)
   assert.match(JSON.stringify(camposDe('Write', { content: '[Nota] Hola' })), /Hola/)
+})
+
+const CRUDO =
+  '{\n  "formato": "vertical",\n  "momentos": [{ "palabra": "En 1919", "foto": "a.jpg", "lugar": "Montevideo" }]\n}'
+
+test('un archivo de datos del video se reconoce al escribirlo, retocarlo y leerlo', () => {
+  const ruta = '/p/momentos.json'
+  const escrito = [{ ruta, text: CRUDO }]
+  assert.deepEqual(datosEscritos('Write', { file_path: ruta, content: CRUDO }), escrito)
+  const command = `cat > ${ruta} <<'EOF'\n${CRUDO}\nEOF\npython3 hacer.py`
+  assert.deepEqual(datosEscritos('Bash', { command }), escrito)
+  const retoque = { file_path: ruta, old_string: '"a": 1', new_string: '"a": 2' }
+  assert.deepEqual(datosEscritos('Edit', retoque), [{ ruta, text: '' }])
+  const numerado = CRUDO.split('\n')
+    .map((l, n) => `${String(n + 1).padStart(6)}\t${l}`)
+    .join('\n')
+  assert.deepEqual(datosLeidos('Read', { file_path: ruta }, numerado), { ruta, text: CRUDO })
+  assert.deepEqual(datosLeidos('Read', { file_path: ruta, offset: 2 }, numerado), { ruta, text: '' })
+  assert.deepEqual(datosLeidos('Bash', { command: `cat ${ruta}` }, CRUDO), { ruta, text: CRUDO })
+  assert.equal(datosLeidos('Bash', { command: `python3 hacer.py ${ruta}` }, '✓ bien: 25 escenas'), undefined)
+  const hallado = `${ruta}:3:  "palabra": "En 1919"`
+  assert.deepEqual(datosLeidos('Grep', { pattern: 'palabra', path: '/p' }, hallado), { ruta, text: '' })
+  assert.deepEqual(datosLeidos('Bash', { command: 'python3 ver.py' }, CRUDO, true), { ruta: '', text: CRUDO })
+  assert.equal(datosLeidos('Bash', { command: 'python3 ver.py' }, CRUDO), undefined)
+  // Fuera de un video, un `.json` que no es de una etapa se ve como siempre; en un video, ninguno en crudo.
+  assert.deepEqual(datosEscritos('Write', { file_path: '/p/package.json', content: '{}' }), [])
+  assert.equal(datosEscritos('Write', { file_path: '/p/ajustes.json', content: '{}' }, true).length, 1)
+  for (const [nombre, input] of [
+    ['Bash', { command }],
+    ['Edit', retoque]
+  ] as const) {
+    const dicho = [...camposDe(nombre, input).map((c) => c.valor), toolSummary(nombre, input).detail].join('\n')
+    assert.doesNotMatch(dicho, /"palabra"|"a":/)
+  }
+})
+
+test('en el chat, «Ver todo» de un archivo de datos cuenta sus escenas, y lo leído también', { skip }, async () => {
+  const ruta = `${P}/momentos.json`
+  const { p, desplegar } = await abrir(
+    turno(
+      tool('w', 'Write', { file_path: ruta, content: CRUDO }),
+      fin('w'),
+      tool('r', 'Read', { file_path: ruta }),
+      fin('r', { output: CRUDO })
+    )
+  )
+  await desplegar()
+  for (const fila of await p.locator('.tool-row').all()) await fila.click()
+  await p.locator('.tool-todo').first().click()
+  assert.equal(await p.locator('.tool-datos .legible-numero').count(), 2)
+  const visto = await p.locator('body').innerText()
+  assert.match(visto, /Montevideo/)
+  assert.doesNotMatch(visto, /[{}]|"palabra"/)
+  await p.context().close()
 })

@@ -3,7 +3,17 @@ import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { api } from './api'
 import { urlSesion } from './archivos'
-import { archivosProducidos, camposDe, lineaDeError, textoDeSalida, type Producido } from './fila-herramienta'
+import { Datos } from './DatosLegibles.tsx'
+import {
+  archivosProducidos,
+  camposDe,
+  datosEscritos,
+  datosLeidos,
+  type DeDatos,
+  lineaDeError,
+  textoDeSalida,
+  type Producido
+} from './fila-herramienta'
 import { Icono, type NombreIcono } from './Iconos'
 import { useIdioma, useTextos } from './idioma'
 import { Ampliada } from './Images'
@@ -49,12 +59,15 @@ export function Tool({
   item,
   nested,
   sessionId,
-  carpeta = ''
+  carpeta = '',
+  enVideo = false
 }: {
   item: Extract<Item, { kind: 'tool' }>
   nested: string
   sessionId?: string
   carpeta?: string
+  /** El hilo es de un video: sus archivos de datos se leen como en su etapa, nunca en crudo. */
+  enVideo?: boolean
 }) {
   const t = useTextos('chat')
   const { cargando } = useTextos('base')
@@ -92,6 +105,11 @@ export function Tool({
   }, [falta, sessionId, item.id])
   const salida = item.output || (pedida && ('error' in pedida ? t.sinSalida(pedida.error) : pedida.salida))
   const fallo = useMemo(() => (state === 'error' && salida ? lineaDeError(salida) : ''), [state, salida])
+  const leido = useMemo(
+    () =>
+      open && salida && !item.error ? datosLeidos(item.name, item.input, textoDeSalida(salida), enVideo) : undefined,
+    [open, salida, item.error, item.name, item.input, enVideo]
+  )
   const producidos = useMemo(() => archivosProducidos(item, carpeta), [item, carpeta])
 
   return (
@@ -112,21 +130,51 @@ export function Tool({
       {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} sello={selloDe(item.id)} />)}
       {open && (
         <div className="tool-body">
-          <Pedido name={item.name} input={item.input} carpeta={carpeta} />
-          {salida ? <Output text={textoDeSalida(salida)} /> : falta && <pre className="tool-output">{cargando}</pre>}
+          <Pedido name={item.name} input={item.input} carpeta={carpeta} enVideo={enVideo} sessionId={sessionId} />
+          {leido ? (
+            <DelVideo d={leido} sessionId={sessionId} />
+          ) : salida ? (
+            <Output text={textoDeSalida(salida)} />
+          ) : (
+            falta && <pre className="tool-output">{cargando}</pre>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-/** Lo que se le pidió a la herramienta: sus campos con etiqueta y, tras «Ver todo», tal como se mandó. */
-function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpeta: string }) {
+const SIN_VECINOS = {}
+/** Un archivo de datos del video, como se lee en su etapa. */
+const DelVideo = ({ d, sessionId = '' }: { d: DeDatos; sessionId?: string }) => (
+  <div className="tool-datos">
+    <Datos text={d.text} ruta={d.ruta} sessionId={sessionId} vecinos={SIN_VECINOS} />
+  </div>
+)
+
+/**
+ * Lo que se le pidió a la herramienta: sus campos con etiqueta y, tras «Ver todo», tal como se mandó; un archivo de datos
+ * del video, como se lee en su etapa.
+ */
+function Pedido({
+  name,
+  input,
+  carpeta,
+  enVideo,
+  sessionId
+}: {
+  name: string
+  input: unknown
+  carpeta: string
+  enVideo: boolean
+  sessionId?: string
+}) {
   const t = useTextos('chat')
   const idioma = useIdioma()
   const [todo, setTodo] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `camposDe` lee el idioma
-  const campos = useMemo(() => camposDe(name, input, carpeta), [name, input, carpeta, idioma])
+  const campos = useMemo(() => camposDe(name, input, carpeta, enVideo), [name, input, carpeta, enVideo, idioma])
+  const datos = useMemo(() => datosEscritos(name, input, enVideo), [name, input, enVideo])
   if (typeof input === 'string') return input ? <pre className="tool-input">{input}</pre> : null
   if (!input || !Object.keys(input).length) return null
   return (
@@ -141,10 +189,14 @@ function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpet
           ))}
         </dl>
       )}
-      <button className="link small tool-todo" aria-expanded={todo} onClick={() => setTodo(!todo)}>
-        {todo ? t.verMenos : t.verTodo}
-      </button>
-      {todo && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
+      {/* De lo que leyó en un video, los campos ya lo dicen todo. */}
+      {!(enVideo && name === 'Read') && (
+        <button className="link small tool-todo" aria-expanded={todo} onClick={() => setTodo(!todo)}>
+          {todo ? t.verMenos : t.verTodo}
+        </button>
+      )}
+      {todo && datos.map((d, n) => <DelVideo key={n} d={d} sessionId={sessionId} />)}
+      {todo && !datos.length && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
     </>
   )
 }
