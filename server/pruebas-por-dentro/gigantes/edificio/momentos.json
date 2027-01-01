@@ -36,7 +36,7 @@
         },
         {
           "palabra": "por eso llevan",
-          "vista": "aisladores"
+          "vista": "foso"
         }
       ],
       "vista": "foso"
@@ -48,6 +48,10 @@
       "letrero": ["Entra", "por abajo"],
       "pasos": [
         {
+          "palabra": "y entra",
+          "vista": "aisladores"
+        },
+        {
           "palabra": "si el edificio",
           "vista": "avenida"
         },
@@ -55,7 +59,8 @@
           "palabra": "se dobla",
           "vista": "pisos"
         }
-      ]
+      ],
+      "vista": "ondas"
     },
     {
       "palabra": "otros hacen",
@@ -114,7 +119,7 @@
     {
       "palabra": "el que se",
       "forma": "pregunta",
-      "vista": "ondas",
+      "vista": "patineta",
       "pasos": [
         {
           "palabra": "en qué piso",

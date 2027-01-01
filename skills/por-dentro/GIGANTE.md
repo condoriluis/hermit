@@ -8,7 +8,7 @@ Hay tres videos resueltos en `server/pruebas-por-dentro/gigantes/`, uno por giga
 | `gigante` | Para contar | Su regla mide |
 |---|---|---|
 | `puente` | Un puente colgante: el viento, el peso, las juntas, la torsión | de 3 a 12 m, lo que se va de lado |
-| `ascensor` | Un ascensor: los cables, el contrapeso, el freno que muerde los rieles | de 0,3 a 2,4 m, lo que baja hasta parar |
+| `ascensor` | Un ascensor: los cables, el contrapeso, el freno que muerde los rieles | de 0,008 a 0,03 m, el grueso de un cable |
 | `edificio` | Un edificio en un terremoto: el esqueleto, los aisladores, la bola que frena el vaivén | de 0,2 a 1,5 m, lo que se corre |
 
 Son diseños propios y no son ninguno de verdad: el video no dice «este es el puente tal», dice un hecho con su fuente.
@@ -55,9 +55,9 @@ El sonido sale de cada vista: el viento, el motor, el temblor, el golpe. No hay 
 | `puente` | `ascensor` | `edificio` |
 |---|---|---|
 | `autos`, `cara`, `volante`: la gente | `caida`, `revienta`, `fondo`: la cabina sin cables | `oficina`, `calle`, `avenida`: desde dentro y desde fuera |
-| `entero`, `calma`, `despedida` | `edificio`, `noche`, `llegada` | `avenida`, `calma` |
-| `regla`, `medida`: con autos en fila | `regla` | `foso`: la junta |
-| `hueco`, `tirante`, `cable`, `torre`, `roca` | `contrapeso`, `polea`, `sogas` | `ondas`, `pisos` |
+| `entero`, `calma`, `despedida` | `edificio`, `noche`, `llegada`, `duda`: ¿sube o va por la escalera? | `avenida`, `calma` |
+| `regla`, `medida`: con autos en fila | `regla`: un cable y un dedo | `foso`: la junta; `zapatos`: la misma, medida a zapatos |
+| `hueco`, `tirante`, `cable`, `torre`, `roca` | `contrapeso`, `polea`, `sogas`, `una`: un cable aguanta solo | `ondas`, `pisos` |
 | `corte` | `cunas` | `aisladores` |
 | `hamaca` | `puerta` | `patineta` |
 | `palma`, `quiebra`, `torsion`, `caida` (las dos, de 1940) | `vacio`, `choque` | `grietas`, `derrumbe` |
@@ -81,6 +81,9 @@ Lo que dura cada una y cuáles exageran está en `components/gigantes.json`.
 
 ## Que enganche
 
+- **Tres golpes que no faltan**: algo de todos los días que lo explica (`analogia`), lo que pasa si no cede o si falta la pieza
+  (`falla`, con su derrumbe o su choque), y una revelación a la mitad: lo que nadie espera, con dos palabras en el letrero.
+- **Una cifra que no se siente se compara** en la frase que sigue: «60 centímetros. Ahí caben dos zapatos en fila.»
 - **Primer cuadro**: alguien asustado y un letrero que se entiende sin sonido. La pregunta se contesta al final, no antes.
 - **Ningún encuadre pasa de 3 s**, así que una frase de más de ocho palabras lleva dos vistas. Parte la frase con un `paso` en la
   palabra que nombra lo siguiente.

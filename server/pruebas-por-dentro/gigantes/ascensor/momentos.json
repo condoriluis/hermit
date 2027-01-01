@@ -78,7 +78,8 @@
       "palabra": "muerden los",
       "forma": "corte",
       "hecho": "rueda",
-      "letrero": ["Muerde", "el riel"]
+      "letrero": ["Muerde", "el riel"],
+      "vista": "cunas"
     },
     {
       "palabra": "como la cuña",
@@ -103,7 +104,7 @@
       "pasos": [
         {
           "palabra": "se probó",
-          "vista": "cunas",
+          "vista": "revienta",
           "letrero": "1854"
         }
       ]

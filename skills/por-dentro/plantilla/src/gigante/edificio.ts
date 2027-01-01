@@ -167,7 +167,7 @@ function calleQueMira({ m, t, T }: Ctx<Edificio>, calma: boolean): Mirada {
   for (let k = 0; k < 7; k++) m.gente({ i: k + 12, x: -15 + k * 5 + azar(k, 1) * 2, y: 0.2, z: 13 + azar(k, 2) * 3, ry: (azar(k, 3) - 0.5) * 2, gesto: calma ? "pie" : (["sorpresa", "equilibra"] as const)[k % 2] }, T + k);
   if (calma) m.aves(T, [-8, 44, -6], 22, 2);
   const u = viaje(t / 2.5);
-  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, hora: calma ? 1.05 : 0.88, sol: calma ? [-148, 20] : [-136, 26], r: 46, centro: [0, 12, 10], cerca: 0.3 });
+  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, ancha: { corre: [0.16, 0.2] }, hora: calma ? 1.05 : 0.88, sol: calma ? [-148, 20] : [-136, 26], r: 46, centro: [0, 12, 10], cerca: 0.3 });
 }
 
 /** La orilla de la torre, su junta abierta y la regla: se corre lo que dice el hecho. `zapatos`: ese mismo hueco, medido a zapatos. */
@@ -201,11 +201,11 @@ function junta({ m, t, T, valor }: Ctx<Edificio>, zapatos: boolean): Mirada {
     m.mas("losa", mat(c, 0.215, Z, 0, [valor + 0.5, 0.03, 0.27]), "#a8683a");
     const n = Math.max(1, Math.floor(valor / 0.3 + 1e-6));
     for (let i = 0; i < n; i++) { const d = t - 0.12 - i * 0.45; if (d < 0) continue; const alto = d < 0.2 ? 0.45 * (1 - (d / 0.2) ** 2) : 0.03 * Math.max(0, Math.sin((d - 0.2) * 22)) * Math.exp(-9 * (d - 0.2)); m.mas("zapato", mat(i * 0.3, 0.23 + alto, Z, 0, [1, 1, 1.1], 0, d < 0.2 ? 0.25 : 0), i % 2 ? "#1f8f9a" : "#e2401f"); m.polvo(d - 0.2, [i * 0.3 + 0.15, 0.24, Z + 0.1], 7, 0.08, "#e0cfae", i * 9, 0.5); }
-    return mira(mas([c + lerp(0.34, 0.16, k), lerp(1.3, 1.16, k), FRENTE + lerp(1.62, 1.44, k)], pulso(T, 0.004)), [c - 0.01, 0.17, FRENTE - 0.16], 44, { hora: 0.85, sol: [142, 34], r: 4, centro: [c, 0, FRENTE], cerca: 0.05, foco: [1.75, 4] });
+    return mira(mas([c + lerp(0.34, 0.16, k), lerp(1.3, 1.16, k), FRENTE + lerp(1.62, 1.44, k)], pulso(T, 0.004)), [c - 0.01, 0.17, FRENTE - 0.16], 44, { ancha: { fov: 31, corre: [0.24, 0.14] }, hora: 0.85, sol: [142, 34], r: 4, centro: [c, 0, FRENTE], cerca: 0.05, foco: [1.75, 4] });
   }
-  m.gente({ i: 22, x: hueco + 0.34, y: 0.12, z: FRENTE - 3.1, ry: -0.25, gesto: "sorpresa" }, T);
+  m.gente({ i: 4, x: hueco + 0.3, y: 0.12, z: FRENTE - 1.15, ry: -0.3, gesto: "sorpresa" }, T);
   const l = 0.55 + valor * 1.1;
-  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.62, 0.56, k), FRENTE - 0.7], 50, { hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
+  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.5, 0.4, k), FRENTE - 0.7], 53, { ancha: { fov: 31, corre: [0.2, 0.28] }, hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
 }
 
 export const VISTAS: Vistas<Edificio> = {
@@ -226,7 +226,7 @@ export const VISTAS: Vistas<Edificio> = {
     m.gente({ i: 16, x: 2.1, y: 0, z: -0.9, ry: -0.5, gesto: "equilibra", en: M }, T + 1);
     for (let i = 0; i < 16; i++) { const q = (azar(i, 31) + t * 0.5) % 1; m.mas("losa", M.clone().multiply(mat((azar(i, 32) - 0.5) * 9 + w, 2.6 * (1 - q), (azar(i, 33) - 0.6) * 4, i + q * 5, [0.21, 0.004, 0.29], q * 7 + i, Math.sin(q * 9 + i))), "#fffdf5"); }
     const k = viaje(t / 2.5);
-    return mira(mas([x * 0.35 + lerp(-0.9, -0.3, k), A0 + lerp(1.75, 1.55, k), lerp(5.3, 4.6, k)], pulso(T, 0.05)), [x * 0.6 + 0.35, A0 + 1.5, -1], 68, { hora: 0.8, expo: 1.3, sol: [-150, 30], r: 12, centro: [0, A0, -1], cerca: 0.15 });
+    return mira(mas([x * 0.35 + lerp(-0.9, -0.3, k), A0 + lerp(1.75, 1.55, k), lerp(5.3, 4.6, k)], pulso(T, 0.05)), [x * 0.6 + 0.35, A0 + 1.22, -1], 64, { hora: 0.8, expo: 1.3, sol: [-150, 30], r: 12, centro: [0, A0, -1], cerca: 0.15 });
   },
   calle: (c) => calleQueMira(c, false),
   // entero, desde el aire

@@ -1,5 +1,5 @@
 {
- "huella": "c852fd7c9527908c",
+ "huella": "9c638cb85701395e",
  "vertical": {
   "puente": {
    "autos": {"techo":0.346,"piso":0.414},
@@ -37,7 +37,7 @@
    "sogas": {"techo":1,"piso":0},
    "una": {"techo":0.516,"piso":0.645},
    "cunas": {"techo":1,"piso":0},
-   "puerta": {"techo":0.154,"piso":0.318},
+   "puerta": {"techo":0.094,"piso":0.262},
    "vacio": {"techo":1,"piso":0},
    "choque": {"techo":1,"piso":0},
    "vigilante": {"techo":1,"piso":0},
@@ -45,10 +45,10 @@
    "duda": {"techo":0.347,"piso":0.436}
   },
   "edificio": {
-   "oficina": {"techo":0.432,"piso":0.518},
+   "oficina": {"techo":0.386,"piso":0.484},
    "calle": {"techo":0.626,"piso":0.706},
    "avenida": {"techo":1,"piso":0},
-   "foso": {"techo":0.03,"piso":0.188},
+   "foso": {"techo":0.195,"piso":0.339},
    "zapatos": {"techo":0.608,"piso":0.698},
    "ondas": {"techo":1,"piso":0},
    "pisos": {"techo":1,"piso":0},
@@ -98,7 +98,7 @@
    "sogas": {"techo":1,"piso":0},
    "una": {"techo":0.524,"piso":0.704},
    "cunas": {"techo":1,"piso":0},
-   "puerta": {"techo":1,"piso":0.247},
+   "puerta": {"techo":1,"piso":0.169},
    "vacio": {"techo":1,"piso":0},
    "choque": {"techo":1,"piso":0},
    "vigilante": {"techo":1,"piso":0},
@@ -106,11 +106,11 @@
    "duda": {"techo":1,"piso":0.41}
   },
   "edificio": {
-   "oficina": {"techo":0.422,"piso":0.526},
-   "calle": {"techo":1,"piso":0.806},
+   "oficina": {"techo":0.36,"piso":0.477},
+   "calle": {"techo":1,"piso":0.706},
    "avenida": {"techo":1,"piso":0},
-   "foso": {"techo":1,"piso":0.884},
-   "zapatos": {"techo":1,"piso":0.775},
+   "foso": {"techo":1,"piso":0.756},
+   "zapatos": {"techo":1,"piso":0.715},
    "ondas": {"techo":1,"piso":0},
    "pisos": {"techo":1,"piso":0},
    "aisladores": {"techo":1,"piso":0.371},
@@ -119,7 +119,7 @@
    "derrumbe": {"techo":1,"piso":0},
    "capas": {"techo":1,"piso":0.289},
    "pendulo": {"techo":1,"piso":0.788},
-   "calma": {"techo":1,"piso":0.798}
+   "calma": {"techo":1,"piso":0.698}
   }
  }
 }
