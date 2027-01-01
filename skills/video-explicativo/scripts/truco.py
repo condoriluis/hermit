@@ -49,8 +49,9 @@ PESO_MB = 34
 
 
 def calidad(segundos: float) -> tuple[str, ...]:
-    """Las opciones del render: una calidad pareja, con un tope de datos para que no pase de `PESO_MB` (0,2 Mbit/s son del sonido)."""
-    tope = min(9000, max(3500, int(PESO_MB * 8000 * 0.97 / max(1, segundos)) - 200))
+    """Las opciones del render: una calidad pareja, con un tope de datos para que no pase de `PESO_MB` (0,2 Mbit/s son del sonido).
+    Va un 14 % por debajo: el video se comprime en pedazos y cada uno empieza con su búfer lleno."""
+    tope = min(9000, max(2500, int(PESO_MB * 8000 * 0.86 / max(1, segundos)) - 200))
     return ("--navegadores=auto", "--crf=21", "--x264-preset=medium", f"--tope-kbps={tope}")
 
 

@@ -148,7 +148,7 @@ async function repartido({ serveUrl, temporal, inputProps, comun, t }) {
     crf: op.crf ? Number(op.crf) : undefined,
     x264Preset: op["x264-preset"],
     // Con el `crf`, un tope en kbit/s: lo tranquilo sale con su calidad y lo que se mueve mucho no dispara el archivo.
-    ...(op["tope-kbps"] ? { encodingMaxRate: `${Number(op["tope-kbps"])}k`, encodingBufferSize: `${Number(op["tope-kbps"]) * 2}k` } : {}),
+    ...(op["tope-kbps"] ? { encodingMaxRate: `${Number(op["tope-kbps"])}k`, encodingBufferSize: `${Number(op["tope-kbps"])}k` } : {}),
     pixelFormat: op["pixel-format"],
     colorSpace: op["color-space"],
     offthreadVideoThreads: op["video-threads"] ? Number(op["video-threads"]) : undefined,

@@ -229,7 +229,8 @@ test('el archivo no pasa de su peso, dure lo que dure', () => {
   )
   for (const [s, op, mb] of JSON.parse(r.dice) as [number, string[], number][]) {
     const tope = Number(op.find((x) => x.startsWith('--tope-kbps='))?.split('=')[1])
-    assert.ok(((tope + 200) * s) / 8000 <= mb, `${s} s a ${tope} kbit/s`)
+    // cada pedazo del render se pasa un poco: cabe un 12 % más
+    assert.ok(((tope + 200) * s * 1.12) / 8000 <= mb, `${s} s a ${tope} kbit/s`)
   }
 })
 
