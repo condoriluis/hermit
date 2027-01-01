@@ -79,14 +79,14 @@ export class Edificio extends Gigante {
     if (b === E.pisos) this.mas("azotea", mat(this.corrido(ALTO, q), (q.y ?? 0) + ALTO + 0.25, q.z ?? 0), this.color);
     if (a === 0 && !q.sinEntrada) this.mas("entrada", mat(q.base ?? 0, (q.y ?? 0) + 0.1, q.z ?? 0), this.color);
   }
-  /** La calle de enfrente: semáforos, faroles y autos parados. */
-  calle(T: number, para = true, semaforos = true) {
+  /** La calle de enfrente: semáforos, faroles y autos parados. Con la cámara en la calle, sin los semáforos ni el carril de este lado (`lejos`). */
+  calle(T: number, para = true, lejos = true) {
     this.mas("acera", mat(0, 0.1, 25));
-    if (semaforos) for (const s of [-1, 1]) this.mas("semaforo", mat(s * 20, 0.1, 27 * (s > 0 ? 1 : 0.95), s > 0 ? 0 : Math.PI));
+    if (lejos) for (const s of [-1, 1]) this.mas("semaforo", mat(s * 20, 0.1, 27 * (s > 0 ? 1 : 0.95), s > 0 ? 0 : Math.PI));
     for (let i = -6; i <= 6; i++) this.mas("luminaria", mat(i * 15 + 6, 0.1, 24.4, Math.PI));
     for (let i = -18; i < 18; i++) this.mas("guia", mat(i * 6, 0.05, 33, 0, [3, 0.02, 0.16]), "#f5f1e6");
     for (let i = 0; i < 9; i++) this.mas("guia", mat(-27.5 + i * 0.01, 0.05, 27 + i * 1.5, 0, [3.4, 0.02, 0.7]), "#f5f1e6");
-    this.transito(para ? 0 : T, 30, 1, 9, 14); this.transito(para ? 0.6 : T, 36.5, -1, 8, 17);
+    this.transito(para ? 0 : T, 30, 1, 9, 14); if (lejos) this.transito(para ? 0.6 : T, 36.5, -1, 8, 17);
   }
   /** Un trozo de tierra de `w` de ancho, con su cara de arriba en `y`, subido `sube`. `e`, la escala de sus capas. */
   tierra(x: number, y: number, z: number, w: number, hondo: number, l: number, sube = 0, e = 1, k = 0) {
@@ -205,7 +205,7 @@ function junta({ m, t, T, valor }: Ctx<Edificio>, zapatos: boolean): Mirada {
   }
   m.gente({ i: 4, x: hueco + 0.3, y: 0.12, z: FRENTE - 1.15, ry: -0.3, gesto: "sorpresa" }, T);
   const l = 0.55 + valor * 1.1;
-  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.5, 0.4, k), FRENTE - 0.7], 53, { ancha: { fov: 31, corre: [0.2, 0.28] }, hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
+  return mira(mas([c + lerp(0.95, 0.6, k) * l, 0.4 + l * lerp(1.85, 1.66, k), FRENTE + l * lerp(2.8, 2.25, k)], pulso(T, 0.006)), [c + lerp(0.3, 0.22, k), lerp(0.37, 0.31, k), FRENTE - 0.7], 53, { ancha: { fov: 31, corre: [0.2, 0.28] }, hora: 0.85, sol: [142, 32], r: 9, centro: [0.5, 0, 0], cerca: 0.1 });
 }
 
 export const VISTAS: Vistas<Edificio> = {

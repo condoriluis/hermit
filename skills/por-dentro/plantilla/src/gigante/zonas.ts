@@ -40,6 +40,8 @@ const CARA: V3[] = [[-0.17, 0.05, 0.14], [0.17, 0.05, 0.14], [-0.17, 0.4, 0.14],
 const CIFRA: V3[] = [[-0.25, 0, 0], [0.25, 0, 0], [-0.25, 0.52, 0], [0.25, 0.52, 0]];
 /** Más chica que esto, en partes del alto del cuadro, o que esta parte de la cara más grande de la vista, es gente del fondo. */
 const LEJOS = 0.022;
+/** Una cifra de la regla se lee desde bastante menos. */
+const CHICA = 0.008;
 const FONDO = 0.6;
 const FRANJA = { vertical: { letrero: [0.08, 0.92], dicho: [0.1, 0.9] }, horizontal: { letrero: [0.05, 0.4], dicho: [0.25, 0.75] } } as const;
 
@@ -54,7 +56,7 @@ export function zona(cual: Cual, vista: string, dura: number, valor: number, anc
         const ps = puntos.map((p) => proyecta(cam, new THREE.Vector3(...p).applyMatrix4(M).toArray() as V3, ancho / alto));
         if (ps.some((p) => p.lejos < 0.05)) continue;
         const [x0, x1, y0, y1] = [Math.min(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.x)), Math.min(...ps.map((p) => p.y)), Math.max(...ps.map((p) => p.y))];
-        if (y1 - y0 < LEJOS || x1 < 0.03 || x0 > 0.97 || y1 < 0 || y0 > 1) continue;
+        if (y1 - y0 < (id === "p_cabeza" ? LEJOS : CHICA) || x1 < 0.03 || x0 > 0.97 || y1 < 0 || y0 > 1) continue;
         vistas.push({ cara: id === "p_cabeza", h: y1 - y0, x0, x1, y0, y1 });
       }
     }
