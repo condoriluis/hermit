@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { filaDeVideo } from './fila-herramienta'
 import { duration, lineaDeSubagente, modeloDeSubagente, type EstadoSubagente, type Subagente } from './items'
 import { Icono } from './Iconos'
 import { rico, useTextos } from './idioma'
@@ -37,14 +38,16 @@ function Tiempo({ desde, hasta, vivo }: { desde?: number; hasta?: number; vivo: 
 export function FilaSubagente({
   s,
   proveedor,
+  enVideo,
   onAbrir
 }: {
   s: Subagente
   proveedor: string
+  enVideo?: boolean
   onAbrir(id: string): void
 }) {
   const estado = useTextos('chat').estados[s.estado]
-  const linea = lineaDeSubagente(s)
+  const linea = lineaDeSubagente(s, enVideo ? filaDeVideo : undefined)
   return (
     <button
       className={`sub-fila ${s.estado}`}
@@ -82,12 +85,14 @@ function resumen(subs: Subagente[]) {
 export function GrupoSubagentes({
   subs,
   proveedor,
+  enVideo,
   abierto,
   onPlegar,
   onAbrir
 }: {
   subs: Subagente[]
   proveedor: string
+  enVideo?: boolean
   abierto: boolean
   onPlegar(abierto: boolean): void
   onAbrir(id: string): void
@@ -121,7 +126,7 @@ export function GrupoSubagentes({
       {abierto && (
         <div className="sub-lista">
           {subs.map((s) => (
-            <FilaSubagente key={s.id} s={s} proveedor={proveedor} onAbrir={onAbrir} />
+            <FilaSubagente key={s.id} s={s} proveedor={proveedor} enVideo={enVideo} onAbrir={onAbrir} />
           ))}
         </div>
       )}

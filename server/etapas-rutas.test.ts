@@ -468,7 +468,7 @@ test('la edición a mano con algo que no vale es 400 y no escribe nada', async (
   for (const mala of malas)
     assert.deepEqual(
       await estadoYCuerpo('h1/edicion', mala),
-      no(400, 'edicion.json no tiene la forma esperada', 'edicionMala'),
+      no(400, 'Ese cambio del video no se puede guardar: le falta algo o tiene un valor que no vale.', 'edicionMala'),
       JSON.stringify(mala).slice(0, 200)
     )
   assert.equal(existsSync(join(caso, 'public')), false)

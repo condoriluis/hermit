@@ -7,8 +7,15 @@ import { Datos } from './DatosLegibles.tsx'
 import {
   archivosProducidos,
   camposDe,
+  camposDeSalida,
+  camposDeVideo,
   datosEscritos,
   datosLeidos,
+  deEscena,
+  filaDeVideo,
+  loQueEs,
+  sinNombres,
+  type Campo,
   type DeDatos,
   lineaDeError,
   textoDeSalida,
@@ -80,13 +87,14 @@ export function Tool({
       : ''
   const flow = HERRAMIENTA_FLOW.test(item.name) && item.output ? hechoDeFlow(item.output) : null
   // Un pedido que tardó sale hecho en su `estado_flow`: esa fila dice qué clip fue, no el id con que se esperó.
-  const { verb, detail, corto } = flow
+  const { verb, detail, corto }: { verb: string; detail: string; corto?: string } = flow
     ? {
         verb: (MODELOS_IMAGEN.includes(flow.modelo) ? t.imagen : t.video)[0],
         detail: finDeRuta(flow.archivo),
         corto: ''
       }
     : toolSummary(item.name, item.input)
+  const dicho = enVideo ? (flow ? deEscena(flow.archivo) : filaDeVideo(item.name, item.input).detail) : corto || detail
   // Lo que dice el punto de la fila a quien no ve su color. De una que acabó bien, nada.
   const estado = !item.done ? t.enMarcha : item.error ? t.fallo : undefined
   const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
@@ -110,6 +118,9 @@ export function Tool({
       open && salida && !item.error ? datosLeidos(item.name, item.input, textoDeSalida(salida), enVideo) : undefined,
     [open, salida, item.error, item.name, item.input, enVideo]
   )
+  // En un video, lo que contesta en JSON se dice con palabras, y «archivo escrito en…» ya lo dice la fila.
+  const contesto = enVideo && open && salida && !item.error ? camposDeSalida(textoDeSalida(salida)) : undefined
+  const sobra = enVideo && !item.error && /^(Write|Edit|MultiEdit)$/.test(item.name)
   const producidos = useMemo(() => archivosProducidos(item, carpeta), [item, carpeta])
 
   return (
@@ -120,20 +131,35 @@ export function Tool({
         </span>
         <span className="tool-verb">{verb}</span>
         <span className="tool-detail" title={detail}>
-          {corto || detail}
+          {dicho}
         </span>
         {flow && <FlowHecho h={flow} />}
         <span className={`dot ${state}`} {...(estado && { role: 'img', 'aria-label': estado })} />
       </button>
-      {imagen && <Mirada src={imagen} nombre={finDeRuta(ruta)} />}
-      {fallo && <div className="tool-fallo">{fallo}</div>}
-      {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} sello={selloDe(item.id)} />)}
+      {imagen && <Mirada src={imagen} nombre={enVideo ? loQueEs(ruta) : finDeRuta(ruta)} />}
+      {fallo && (
+        <div className="tool-fallo" title={enVideo ? fallo : undefined}>
+          {enVideo ? sinNombres(fallo) : fallo}
+        </div>
+      )}
+      {sessionId &&
+        producidos.map((p) => (
+          <Previa
+            key={p.ruta}
+            p={p}
+            nombre={enVideo ? loQueEs(p.ruta) : p.ruta}
+            sessionId={sessionId}
+            sello={selloDe(item.id)}
+          />
+        ))}
       {open && (
         <div className="tool-body">
           <Pedido name={item.name} input={item.input} carpeta={carpeta} enVideo={enVideo} sessionId={sessionId} />
           {leido ? (
             <DelVideo d={leido} sessionId={sessionId} />
-          ) : salida ? (
+          ) : contesto ? (
+            <Campos campos={contesto} />
+          ) : sobra ? null : salida ? (
             <Output text={textoDeSalida(salida)} />
           ) : (
             falta && <pre className="tool-output">{cargando}</pre>
@@ -143,6 +169,18 @@ export function Tool({
     </div>
   )
 }
+
+const Campos = ({ campos }: { campos: Campo[] }) =>
+  campos.length > 0 && (
+    <dl className="tool-campos">
+      {campos.map((c, i) => (
+        <div key={i}>
+          <dt>{c.etiqueta}</dt>
+          <dd title={c.titulo}>{c.valor}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 
 const SIN_VECINOS = {}
 /** Un archivo de datos del video, como se lee en su etapa. */
@@ -173,30 +211,25 @@ function Pedido({
   const idioma = useIdioma()
   const [todo, setTodo] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `camposDe` lee el idioma
-  const campos = useMemo(() => camposDe(name, input, carpeta, enVideo), [name, input, carpeta, enVideo, idioma])
+  const campos = useMemo(
+    () => (enVideo ? camposDeVideo(name, input) : camposDe(name, input, carpeta)),
+    [name, input, carpeta, enVideo, idioma]
+  )
+  // En un video no hay JSON detrás: «Ver todo» está si hay algo más que leer.
+  const enteros = enVideo ? camposDeVideo(name, input, true) : []
   const datos = useMemo(() => datosEscritos(name, input, enVideo), [name, input, enVideo])
-  if (typeof input === 'string') return input ? <pre className="tool-input">{input}</pre> : null
+  if (typeof input === 'string') return input && !enVideo ? <pre className="tool-input">{input}</pre> : null
   if (!input || !Object.keys(input).length) return null
   return (
     <>
-      {campos.length > 0 && (
-        <dl className="tool-campos">
-          {campos.map((c, i) => (
-            <div key={i}>
-              <dt>{c.etiqueta}</dt>
-              <dd>{c.valor}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {/* De lo que leyó en un video, los campos ya lo dicen todo. */}
-      {!(enVideo && name === 'Read') && (
+      <Campos campos={todo && enVideo ? enteros : campos} />
+      {(!enVideo || datos.length > 0 || JSON.stringify(enteros) !== JSON.stringify(campos)) && (
         <button className="link small tool-todo" aria-expanded={todo} onClick={() => setTodo(!todo)}>
           {todo ? t.verMenos : t.verTodo}
         </button>
       )}
       {todo && datos.map((d, n) => <DelVideo key={n} d={d} sessionId={sessionId} />)}
-      {todo && !datos.length && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
+      {todo && !enVideo && !datos.length && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
     </>
   )
 }
@@ -212,7 +245,18 @@ const selloDe = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(
  * mismo: al llegar no mueve el chat. Un video enseña su primer cuadro y se reproduce al ampliarlo. Si el archivo ya no
  * está, queda su ruta.
  */
-function Previa({ p, sessionId, sello }: { p: Producido; sessionId: string; sello: number }) {
+function Previa({
+  p,
+  nombre,
+  sessionId,
+  sello
+}: {
+  p: Producido
+  /** Cómo se llama: su ruta o, en un video, lo que es. */
+  nombre: string
+  sessionId: string
+  sello: number
+}) {
   const t = useTextos('chat')
   const [caja, visto] = useVisto<HTMLDivElement>()
   const [falla, setFalla] = useState(false)
@@ -223,12 +267,12 @@ function Previa({ p, sessionId, sello }: { p: Producido; sessionId: string; sell
     <div className="tool-previa" ref={caja}>
       {!falla &&
         (p.tipo === 'audio' ? (
-          <audio aria-label={p.ruta} controls preload="metadata" src={visto ? src : undefined} onError={alFallar} />
+          <audio aria-label={nombre} controls preload="metadata" src={visto ? src : undefined} onError={alFallar} />
         ) : (
           <button
             className="tool-previa-medio"
             title={p.tipo === 'video' ? t.verVideo : t.ampliar}
-            aria-label={p.tipo === 'video' ? t.verVideoDe(p.ruta) : t.ampliarA(p.ruta)}
+            aria-label={p.tipo === 'video' ? t.verVideoDe(nombre) : t.ampliarA(nombre)}
             onClick={() => setGrande(true)}
           >
             {visto &&
@@ -240,7 +284,7 @@ function Previa({ p, sessionId, sello }: { p: Producido; sessionId: string; sell
           </button>
         ))}
       <span className="tool-previa-ruta" title={p.ruta}>
-        {p.ruta}
+        {nombre}
       </span>
       {grande && !falla && (
         <Ampliada titulo={p.tipo === 'video' ? t.videoAmpliado : undefined} onCerrar={() => setGrande(false)}>
@@ -248,7 +292,7 @@ function Previa({ p, sessionId, sello }: { p: Producido; sessionId: string; sell
             // Con `tabIndex`, Tab llega a sus controles desde el botón de cerrar (`capas.ts`).
             <video
               tabIndex={0}
-              aria-label={p.ruta}
+              aria-label={nombre}
               controls
               playsInline
               src={src}

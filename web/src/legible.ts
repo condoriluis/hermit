@@ -105,8 +105,8 @@ const conId = (x: unknown): [string, Objeto][] =>
     : Object.entries(objeto(x)).filter((e): e is [string, Objeto] => esObjeto(e[1]))
 
 /**
- * Las cifras van como las escribe el idioma de la app, salvo que los textos del archivo usen el punto de miles («84.000
- * vecinos»): esos no se tocan, y en una misma lista no puede haber dos maneras.
+ * Las cifras van como las escribe el idioma de la app, salvo que los textos del archivo usen sin duda la otra manera
+ * («84.000 vecinos»): esos no se tocan, y en una misma lista no puede haber dos. «3.125» no decide: puede ser cualquiera.
  */
 function comoCuenta(dato: unknown): string {
   const textos: string[] = []
@@ -116,9 +116,18 @@ function comoCuenta(dato: unknown): string {
   }
   mirar(dato)
   const todo = textos.join('\n')
-  const [punto, coma] = ['.', ','].map((s) =>
-    new RegExp(`(^|[^\\d.,])[1-9]\\d{0,2}(\\${s}\\d{3})+(?![\\d.,]*\\d)`, 'm').test(todo)
-  )
+  // Separa miles si va dos veces (1.234.567), si tras él va el otro (1.234,5), si acaba en 000, o si el otro es el decimal.
+  const separaMiles = (s: string, otro: string) => {
+    const miles = `[1-9]\\d{0,2}(?:${s}\\d{3}`
+    const formas = [
+      `${miles}){2,}(?:${otro}\\d+)?`,
+      `${miles})+${otro}\\d+`,
+      `[1-9]\\d{0,2}${s}000`,
+      `\\d+${otro}\\d{1,2}`
+    ]
+    return new RegExp(`(^|[^\\w.,])(?:${formas.join('|')})(?![.,]?\\d)`, 'm').test(todo)
+  }
+  const [punto, coma] = [separaMiles('\\.', ','), separaMiles(',', '\\.')]
   return punto === coma ? idioma() : punto ? 'de' : 'en'
 }
 

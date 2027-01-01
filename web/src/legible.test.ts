@@ -293,7 +293,14 @@ test('en una vista, las cifras van de una sola manera', () => {
   assert.equal(cuenta('son 84.000 vecinos'), '12.500')
   assert.equal(cuenta('costó 12,000 pesos'), '12,500')
   assert.equal(cuenta('de 84.000 a 12,000'), (12500).toLocaleString('es-419'))
-  assert.equal(cuenta('mide 0.500 desde 1919'), '12,500')
+  // «3.125» y «12.500» pueden ser miles o decimales: no deciden.
+  for (const duda of ['mide 0.500 desde 1919', 'pesa 3,125', 'el 12.05.2024', 'de 1919,1923'])
+    assert.equal(cuenta(duda), (12500).toLocaleString('es-419'), duda)
+  for (const punto of ['1.234.567', '1.234,5', 'un 3,5 %']) assert.equal(cuenta(punto), '12.500', punto)
+  ponerIdioma('en')
+  assert.equal(cuenta('mide 3,125'), '12,500')
+  assert.equal(cuenta('son 84.000 vecinos'), '12.500')
+  ponerIdioma('es-419')
 })
 
 test('una tabla de muchos años empieza por unos pocos, del primero al último', async (t) => {

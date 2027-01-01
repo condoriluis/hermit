@@ -430,6 +430,7 @@ export const Timeline = memo(function Timeline({
           key={fila.key}
           subs={fila.grupo}
           proveedor={proveedor}
+          enVideo={!!estudio}
           abierto={desplegados.has(fila.key)}
           onPlegar={plegar(fila.key)}
           onAbrir={onAbrir}
@@ -494,7 +495,9 @@ export const Timeline = memo(function Timeline({
               <span className="spinner" /> {t.empezando}
             </div>
           )}
-          {!sub && running && <PasoActual {...pasoActual(items)} turno={lastTurnStart(events)} etapa={etapa} />}
+          {!sub && running && (
+            <PasoActual {...pasoActual(items, !!estudio)} turno={lastTurnStart(events)} etapa={etapa} />
+          )}
           {!sub && !running && background.length > 0 && (
             <div className="working">
               <span className="spinner" />
@@ -852,7 +855,8 @@ const Row = memo(function Row({
     case 'thinking':
       return <Thinking text={item.text} nested={nested} />
     case 'tool':
-      if (item.subagente) return <FilaSubagente s={item.subagente} proveedor={proveedor} onAbrir={onAbrir} />
+      if (item.subagente)
+        return <FilaSubagente s={item.subagente} proveedor={proveedor} enVideo={enVideo} onAbrir={onAbrir} />
       return <Tool item={item} nested={nested} sessionId={sessionId} carpeta={carpeta} enVideo={enVideo} />
     case 'turn_end': {
       const datos = `${item.ms > 0 ? ` · ${duration(item.ms)}` : ''}${item.costUsd ? ` · $${item.costUsd.toFixed(2)}` : ''}`
