@@ -1,0 +1,16 @@
+/* El aspecto cómic de «Historia real»: las letras y la cartela. Los dibujos van en el lienzo (comic-motor.ts). */
+@font-face { font-family: "Comic"; src: url("fonts/LilitaOne-Regular.ttf"); }
+.cmc { font-family: "Comic", sans-serif; font-weight: 400; color: #17121f; }
+.cmc * { box-sizing: border-box; }
+.cmc-layer { position: absolute; inset: 0; }
+.cmc-puesta { position: absolute; width: 0; height: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.cmc-svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.cmc-letra { display: block; position: relative; line-height: 1.08; white-space: pre; paint-order: stroke fill; -webkit-text-stroke-linejoin: round; }
+.cmc-letra .w { display: inline-block; }
+.cmc-pila { position: relative; text-align: center; line-height: 1.12; white-space: nowrap; }
+.cmc-tira { position: relative; padding: 8px 26px 12px; line-height: 1.05; border: 7px solid #17121f; border-radius: 8px 13px 7px 15px; box-shadow: 7px 9px 0 #17121f; white-space: nowrap; }
+.cmc-pie { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.cmc-cartela { background: #ffc531; border: 8px solid #17121f; border-radius: 10px 16px 9px 18px; box-shadow: 9px 11px 0 #17121f; padding: 15px 34px 19px; line-height: 1.05; white-space: nowrap; }
+.cmc-cartela .w { display: inline-block; opacity: 0.24; }
+.cmc-cartela .w.dicha { opacity: 1; }
+.cmc-cartela .w.on { color: #c81f1c; }

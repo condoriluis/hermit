@@ -3,6 +3,7 @@ Una historia real, del proyecto a `out/historia-<nombre>.mp4`, con el contrato d
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal]
                                                   [--nombre <n>] [--imagenes chatgpt|gemini|"<modelo de Flow>"]
+                                                  [--muda]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
@@ -15,6 +16,9 @@ Lo que el agente deja en el proyecto (SKILL.md dice cómo se escribe cada cosa):
 `--revisa` lo comprueba todo en un segundo, sin red, ni voz, ni render. Lo demás sale solo: la transcripción, los tiempos,
 el material, el sonido, la edición, el render por partes de un minuto, la portada (dentro del video en vertical; la
 miniatura en horizontal), `capitulos.txt` para la descripción de YouTube (en la larga) y la hoja de cuadros.
+
+Con `"aspecto": "comic"` (COMIC.md) lo hace `comic_video.py`, y `--muda` lo dibuja antes de pedir la voz, con los tiempos del
+guion.
 """
 
 import os
@@ -32,6 +36,7 @@ sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402
+import comic_video  # noqa: E402
 import candado  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
@@ -53,12 +58,12 @@ FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 
 def opciones(args: list[str]) -> dict:
     """Las opciones de la línea de comandos; con una que no existe o sin su valor, dice cómo se usa."""
-    fuera = {"revisa": False}
+    fuera = {"revisa": False, "muda": False}
     k = 0
     while k < len(args):
         a = args[k]
-        if a == "--revisa":
-            fuera["revisa"] = True
+        if a in ("--revisa", "--muda"):
+            fuera[a[2:]] = True
         elif a in ("--en", "--formato", "--nombre", "--imagenes") and k + 1 < len(args):
             k += 1
             fuera[a[2:]] = args[k]
@@ -131,6 +136,13 @@ def limpiar(proyecto: Path) -> None:
             pass
 
 
+def preparar(proyecto: Path) -> None:
+    """Las fuentes del estilo y su node_modules."""
+    piezas(proyecto)
+    if not (proyecto / "node_modules" / "remotion").is_dir():
+        modulos(proyecto)
+
+
 def main() -> None:
     op = opciones(sys.argv[1:])
     proyecto = Path(op["en"]).resolve() if op.get("en") else Path.cwd()
@@ -146,6 +158,10 @@ def main() -> None:
     if op["revisa"]:
         print("✓ la historia está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
         return
+    if leido["datos"].get("aspecto") == "comic":
+        return comic_video.hacer(proyecto, leido, op, preparar)
+    if op["muda"]:
+        sys.exit("✗ --muda es del aspecto cómic: ver el video con los tiempos del guion, antes de pedir la voz.")
 
     datos, formato, version = leido["datos"], leido["formato"], leido["version"]
     ancho, alto = FORMATOS[formato]
@@ -153,9 +169,7 @@ def main() -> None:
     reloj = Reloj(proyecto)
     for d in ("out", "revision", "public"):
         (proyecto / d).mkdir(exist_ok=True)
-    piezas(proyecto)
-    if not (proyecto / "node_modules" / "remotion").is_dir():
-        modulos(proyecto)
+    preparar(proyecto)
 
     reloj.paso("voz…")
     voz = la_voz(proyecto)
