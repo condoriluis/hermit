@@ -11,11 +11,12 @@ import type { Elenco } from "../mundo/elenco.ts";
 import { Mundo, type Vistazo } from "../mundo/escena.ts";
 import { arboles, bandada, de, FACHADAS, pasto, suma, tierra, VERDES } from "../mundo/lugares.ts";
 import { bola, cilindro, conDetalle, mat, Pieza, type Grupo, type P3 } from "../mundo/motor.ts";
-import { montaPersonajes, ponPersonaje } from "../mundo/personajes.ts";
+import { montaPersonajes } from "../mundo/personajes.ts";
 import type { Quien } from "../mundo/plan.ts";
 import { brilla } from "../mundo/taller.ts";
 import * as G from "./piezas.ts";
 import type { V3 } from "./plan.ts";
+import { montaReparto, ponGente } from "./reparto.ts";
 
 export const FUERZA = "#ffab1f";
 export const AVISO = "#ff5a2c";
@@ -28,10 +29,10 @@ export type Ctx<M = Gigante> = { m: M; t: number; T: number; valor: number };
 /** Lo que una vista pinta y desde dónde; `ancha`, lo que cambia de la cámara a lo ancho. */
 export type Mirada = Vistazo & { ancha?: Partial<Vistazo["cam"]> };
 export type Vistas<M> = Record<string, (c: Ctx<M>) => Mirada>;
-export type Luz = { expo?: number; hora?: number; clima?: number; sol?: [number, number]; r?: number; cerca?: number; foco?: [number, number]; corre?: [number, number]; centro?: P3; ancha?: Mirada["ancha"] };
+export type Luz = { expo?: number; hora?: number; dentro?: number; clima?: number; sol?: [number, number]; r?: number; cerca?: number; foco?: [number, number]; corre?: [number, number]; centro?: P3; ancha?: Mirada["ancha"] };
 export const mira = (pos: P3, a: P3, fov: number, l: Luz = {}): Mirada => ({
   cam: { pos, mira: a, fov, corre: l.corre ?? [0, 0] },
-  hora: l.hora ?? 1, clima: l.clima ?? 0, sol: l.sol ?? [60, 24], sombra: { c: l.centro ?? a, r: l.r ?? 60 }, cerca: l.cerca ?? 0.3, expo: l.expo,
+  dentro: l.dentro, hora: l.hora ?? 1, clima: l.clima ?? 0, sol: l.sol ?? [60, 24], sombra: { c: l.centro ?? a, r: l.r ?? 60 }, cerca: l.cerca ?? 0.3, expo: l.expo,
   foco: l.foco ? { d: l.foco[0], abre: l.foco[1] } : undefined, ancha: l.ancha,
 });
 /** La cámara al hombro: se mece un poco, nunca igual. */
@@ -55,9 +56,9 @@ export function tiende(a: P3, b: P3, r: number): THREE.Matrix4 {
 
 /** Cada cuánto lleva número una regla de `valor` metros, y cómo se dice: en metros o, si mide menos de uno, en centímetros. */
 export function marcas(valor: number, decimal = ","): { cada: number; dice: string[] } {
-  const cada = [0.1, 0.2, 0.5, 1, 2, 5, 10].find((c) => valor / c <= 4.3) ?? 20;
+  const cada = [0.005, 0.01, 0.1, 0.2, 0.5, 1, 2, 5, 10].find((c) => valor / c <= 4.3) ?? 20;
   const n = Math.floor(valor / cada + 1e-6);
-  return { cada, dice: [...Array(n + 1).keys()].map((i) => (valor < 1 ? String(Math.round(i * cada * 100)) : String(Math.round(i * cada * 10) / 10).replace(".", decimal))) };
+  return { cada, dice: [...Array(n + 1).keys()].map((i) => (valor < 1 ? String(Math.round(i * cada * 1000) / 10).replace(".", decimal) : String(Math.round(i * cada * 10) / 10).replace(".", decimal))) };
 }
 
 /* ---------- el mundo ---------- */
@@ -74,6 +75,7 @@ export class Gigante extends Mundo {
     super(lienzo, w, h, mar);
     this.montaComun();
     montaPersonajes(this.elenco);
+    montaReparto(this.elenco);
     bandada(this.elenco);
     this.montaLetras(letra, "0123456789,.");
     this.monta(this.elenco);
@@ -101,8 +103,11 @@ export class Gigante extends Mundo {
     // lo que lo rodea
     this.grupo("racha", G.racha(), 90, { sombra: false });
     this.grupo("gota", new Pieza().pon(cilindro(0.5, 0.5, 1, 5), { c: "#e6f1fa", r: 0.4, emi: 10.5 }).junta(), 700, { sombra: false });
-    this.grupo("polvo", new Pieza().pon(bola(1, 14, 10), { ...liso, r: 1 }).junta(), 320, { sombra: false });
+    this.grupo("polvo", new Pieza().pon(bola(1, 14, 10), { ...liso, r: 1 }).junta(), 420, { sombra: false, clase: "humo", orden: 8 });
     this.grupo("cascote", new Pieza().pon(new THREE.DodecahedronGeometry(1, 0), { ...liso, r: 0.95 }).junta(), 320);
+    // un piso pulido, sin sombra suya: debajo va lo que refleja
+    this.grupo("espejo", new Pieza().pon(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), { ...liso, r: 0.16, m: 0.34 }).junta(), 2, { clase: "espejo", sombra: false, orden: 7 });
+    this.grupo("bloque", new Pieza().pon(new THREE.BoxGeometry(1, 1, 1), { ...liso, r: 0.94 }).junta(), 260, { clase: "concreto" });
     for (const t of [0, 1]) this.dos(`auto${t}`, () => C.auto(t), 90, 22);
     this.dos("bus", C.bus, 8, 16);
     this.dos("camion", C.camion, 8, 16);
@@ -155,6 +160,19 @@ export class Gigante extends Mundo {
     for (const [k, g] of Object.entries(this.g)) if (!FIJO.test(k)) g.vacia();
     this.estelas = [];
   }
+  /** Lo ya puesto, otra vez y de cabeza bajo el suelo: lo que se ve en un piso pulido (`espejo`). Va al final de la vista. */
+  espeja() {
+    const vuelta = new THREE.Matrix4().makeScale(1, -1, 1);
+    const M = new THREE.Matrix4();
+    for (const [k, g] of Object.entries(this.g)) {
+      if (FIJO.test(k) || /^(espejo|t_halo|brasa|flecha|guia)$/.test(k) || !g.matrices) continue;
+      const n = g.cuantos;
+      for (let i = 0; i < n && n + i < g.max; i++) {
+        for (const t of Object.values(g.tintes)) { const w = t.length / g.max; t.copyWithin((n + i) * w, i * w, (i + 1) * w); }
+        g.pon(n + i, M.fromArray(g.matrices, i * 16).premultiply(vuelta));
+      }
+    }
+  }
   /** Uno más en un grupo, si le cabe. */
   mas(id: string, q: THREE.Matrix4, a?: string, s?: number, b?: string) {
     const g: Grupo = this.g[id];
@@ -164,7 +182,7 @@ export class Gigante extends Mundo {
     g.pon(i, q);
   }
   barra(a: P3, b: P3, r: number, color = this.color, id = "barra") { this.mas(id, tiende(a, b, r), color); }
-  gente(q: Omit<Quien, "x" | "y" | "z" | "ry" | "s"> & Partial<Quien>, t: number) { ponPersonaje(this.elenco, { x: 0, y: 0, z: 0, ry: 0, s: 1, ...q }, t); }
+  gente(q: Omit<Quien, "x" | "y" | "z" | "ry" | "s"> & Partial<Quien>, t: number) { ponGente(this.elenco, { x: 0, y: 0, z: 0, ry: 0, s: 1, ...q }, t); }
   resplandor(v: Vistazo, p: P3, mide: number, color: string, k: number) { brilla(this.elenco, v as never, p, mide, color, k); }
 
   /** La fuerza que corre de `a` a `b`: `n` trazos encendidos que van uno tras otro, a `v` vueltas por segundo. */
@@ -247,8 +265,8 @@ export class Gigante extends Mundo {
     for (let i = 0; i < n; i++) {
       const a = azar(i, semilla + 11) * 6.283;
       const r = mide * (0.25 + k * (0.5 + 0.9 * azar(i, semilla + 12)));
-      const e = mide * 0.15 * (0.4 + azar(i, semilla + 13) * 1.1) * (0.4 + k) * (1 - (d / dura) ** 3);
-      this.mas("polvo", mat(c[0] + Math.cos(a) * r, c[1] + mide * 0.5 * k * azar(i, semilla + 14) + e * 0.3, c[2] + Math.sin(a) * r * 0.7, a, e), color);
+      const e = mide * 0.26 * (0.4 + azar(i, semilla + 13) * 1.1) * (0.4 + k);
+      this.mas("polvo", mat(c[0] + Math.cos(a) * r, c[1] + mide * 0.5 * k * azar(i, semilla + 14) + e * 0.3, c[2] + Math.sin(a) * r * 0.7, a, e), color, 0.85 * (1 - (d / dura) ** 2));
     }
   }
 

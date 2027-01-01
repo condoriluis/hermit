@@ -7,7 +7,7 @@ import { COMUN, Grupo, mat, material, Ojo, texturas, type Clase, type Nivel, typ
 import type { Estado } from "./plan.ts";
 
 /** Lo que hay que saber para pintar un cuadro. `clima`: de 0, despejado, a 1, tormenta. `cerca`: desde qué distancia se ve. */
-export type Vistazo = Pick<Estado, "cam" | "hora" | "sol" | "sombra" | "foco"> & { clima?: number; cerca?: number; expo?: number };
+export type Vistazo = Pick<Estado, "cam" | "hora" | "sol" | "sombra" | "foco"> & { clima?: number; cerca?: number; expo?: number; /** Bajo techo: cuánta luz dan las lámparas (1, lo normal). El cielo ya no alumbra y el sol es una lámpara suave. */ dentro?: number };
 
 export type Estela = { x: number; z: number; ry: number; L: number; B: number; v: number; aro: number };
 /** Lo que el mar necesita del lugar: la altura del fondo. */
@@ -75,7 +75,7 @@ export class Mundo {
   cielo = 1; g: Record<string, Grupo> = {}; estelas: Estela[] = [];
   private rt; private rtR; private rtE; private rtAO; private rtB1; private rtB2; private rtF; private rtJ;
   private escE = new THREE.Scene(); private camE = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10); private espumas?: THREE.InstancedMesh; private mar?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private uC; private pmrem; private ambiente = NaN; private escA = new THREE.Scene(); private ojo = new Ojo();
+  private uC; private pmrem; private ambiente = NaN; private escA = new THREE.Scene(); private sala?: THREE.Scene; private ojo = new Ojo();
   private tela = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private escT = new THREE.Scene(); private camT = new THREE.Camera(); private p!: Record<"ao" | "junta" | "dof" | "brillo" | "borra" | "fin", THREE.ShaderMaterial>;
   /** `fondo`, si el lugar tiene mar. */
   constructor(lienzo: HTMLCanvasElement, public w: number, public h: number, fondo?: Fondo) {
@@ -239,6 +239,17 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
   /** Desde muy lejos, menos niebla: lo que se cuenta se ve igual de claro que de cerca. */
   private densa = (e: Vistazo, p: Paleta) => p.densa * Math.min(1, 75 / Math.hypot(...[0, 1, 2].map((i) => e.cam.pos[i] - e.cam.mira[i])));
 
+  /** Lo que se refleja bajo techo: un cuarto claro con sus lámparas, sin nada más. */
+  private cuartoDeLuz() {
+    const s = new THREE.Scene();
+    const pon = (c: string, k: number, e: [number, number, number], p: [number, number, number]) => { const q = new THREE.Mesh(new THREE.BoxGeometry(...e), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); q.position.set(...p); s.add(q); };
+    pon("#e9dcc8", 0.62, [0.1, 6, 12], [-6, 1, 0]); pon("#e9dcc8", 0.62, [0.1, 6, 12], [6, 1, 0]); pon("#f0e6d6", 0.8, [12, 6, 0.1], [0, 1, 6]); pon("#d9cbb6", 0.5, [12, 6, 0.1], [0, 1, -6]);
+    pon("#fbf4e6", 0.95, [12, 0.1, 12], [0, 4, 0]); pon("#a58f74", 0.42, [12, 0.1, 12], [0, -2, 0]);
+    for (const x of [-3, 0, 3]) for (const z of [-3.4, 0.6, 4]) pon("#fff1d8", 7, [1.5, 0.05, 0.7], [x, 3.9, z]);
+    pon("#dcecff", 2.2, [3, 2.4, 0.05], [-3, 1.4, 5.9]);
+    return s;
+  }
+
   /** La luz y el cielo de esa hora. Lo que rodea se calcula para horas contadas: dos navegadores dan el mismo cuadro. */
   private alumbra(e: Vistazo, p: Paleta, sol: THREE.Vector3) {
     const u = this.uC;
@@ -248,7 +259,7 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
     };
     const paso = Math.round(e.hora * 30);
     const clima = Math.round((e.clima ?? 0) * 20) / 20;
-    const clave = paso * 1000 + Math.round(e.sol[0]) + clima * 2e7;
+    const clave = e.dentro ? -1e9 : paso * 1000 + Math.round(e.sol[0]) + clima * 2e7;
     u.uSol.value.copy(sol);
     if (clave !== this.ambiente) {
       // Al caer el sol, la sombra es gris cálida: con el azul del cenit y el naranja del horizonte, el suelo salía morado.
@@ -257,14 +268,16 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
       cielo({ ...q, cenit: `#${new THREE.Color(q.cenit).lerp(new THREE.Color("#a39d8c"), 0.75 * tibio).getHexString()}` });
       COMUN.uT.value = 0;
       this.esc.environment?.dispose();
-      this.esc.environment = this.pmrem.fromScene(this.escA, 0.03, 0.1, 100, { size: 128 }).texture;
+      this.esc.environment = this.pmrem.fromScene(e.dentro ? (this.sala ??= this.cuartoDeLuz()) : this.escA, 0.03, 0.1, 100, { size: 128 }).texture;
       this.ambiente = clave;
     }
     cielo(p);
     this.esc.environmentIntensity = p.amb * this.cielo;
     this.sol.color.set(p.solC); this.sol.intensity = p.luz;
+    COMUN.uCenit.value.set(p.cenit); COMUN.uHoriz.value.set(p.horiz);
+    if (e.dentro) { this.esc.environmentIntensity = e.dentro; this.sol.color.set("#fff0da"); this.sol.intensity = 1.5 * e.dentro; }
     const niebla = this.esc.fog as THREE.FogExp2;
-    niebla.color.set(p.niebla); niebla.density = this.densa(e, p);
+    niebla.color.set(p.niebla); niebla.density = e.dentro ? 0 : this.densa(e, p);
     const c = new THREE.Vector3(...e.sombra.c); const R = e.sombra.r;
     this.sol.target.position.copy(c); this.sol.position.copy(c).addScaledVector(sol, 420); this.sol.target.updateMatrixWorld(); this.sol.updateMatrixWorld();
     const k = this.sol.shadow.camera;

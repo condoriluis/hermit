@@ -16,7 +16,7 @@ const TODOS: Record<Cual, { clase: Clase; vistas: Vistas<never> }> = {
 export const claseDe = (c: Cual) => TODOS[c].clase;
 export const vistasDe = (c: Cual) => TODOS[c].vistas as unknown as Vistas<Gigante>;
 /** Las que cortan el suelo o van entre cuatro paredes, sin lo de fuera. */
-const SIN_FUERA = new Set(["roca", "fondo", "choque", "puerta", "llegada", "oficina", "capas", "aisladores", "ondas", "foso"]);
+const SIN_FUERA = new Set(["roca", "fondo", "choque", "puerta", "llegada", "duda", "oficina", "capas", "aisladores", "ondas", "foso", "zapatos"]);
 
 /** Pone la vista de `p` a los `t` segundos de empezar y devuelve desde dónde se mira. `T`: los del video. */
 export function pon(m: Gigante, cual: Cual, p: Plano, t: number, T: number, ancho: number, alto: number): Vistazo {

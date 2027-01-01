@@ -25,11 +25,12 @@ export class Ascensor extends Gigante {
   protected monta(m: Elenco) {
     this.ciudad(m, (x, z) => Math.hypot(x, z - 4) > 24 && !(z > 0 && Math.abs(x) < 44));
     this.grupo("planta", [{ geo: A.planta(), desde: 9 }, { geo: conDetalle(0.6, A.planta), desde: 0 }], 24);
-    this.grupo("hueco", [{ geo: A.hueco(), desde: 9 }, { geo: conDetalle(0.6, A.hueco), desde: 0 }], 26);
+    this.grupo("hueco", A.hueco(), 26, { clase: "concreto" });
+    this.grupo("avios", [{ geo: A.avios(), desde: 30 }, { geo: conDetalle(0.6, A.avios), desde: 0 }], 26);
     for (const t of [0, 1, 2]) this.dos(`mueble${t}`, () => A.muebles(t), 40, 30);
     this.grupo("cabina", A.cabina(), 2);
     this.grupo("plafon", A.plafon(), 2);
-    this.grupo("respaldo", A.respaldo(), 1);
+    this.grupo("respaldo", A.respaldo(), 2);
     this.grupo("marco", A.marco(), 2);
     this.grupo("riel", A.riel(), 280);
     this.grupo("freno", A.freno(), 4);
@@ -42,7 +43,13 @@ export class Ascensor extends Gigante {
     this.grupo("aro", A.aro(), 1);
     this.grupo("quijada", A.quijada(), 2);
     this.grupo("resorte", A.resorte(), 6);
-    this.grupo("pasillo", A.pasillo(), 1);
+    this.grupo("vestibulo", A.vestibulo(), 2);
+    this.grupo("techo", A.techo(), 2, { sombra: false });
+    this.grupo("trenza", A.trenza(), 60);
+    this.grupo("dedo", A.dedo(), 1);
+    this.grupo("maquinas", A.maquinas(), 1);
+    this.grupo("bajos", A.bajos(), 2);
+    this.grupo("cielo", A.cielo(), 1, { sombra: false });
     this.grupo("hoja", A.hojaMetal(), 4);
     this.grupo("puerta", A.puerta(), 1);
     this.grupo("tope", A.tope(), 1);
@@ -59,14 +66,15 @@ export class Ascensor extends Gigante {
     for (let k = Math.max(0, a); k <= Math.min(H.pisos - 1, b); k++) {
       const M = mat(0, k * H.piso, 0);
       this.mas("hueco", M);
+      this.mas("avios", M);
       // el número del piso, pintado en el concreto
-      if (k) this.escribe(String(k), M.clone().multiply(mat(1.62, 1.5, H.fondo + 0.02)), 1.05, "#f0b429");
+      if (k) this.escribe(String(k), M.clone().multiply(mat(-0.02, 2.55, H.fondo + 0.02)), 0.8, "#f0b429");
       if (solo) continue;
       this.mas("planta", M, PAREDES[k % PAREDES.length], undefined, "#c8643c");
       for (const s of [0, 1]) this.mas(`mueble${(k * 2 + s * 2 + (k % 3)) % 3}`, mat(s ? 6.7 : -6.2, k * H.piso, 0), TAPICES[(k * 5 + s * 3) % TAPICES.length]);
     }
     // el techo, con el cuarto de la máquina
-    if (b >= H.pisos - 1 && !solo) { this.mas("losa", mat(0, ARRIBA + 0.02, -2.95, 0, [22.4, 0.3, 8.5]), "#d8cdb8"); this.mas("losa", mat(0.5, ARRIBA + 4.1, -1.3, 0, [7.4, 0.3, 5.4]), "#d8cdb8"); for (const x of [-3.1, 4.1]) this.mas("losa", mat(x, ARRIBA + 2.1, -1.3, 0, [0.24, 3.9, 5.2]), "#c8643c"); this.mas("losa", mat(0.5, ARRIBA + 2.1, -3.9, 0, [7, 3.9, 0.24]), "#f3e2bd"); }
+    if (b >= H.pisos - 1 && !solo) { this.mas("losa", mat(0, ARRIBA + 0.02, -2.95, 0, [22.4, 0.3, 8.5]), "#d8cdb8"); this.mas("losa", mat(0.5, ARRIBA + 4.1, -1.3, 0, [7.4, 0.3, 5.4]), "#d8cdb8"); for (const x of [-3.1, 4.1]) this.mas("losa", mat(x, ARRIBA + 2.1, -1.3, 0, [0.24, 3.9, 5.2]), "#c8643c"); this.mas("bloque", mat(0.5, ARRIBA + 2.1, -3.9, 0, [7, 3.9, 0.24]), "#d3bf9c"); this.mas("maquinas", mat(0.3, ARRIBA + 0.17, -3.78)); }
   }
   /** Gente que vive en los pisos, entre `a` y `b`. */
   vecinos(a: number, b: number, T: number) {
@@ -79,6 +87,7 @@ export class Ascensor extends Gigante {
   cabina(y: number, T: number, q: Cabe = {}, tiembla: P3 = [0, 0, 0]): THREE.Matrix4 {
     const M = mat(tiembla[0], y + tiembla[1], tiembla[2]);
     this.mas("cabina", M);
+    this.mas("bajos", M);
     this.mas("plafon", M.clone().multiply(mat(0, 2.31, 0)), new THREE.Color("#fff0cf").multiplyScalar(q.luz ?? 1).getStyle());
     this.mas("marco", M, this.color);
     if (q.tapa) this.mas("respaldo", M);
@@ -105,13 +114,15 @@ export class Ascensor extends Gigante {
 
 /* ---------- las vistas ---------- */
 
-const DIA: Luz = { hora: 0.7, sol: [-146, 36] };
+const DIA: Luz = { hora: 0.9, sol: [-132, 28] };
 const DENTRO: Luz = { hora: 0.85, sol: [152, 34], expo: 1.1 };
 
 /** La cabina se queda sin sogas: salta, cae y el freno la agarra. `vacia`, sin nadie y sin freno. */
-function corte({ m, t, T, valor }: Ctx<Ascensor>): Mirada {
+/** Lo que se dibuja que baja la cabina hasta que el freno la para, en metros: no es una cifra de ningún hecho, y el video no la dice. */
+const FRENA = 1.2;
+function corte({ m, t, T }: Ctx<Ascensor>): Mirada {
   const y0 = 9 * H.piso;
-  const q = cae(t - 0.42, Math.min(valor, 2.4));
+  const q = cae(t - 0.42, FRENA);
   const baja = Math.min(t, 0.42) * 0.9;
   const y = y0 - baja - q.y;
   m.casa(6, 12);
@@ -159,7 +170,7 @@ function sinFreno({ m, t, T }: Ctx<Ascensor>, fondo: boolean): Mirada {
   const e = d > 0 ? Math.exp(-3.4 * d) : 0;
   const M = m.cabina(y, T, { sogas: false, luz: d > 0 ? 0.12 + 0.7 * azar(Math.floor(t * 18), 9) * e : 1 }, [0.02 * e * Math.sin(t * 80), 0, 0]);
   if (d > 0) {
-    m.polvo(d, [0.3, -2.5, 0.6], 70, 2.3, "#cfc6b6", 3, 2);
+    m.polvo(d, [0.3, -2.5, 0.6], 130, 2.5, "#cfc0a8", 3, 2.2);
     m.chispas(d, en(M, [0, -0.4, 0.9]), 60, 8, 0.03, 5, [0, 0.35, 0.3]);
     for (let i = 0; i < 26; i++) { const v: P3 = [(azar(i, 1) - 0.5) * 5, 2 + azar(i, 2) * 4, azar(i, 3) * 2.6]; const q = Math.min(d, 0.9); m.mas("cascote", mat(0.2 + v[0] * q, Math.max(-2.52, -1.6 + v[1] * q - 4.9 * q * q), 0.7 + v[2] * q, i, 0.03 + 0.05 * azar(i, 4), i * q * 3), ["#8b949c", "#a9673a", "#d5dbe0"][i % 3]); }
   }
@@ -181,26 +192,31 @@ function fosa(m: Ascensor, k = 0) {
   m.mas("losa", mat(H.contra, -2.3, 0, 0, [0.3, 0.5, 0.8]), "#39404e");
 }
 
-function llegada({ m, t, T }: Ctx<Ascensor>, tarde: boolean): Mirada {
-  m.mas("pasillo", mat(0, 0, 0));
-  const abre = suave(0.15, 0.95, t);
-  for (const s of [0, 1]) m.mas("hoja", mat(0, 0, -0.05, s ? Math.PI : 0).multiply(mat(0.84 * abre, 0, s ? 0.02 : 0)));
-  // la cabina, vuelta hacia el pasillo
-  const M = mat(0, 0, -1.25, Math.PI);
+/** El vestíbulo: la cabina llega y se abre; a un lado, la escalera. `duda`: alguien se queda entre las dos. */
+function llegada({ m, t, T }: Ctx<Ascensor>, duda: boolean): Mirada {
+  m.mas("vestibulo", mat(0, 0, 0)); m.mas("techo", mat(0, 0, 0));
+  const abre = suave(0.1, 0.9, t);
+  for (const s of [0, 1]) m.mas("hoja", mat(0, 0, -0.1, s ? Math.PI : 0).multiply(mat(0.82 * abre, 0, s ? 0.03 : -0.03)));
+  // la cabina, vuelta hacia quien espera
+  const M = mat(0, 0, -1.35, Math.PI);
   m.mas("respaldo", M);
-  for (const s of [-1, 1]) m.mas("losa", M.clone().multiply(mat(s * 1, 1.2, 0, 0, [0.05, 2.4, 2])), "#a9673a");
-  m.mas("losa", M.clone().multiply(mat(0, -0.03, 0, 0, [2, 0.06, 2.1])), "#8b3a34");
+  for (const s of [-1, 1]) { m.mas("losa", M.clone().multiply(mat(s * 1, 1.2, 0, 0, [0.05, 2.4, 2])), "#a9673a"); m.barra(en(M, [s * 0.9, 0.95, -0.85]), en(M, [s * 0.9, 0.95, 0.85]), 0.026, "#dfe5ea"); }
+  m.mas("losa", M.clone().multiply(mat(0, -0.03, 0, 0, [2, 0.06, 2.1])), "#d8c3a0");
   m.mas("losa", M.clone().multiply(mat(0, 2.42, 0, 0, [2, 0.06, 2.1])), "#dfe3e6");
   m.mas("plafon", M.clone().multiply(mat(0, 2.36, 0)), "#fff0cf");
-  const sale2 = suave(0.8, 2.6, t) * 0.9;
-  m.gente({ i: 6, x: -0.42, y: 0, z: -0.95 + sale2, ry: 0.1, gesto: tarde ? "celebra" : "pie", hacia: [0.3, 0.1] }, T);
-  m.gente({ i: 9, x: 0.42, y: 0, z: -1.1 + sale2 * 0.5, ry: -0.12, gesto: "celebra" }, T + 0.4);
-  m.gente({ i: 16, x: 0.02, y: 0, z: -1.7, ry: 0, gesto: "sorpresa", cara: "feliz" }, T);
-  m.gente({ i: 4, x: -1.75, y: 0, z: 1.5, ry: 2.2, gesto: "sorpresa" }, T);
-  m.gente({ i: 11, x: 1.9, y: 0, z: 1.3, ry: -2.3, gesto: "senala", hacia: [0.4, 0.2], desde: T - t + 0.5 }, T);
-  m.escribe("0", mat(0, 2.53, 0.17), 0.24, "#ff8a2a");
+  m.escribe("0", mat(-0.1, 2.545, 0.115), 0.21, "#ff8a2a");
+  m.gente({ i: 9, x: -0.46, z: -1.35, ry: 0.15, gesto: "celebra" }, T);
+  m.gente({ i: 6, x: 0.32, z: -1.55, ry: -0.1, gesto: "pie", cara: "feliz" }, T + 0.4);
+  m.gente({ i: 24, x: 0.0, z: -0.95, ry: 0.05, gesto: "celebra" }, T + 0.9);
+  // quien espera afuera, de lado, sin tapar la puerta
+  m.gente({ i: 33, x: 1.5, z: 0.95, ry: duda ? lerp(-1.5, 0.5, suave(0.7, 1.5, t)) : -2.1, gesto: duda ? "piensa" : "pie", hacia: [-0.6, 0.2] }, T);
+  if (!duda) m.gente({ i: 16, x: -1.5, z: 1.1, ry: 2.3, gesto: "sorpresa" }, T);
   const k = viaje(t / 2.5);
-  return mira(mas([lerp(0.9, 0.35, k), 1.6, lerp(6.2, 5.3, k)], pulso(T, 0.02)), [0, 1.3, -0.6], 50, { hora: 1, expo: 1.15, sol: [150, 42], r: 9, centro: [0, 1, 1], cerca: 0.2, foco: [6, 4] });
+  const v = mira(mas([lerp(1.25, 1.0, k), 1.55, lerp(7.3, 6.6, k)], pulso(T, 0.015)), [lerp(0.95, 0.85, k), 1.02, 0], 51, { dentro: 1.05, hora: 0.9, expo: 1.02, sol: [162, 52], r: 7, centro: [0.8, 1, 1.5], cerca: 0.2, foco: [6.4, 2.5] });
+  m.resplandor(v, [0, 2.1, -0.9], 2.4, "#ffc98a", 0.28 * abre);
+  m.espeja();
+  m.mas("espejo", mat((A.V.izq + A.V.der) / 2, 0, A.V.hondo / 2, 0, [A.V.der - A.V.izq, 1, A.V.hondo]), "#d9c4a0");
+  return v;
 }
 
 export const VISTAS: Vistas<Ascensor> = {
@@ -238,9 +254,9 @@ export const VISTAS: Vistas<Ascensor> = {
     return v;
   },
   // desde el fondo: la cabina viene hacia quien mira y se detiene
-  fondo: ({ m, t, T, valor }) => {
+  fondo: ({ m, t, T }) => {
     fosa(m);
-    const q = cae(t - 0.25, Math.min(2, Math.max(0.8, valor)));
+    const q = cae(t - 0.25, FRENA);
     const y = 4.1 - q.y;
     m.cabina(y, T, { sogas: false, gente: SUSTO, muerde: q.frena ? 1 : 0 }, q.frena && !q.quieta ? [0.02 * Math.sin(t * 90), 0, 0] : [0, 0, 0]);
     const v = mira(mas([lerp(-0.4, -0.2, t / 2), -2, 3.5], pulso(T, 0.03)), [0.1, 1.4, -0.2], 66, { ...DENTRO, expo: 1.35, r: 12, centro: [0, 2, 0], cerca: 0.1 });
@@ -261,23 +277,51 @@ export const VISTAS: Vistas<Ascensor> = {
     const k = viaje(t / 2.5);
     return mira(mas([lerp(30, 20, k), lerp(22, 36, k), lerp(66, 58, k)], pulso(T, 0.1)), [0, lerp(27, 32, k), -2], 50, { ...DIA, r: 60, centro: [0, 30, 0], cerca: 1 });
   },
-  // la regla, parada: la cabina baja lo que dice el hecho, ni un palmo más
+  // lo que mide de grueso uno solo de sus cables, junto a un dedo: el cable y el dedo van a su tamaño
   regla: ({ m, t, T, valor }) => {
-    const y0 = 9 * H.piso + 1;
-    const q = cae(t - 0.5, valor);
-    m.casa(6, 12);
-    m.rieles(22, 46);
-    const corto = t > 0.5;
-    const M = m.cabina(y0 - q.y, T, { sogas: corto ? false : undefined, gente: q.quieta ? ALIVIO : corto ? SUSTO : PASAJE, muerde: q.frena ? 1 : 0 });
-    // el cero va a ras del piso de la cabina, donde iba cuando se cortó
-    const g = Math.max(0.34, valor * 0.24);
-    m.regla(mat(-1.12 - g / 2, y0, 1.34, 0, 1, 0, -Math.PI / 2), valor, g, Math.PI / 2);
-    m.mas("guia", mat(-0.35, y0, 1.36, 0, [2.6, 0.022, 0.03]), FUERZA);
-    m.mas("guia", mat(-0.35, y0 - q.y, 1.38, 0, [2.6, 0.03, 0.03]), AVISO);
+    const Y = 9 * H.piso + 1.75;
+    const r = valor / 2;
     const k = viaje(t / 3);
-    const l = 3.9 + valor * 0.9;
-    const v = mira(mas([lerp(-1.7, -1.1, k), y0 - valor * 0.5 + 1, lerp(l + 2.4, l + 1.5, k)], pulso(T, 0.015)), [-0.02, y0 + 0.75 - valor * 0.62, 0.4], 54, { ...DENTRO, r: 12, centro: [0, y0, -1], cerca: 0.2, expo: 0.9, ancha: { corre: [0.1, 0] } });
-    if (q.frena) for (const s of [-1, 1]) m.chispas(t - 0.75, en(M, [s * H.riel, -0.5, 0.15]), 40, 4, 0.02, 30 + s, [0, 0.7, 0.4]);
+    const cuelga = (x: number, z: number, g: number) => { for (let i = -4; i <= 4; i++) m.mas("trenza", mat(x, Y + i * 8 * g, z, 0.3 + x * 90, g), "#dde3e8"); };
+    cuelga(r, 0, r);
+    for (const [i, x] of [-0.075, 0.072, -0.14, 0.15].entries()) cuelga(r + x, -0.11 - (i % 2) * 0.05, r);
+    m.casa(8, 10, true);
+    // la regla va detrás; el cero, en una orilla del cable, y la marca, en la otra
+    const largo = Math.max(0.03, Math.ceil(valor * 100 + 1) / 100);
+    const entra = lerp(0.05, 0, sale(t / 0.5));
+    m.regla(mat(entra, Y - 0.008, 0.0085), largo, largo * 0.36);
+    for (const x of [0, valor]) m.mas("guia", mat(x, Y + 0.007, 0.002, 0, [valor * 0.045, 0.034 * suave(0.45, 0.75, t), valor * 0.03]), AVISO);
+    if (t > 0.45) for (const s of t < 1 ? [-1, 1] : [-1]) m.mas("flecha", mat(valor / 2 + s * valor * lerp(1.2, 0.84, suave(0.45, 0.75, t)), Y + 0.0195, 0.0092, 0, [valor * 0.2, valor * 0.26, valor * 0.2], 0, s > 0 ? -Math.PI / 2 : Math.PI / 2), FUERZA);
+    // el dedo llega y se pone al lado
+    const llega = sale((t - 0.9) / 0.6);
+    m.mas("dedo", mat(valor + 0.0115, Y + lerp(0.07, 0.0035, llega) + 0.0004 * Math.sin(T * 5), 0.004, -0.12, 1, 0, -0.03));
+    return mira(mas([lerp(0.03, 0.018, k), Y + lerp(0.022, 0.014, k), lerp(0.44, 0.36, k)], pulso(T, 0.0008)), [0.0135, Y + 0.001, 0], 13.5, { ...DENTRO, dentro: 1.15, sol: [132, 42], r: 0.5, centro: [0, Y, 0], cerca: 0.01, foco: [0.38, 12], expo: 0.95, ancha: { corre: [0.04, 0] } });
+  },
+  // cinco se sueltan, uno por uno, y el que queda puede con todos
+  una: ({ m, t, T }) => {
+    const y = 9 * H.piso;
+    m.casa(6, 13);
+    m.vecinos(8, 9, T);
+    m.rieles(20, 50);
+    const cae1 = (i: number) => 0.25 + [0, 3, 1, 4, 2].indexOf(i > 2 ? i - 1 : i) * 0.17;
+    const baja = [0, 1, 3, 4, 5].reduce((q, i) => q + (t > cae1(i) ? Math.exp(-7 * (t - cae1(i))) * Math.sin((t - cae1(i)) * 34) : 0), 0) * 0.025;
+    const G: NonNullable<Cabe["gente"]> = [[9, -0.68, -0.5, 0.2, "sorpresa"], [21, 0.68, -0.52, -0.2, "sorpresa"], [33, 0.0, -0.62, 0, "sorpresa"], [6, -0.36, 0.0, 0.15, "pie"], [16, 0.4, -0.05, -0.15, "pie"], [24, -0.7, 0.45, 0.3, "celebra"], [4, 0.72, 0.45, -0.3, "celebra"], [10, 0.04, 0.42, 0, "pie"]];
+    const calma = t > 1.45;
+    const M = m.cabina(y + baja, T, { sogas: false, gente: G.map(([i, a, b, c, g, f]) => [i, a, b, c, calma && g === "sorpresa" ? "pie" : g, calma ? "feliz" : f] as never) });
+    const k = viaje(t / 2.6);
+    const v = mira(mas([lerp(-1.9, -0.9, k), y + lerp(0.7, 1.5, k), lerp(8.6, 7.3, k)], pulso(T, 0.02)), [0.04, y + 2.15, 0], 56, { ...DENTRO, r: 14, centro: [0, y, -2], cerca: 0.2 });
+    for (let i = 0; i < 6; i++) {
+      const x = -0.4 + i * 0.16;
+      const d = t - cae1(i);
+      if (i === 2) { const a = en(M, [x, 3.3, 0]); m.soga(a, [x, y + 14, 0], 0.036, calma ? "#ffd98a" : "#e6ebef", 0.4); if (calma) { m.corre(t, a, [x, a[1] + 8, 0], 0.042, 4, 0.7, 0.12, FUERZA, v); } continue; }
+      if (d < 0) { m.barra(en(M, [x, 3.3, 0]), [x, y + 14, 0], 0.016, "#e6ebef"); continue; }
+      // se suelta: sube un latigazo y abajo queda el cabo, doblado
+      let p = en(M, [x, 3.3, 0]);
+      for (let j = 1; j < 8; j++) { const u = j / 7; const q: P3 = [x + (i - 2) * 0.09 * u * u + 0.06 * Math.sin(d * 20 + i + j) * Math.exp(-2.5 * d) * u, y + 3.3 + 0.62 * Math.sin(u * 2.2), 0.22 * u * u + 0.02 * i]; m.barra(p, q, 0.016, "#e6ebef"); p = q; }
+      const sube = y + 4 + d * 9;
+      if (sube < y + 11) for (let j = 0; j < 8; j++) m.barra([x + 0.2 * Math.sin(j + d * 22 + i) * (1 - j / 8), sube + j * 0.35, 0.1], [x + 0.2 * Math.sin(j + 1 + d * 22 + i) * (1 - (j + 1) / 8), sube + (j + 1) * 0.35, 0.1], 0.016, "#e6ebef");
+      m.chispas(d, [x, y + 3.9, 0.1], 12, 2.6, 0.014, i * 3, [0, 0.2, 0.3]);
+    }
     return v;
   },
   // desde el techo de la cabina: cada soga, ella sola, podría con todo
@@ -288,12 +332,13 @@ export const VISTAS: Vistas<Ascensor> = {
     m.cabina(y, T, { sogas: false });
     const Y = y + 3.35;
     const cual = Math.min(5, Math.floor(t * 3.4));
+    m.mas("bloque", mat(0.5, ARRIBA + 0.1, 0, 0, [6, 0.3, 4]), "#8d8a82");
     const v = mira(mas([0.66, Y - 0.05, 1.02], pulso(T, 0.012)), [0.02, Y + 2.9, -0.1], 64, { ...DENTRO, expo: 1.5, r: 10, centro: [0, Y + 2, 0], cerca: 0.05 });
     for (let i = 0; i < 6; i++) {
       const x = -0.4 + i * 0.16;
-      m.soga([x, Y, 0], [x, Y + 12, 0], 0.033, i <= cual ? "#ffe0a0" : "#dfe5ea", 0.36);
+      m.soga([x, Y, 0], [x, Y + 12, 0], 0.026, i <= cual ? "#ffe0a0" : "#dfe5ea", 0.36);
       m.barra([x, Y + 12, 0], [x, ARRIBA + 1.5, 0], 0.03, "#dfe5ea");
-      if (i <= cual) m.corre(t, [x, Y, 0], [x, Y + 9, 0], 0.039, 3, 0.9, 0.16, FUERZA, v);
+      if (i <= cual) m.corre(t, [x, Y, 0], [x, Y + 9, 0], 0.03, 3, 0.9, 0.16, FUERZA, v);
     }
     return v;
   },
@@ -314,7 +359,7 @@ export const VISTAS: Vistas<Ascensor> = {
       // lo que pesa la cabina, hacia un lado, y el contrapeso, hacia el otro
       if (i % 2 === 0) for (let k = 0; k < 3; k++) { const q = (k / 3 + t * 0.55 + i * 0.05) % 1; for (const s of [0, 1]) { const a: P3 = [s ? c[0] + r : 0, lerp(ARRIBA - 5, c[1], q), z]; m.mas("brasa", tiende(a, [a[0], a[1] + 0.5, z], 0.038), FUERZA); } }
     }
-    m.gente({ i: 16, x: -1.75, y: ARRIBA + 0.18, z: -1.5, ry: 0.9, gesto: "senala", hacia: [0.5, 0.2] }, T);
+    m.gente({ i: 21, x: -0.95, y: ARRIBA + 0.18, z: -1.1, ry: 0.15, gesto: "senala", hacia: [0.7, 0.15] }, T);
     return v;
   },
   // la balanza: uno sube y el otro baja
@@ -326,7 +371,7 @@ export const VISTAS: Vistas<Ascensor> = {
     m.cabina(y, T, { gente: PASAJE });
     const yc = 31.5 - t * 1.6;
     m.contra(yc);
-    const v = mira(mas([lerp(-3, -1.8, viaje(t / 2.2)), 30.2, 11.4], pulso(T, 0.04)), [0.45, 29.6, 0], 48, { ...DENTRO, r: 22, centro: [0, 30, 0], cerca: 0.4 });
+    const v = mira(mas([lerp(-3, -1.8, viaje(t / 2.2)), 30.2, 11.4], pulso(T, 0.04)), [0.45, 28.5, 0], 48, { ...DENTRO, r: 22, centro: [0, 30, 0], cerca: 0.4 });
     for (const [x, s] of [[-0.72, 1], [H.contra, -1]] as const) for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; const base = s > 0 ? y + 3.6 : yc - 0.5; const h = base + s * q * 1.6; m.mas("flecha", mat(x, h, 0.9, 0, [0.24, 0.3, 0.3], 0, s > 0 ? Math.PI : 0), FUERZA); m.resplandor(v, [x, h, 1], 1, "#ff9a1e", 0.3 * Math.sin(Math.PI * q)); }
     return v;
   },
@@ -374,27 +419,27 @@ export const VISTAS: Vistas<Ascensor> = {
     if (t > para) { const p: P3 = [c[0] + 0.51, c[1] - 0.62, c[2] + 0.1]; m.chispas(t - para, p, 50, 2, 0.01, 8, [0, 0.3, 0.4]); m.chispas(t - para, mas(c, [0.5, 0.3, 0.1]), 30, 2, 0.01, 9, [0.2, 0.3, 0.4]); m.resplandor(v, p, 0.8, "#ffb04a", 0.3 + e); }
     return v;
   },
-  // lo mismo que una puerta con su cuña: entre más empujas, más aprieta
+  // lo mismo que una puerta con su cuña: entre más empujas, más aprieta. De canto, se ve a los dos lados
   puerta: ({ m, t, T }) => {
-    m.mas("cuarto", mat(0, 0, 0));
-    const abre = lerp(0.95, 0.72, sale(t / 0.5)) + 0.012 * Math.exp(-5 * Math.max(0, t - 0.5)) * Math.sin(t * 40);
-    const P = mat(0.02, 0, 0.06, -abre);
-    m.mas("puerta", P, "#e8633a", undefined, "#f0805a");
-    // la cuña, metida bajo la hoja
-    const K = P.clone().multiply(mat(0.62, 0.001, 0.05 + lerp(0.2, 0.13, sale(t / 0.5)), 0));
-    m.mas("tope", K.clone().multiply(mat(0, 0, 0, 0, 1.5)), "#ffc53a");
-    m.gente({ i: 9, ry: 0, gesto: "maneja", cara: "preocupa", en: P.clone().multiply(mat(0.56, 0, -0.52, 0, 1, 0.16)) }, T);
+    m.mas("cuarto", mat(0, 0, 0)); m.mas("cielo", mat(0, 0, 0));
+    const abre = lerp(1.25, 1.02, sale(t / 0.45)) + 0.014 * Math.exp(-5 * Math.max(0, t - 0.45)) * Math.sin(t * 40) + 0.004 * Math.sin(t * 9);
+    const P = mat(0.02, 0, 0.1, -abre);
+    m.mas("puerta", P, "#e2502e", undefined, "#ef7350");
+    const K = P.clone().multiply(mat(0.72, 0.001, 0.03 + lerp(0.26, 0.0, sale(t / 0.45)), 0));
+    m.mas("tope", K.clone().multiply(mat(0, 0, 0, 0, 1.35)), "#ffc53a");
+    // empuja con todo: se echa sobre la puerta y no pasa nada
+    const hace = suave(0.45, 0.9, t);
+    m.gente({ i: 23, ry: -0.12, gesto: "maneja", cara: t > 0.5 ? "preocupa" : "normal", en: P.clone().multiply(mat(0.5, 0, -0.6 - 0.04 * hace, 0, 1, 0.1 + 0.14 * hace)) }, T);
     const k = viaje(t / 2.4);
-    const punto = en(K, [0, 0.06, 0.1]);
-    // de canto: la hoja empuja por un lado y la cuña se le mete por debajo
-    const v = mira(mas(en(P, [lerp(3.3, 2.75, k), lerp(0.5, 0.36, k), lerp(0.75, 0.5, k)]), pulso(T, 0.006)), en(P, [0.6, 0.72, 0.17]), 55, { hora: 0.85, expo: 1.15, sol: [30, 38], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05 });
-    for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; m.mas("flecha", P.clone().multiply(mat(0.9, 0.36, lerp(-0.62, -0.2, q), -Math.PI / 2, [0.11, 0.15, 0.1], 0, Math.PI / 2)), FUERZA); }
-    if (t > 0.45) m.resplandor(v, punto, 0.7, "#ffb04a", 0.6 + 0.2 * Math.sin(t * 8));
+    const v = mira(mas(en(P, [lerp(4.5, 3.9, k), lerp(1.25, 1.05, k), lerp(0.28, 0.16, k)]), pulso(T, 0.006)), en(P, [0.55, 0.86, 0.02]), 48, { dentro: 1, hora: 0.85, expo: 1.05, sol: [58, 52], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05, foco: [4.1, 3] });
+    for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; m.mas("flecha", P.clone().multiply(mat(1.02, 0.42, lerp(-0.62, -0.16, q), -Math.PI / 2, [0.1, 0.13, 0.1], 0, Math.PI / 2)), FUERZA); }
+    if (t > 0.45) m.resplandor(v, en(K, [0, 0.07, 0.04]), 0.8, "#ffb04a", 0.5 + 0.15 * Math.sin(t * 8));
     return v;
   },
   vacio: (c) => sinFreno(c, false),
   choque: (c) => sinFreno(c, true),
   llegada: (c) => llegada(c, false),
+  duda: (c) => llegada(c, true),
   // de noche y entero: todo sigue en su sitio
   noche: ({ m, t, T }) => {
     m.casa(0, H.pisos - 1);
