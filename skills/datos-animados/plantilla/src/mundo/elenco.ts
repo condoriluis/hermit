@@ -236,7 +236,8 @@ export class Elenco extends Mundo {
     this.pisa(e);
     for (const c of e.cosas) this.pone(c, e, t);
     const { gigante } = e.toma;
-    if (gigante) this.pon(gigante.objeto, 7700, mat(0, 0.1, 0, gigante.objeto === "foco" ? 0 : GIRA, TALLA(gigante.objeto)), gigante.objeto === "foco" ? { luz: f >= gigante.prende } : {});
+    if (gigante?.objeto === "molino") this.molino(7700, mat(0, 0.1, 0, GIRA, TALLA("molino")), t);
+    else if (gigante) this.pon(gigante.objeto, 7700, mat(0, 0.1, 0, gigante.objeto === "foco" ? 0 : GIRA, TALLA(gigante.objeto)), gigante.objeto === "foco" ? { luz: f >= gigante.prende } : {});
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
     ponTramoya(this, e, t);
