@@ -192,7 +192,7 @@ tc = mix(tc, vec3(0.36, 0.19, 0.085), smoothstep(0.55, 0.7, ho)); tc = mix(tc, v
 float veta = smoothstep(0.42, 0.5, abs(fract(ho * 1.7 + grano.a * 0.5) - 0.5)); tc *= (0.62 + 0.5 * grano.a + 0.34 * gr3.g) * (1.0 - 0.2 * veta);
 for (int k = 0; k < 2; k++) { float pa = k == 0 ? 0.34 : 0.85; vec2 ce = floor(pt / pa); vec2 h2 = fract(sin(vec2(dot(ce, vec2(127.1, 311.7)), dot(ce, vec2(269.5, 183.3)))) * 43758.5); if (h2.x < (k == 0 ? 0.42 : 0.3)) { vec2 q = (fract(pt / pa) - 0.3 - 0.4 * h2) * vec2(1.0, 1.45 + h2.y); float r = length(q) + (grano.g - 0.5) * 0.1; float pi = smoothstep(0.235, 0.205, r); tc = mix(tc, mix(vec3(0.5, 0.44, 0.36), vec3(0.24, 0.21, 0.19), h2.y) * (0.62 + 1.9 * (q.y + 0.24)) * (0.8 + 0.4 * gr3.g), pi); tc *= 1.0 - 0.45 * smoothstep(0.3, 0.235, r) * (1.0 - pi); } }
 diffuseColor.rgb *= tc * vTinte;`,
-  // un piso pulido: deja ver debajo lo que se le puso al revés (`refleja`)
+  // un piso pulido: deja ver debajo lo que se le puso al revés
   espejo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.06); vec4 gr2 = texture2D(uRuido, pt * vec2(0.19, 0.05) + grano.r * 0.25); vec2 cu = pt / 1.2; vec2 an = fwidth(cu); vec2 jb = abs(fract(cu) - 0.5); float raya = max(smoothstep(0.494 - an.x, 0.5, jb.x), smoothstep(0.494 - an.y, 0.5, jb.y));
 float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); float veta = smoothstep(0.05, 0.0, abs(gr2.r - 0.5)) * 0.05; diffuseColor.rgb *= vTinte * (0.8 + 0.3 * grano.r + 0.12 * (cual - 0.5)) * (1.0 - veta) * (1.0 - 0.3 * raya);`,
   cultivo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.09); vec4 gr2 = texture2D(uRuido, pt.yx * 0.011); float cu = (vAz > 0.5 ? pt.x : pt.y) * 0.62 + (grano.r - 0.5) * 0.35; float an = fwidth(cu);
