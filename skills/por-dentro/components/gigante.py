@@ -51,7 +51,7 @@ DISTINTAS = 6
 PIDEN_HECHO = ("regla", "carga", "corte", "falla", "detalle")
 CLAVES = {"palabra", "vez", "forma", "vista", "letrero", "nota", "hecho", "hora", "clima", "acerca", "pasos"}
 DE_PASO = {"palabra", "vez", "vista", "letrero", "nota", "hora", "clima", "acerca"}
-# Cuánto se cierra el lente la segunda y la tercera vez que se usa una vista: no es el mismo plano.
+# Cuánto se cierra el lente la segunda y la tercera vez que se usa una vista; además la mira desde otro lado (`otra`, en `plan.ts`).
 OTRA_VEZ = (1.0, 1.14, 1.26)
 RANGO = {"hora": (0, 3), "clima": (0, 1), "acerca": (1, 1.35)}
 # Un letrero no avisa: lo que hace falta aclarar va en FUENTES.md, para la descripción.
@@ -72,6 +72,8 @@ class Mesa:
         self.menor = 76 if v else 60
         self.nota = 36 if v else 32
         self.dicho = (62, 860, 1432) if v else (54, 1240, 936)
+        # lo que queda entre una barbilla, o una cifra, y la caja de lo que se dice
+        self.aire = 26 if v else 15
 
 
 MESAS = {"vertical": Mesa(True), "horizontal": Mesa(False)}
@@ -146,14 +148,15 @@ def _tono(texto: str, ultima: bool) -> str:
     return "ambar" if re.search(r"\d", texto) else "fuerte" if ultima else ""
 
 
-def techo(cual: str, vista: str, formato: str, acerca: float, mesa: Mesa) -> float:
+def techo(cual: str, vista: str, formato: str, acerca: float, mesa: Mesa, otra: int = 0) -> float:
     """Hasta dónde puede bajar un letrero sin tapar una cara ni una cifra, con el lente así de cerrado."""
-    z = ZONAS[formato][cual][vista]["techo"]
+    z = ZONAS[formato][cual][vista][otra]["techo"]
     return mesa.alto if z >= 1 else (0.5 + (z - 0.5) * (acerca if z < 0.5 else 1)) * mesa.alto - 16
 
 
-def piso(cual: str, vista: str, formato: str, acerca: float, mesa: Mesa) -> float:
-    z = ZONAS[formato][cual][vista]["piso"]
+def piso(cual: str, vista: str, formato: str, acerca: float, mesa: Mesa, otra: int = 0) -> float:
+    """Hasta dónde bajan las caras y las cifras de una vista que ya salió `otra` veces."""
+    z = ZONAS[formato][cual][vista][otra]["piso"]
     return (0.5 + (z - 0.5) * (acerca if z > 0.5 else 1)) * mesa.alto
 
 
@@ -195,6 +198,13 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
     enteras = [v for f in ("entero", "pregunta", "gancho") for v in GIGANTES[cual]["formas"][f] if not vistas[v].get("pelicula")]
     veces = VECES + (1 if con_voz else 0)
     distinta = lambda v, otra: not otra or _como(cual, v) != _como(cual, otra)
+
+    def otra(v: str) -> int:
+        """Desde qué lado se mira: el menos visto, contando las que son el mismo encuadre con otra gente, y nunca el de la última vez."""
+        suyos = [t["otra"] for t in fuera if _como(cual, t["vista"]) == _como(cual, v)]
+        ultimo = next((t["otra"] for t in reversed(fuera) if t["vista"] == v), None)
+        return min(range(len(OTRA_VEZ)), key=lambda k: (k == ultimo, suyos.count(k), k))
+
     for n, (p, e) in enumerate(zip(leido["planos"], escenas)):
         mo = leido["momentos"][p["momento"]]
         g = mo["g"][p["paso"]]
@@ -204,8 +214,8 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
         sigue, luego = pedidas[n + 1] if n + 1 < len(pedidas) else None, Counter(pedidas[n + 1:])
         mias = {x.get("vista") for x in mo["g"][p["paso"] + 1:]}
         pide = g.get("acerca")
-        cerca = lambda v: pide or (1.0 if _medida(cual, v) else _cerca(cual, v, formato, usadas[v], mesa))
-        cabe = lambda v: colgar(g["letrero"], g.get("nota"), mesa, techo(cual, v, formato, cerca(v), mesa))
+        cerca = lambda v: pide or (1.0 if _medida(cual, v) else _cerca(cual, v, formato, otra(v), mesa))
+        cabe = lambda v: colgar(g["letrero"], g.get("nota"), mesa, techo(cual, v, formato, cerca(v), mesa, otra(v)))
         elegidas: list[str] = []
         falta = dura
         while falta > 0.02:
@@ -239,16 +249,16 @@ def tomar(leido: dict, escenas: list[dict], subs: list, con_voz: bool = False) -
             minimo = vistas[v].get("minimo", MINIMO)
             if b - a < minimo - 0.05:
                 malos.append(f"{q}: {b - a:.1f} s no alcanzan para ver «{vistas[v]['nombre']['es']}» (pide {minimo:g}): alarga esa frase o júntala con la de al lado")
-            fuera.append({"t0": a, "t1": b, "vista": v, "forma": mo["tipo"], "momento": p["momento"], "paso": p["paso"], "q": q, "acerca": cerca(v),
+            fuera.append({"t0": a, "t1": b, "vista": v, "forma": mo["tipo"], "momento": p["momento"], "paso": p["paso"], "q": q, "acerca": cerca(v), "otra": otra(v),
                           "letrero": g["letrero"] if not k else None, "nota": g.get("nota") if not k else None, **{c: g[c] for c in ("hora", "clima") if c in g}})
             usadas[v] += 1
     return fuera, malos
 
 
-def _cerca(cual: str, v: str, formato: str, veces: int, mesa: Mesa) -> float:
+def _cerca(cual: str, v: str, formato: str, otra: int, mesa: Mesa) -> float:
     """Cuánto se cierra el lente al volver a una vista, sin que una cara quede bajo el subtítulo."""
-    for k in range(min(veces, len(OTRA_VEZ) - 1), 0, -1):
-        if piso(cual, v, formato, OTRA_VEZ[k], mesa) < mesa.dicho[2] - 8:
+    for k in range(otra, 0, -1):
+        if piso(cual, v, formato, OTRA_VEZ[k], mesa, otra) <= mesa.dicho[2] - mesa.aire:
             return OTRA_VEZ[k]
     return 1.0
 
@@ -294,9 +304,9 @@ def chocan(leido: dict, tomas: list[dict], subs: list) -> list[str]:
         suena = any(t["t0"] - 0.05 <= a < t["t1"] - 0.05 for a in dichas)
         if x.get("exagera") and (suena or dice(" ".join([*(t["letrero"] or []), t["nota"] or ""]))):
             fuera.append(f"{t['q']}: ahí se dice cuánto se mueve y la vista lo enseña más grande: esa frase va entera en un momento de forma `regla`")
-        if piso(cual, t["vista"], formato, t["acerca"], mesa) > mesa.dicho[2] - 2:
+        if piso(cual, t["vista"], formato, t["acerca"], mesa, t["otra"]) > mesa.dicho[2] - mesa.aire:
             fuera.append(f"{t['q']}: con `acerca` {t['acerca']:g}, el subtítulo pasa por una cara o una cifra: quítalo o bájalo")
-        if t["letrero"] and not colgar(t["letrero"], t["nota"], mesa, techo(cual, t["vista"], formato, t["acerca"], mesa)):
+        if t["letrero"] and not colgar(t["letrero"], t["nota"], mesa, techo(cual, t["vista"], formato, t["acerca"], mesa, t["otra"])):
             fuera.append(f"{t['q']}: el letrero taparía una cara o una cifra, o no cabe: dilo con menos palabras, en menos renglones o con otra `vista`")
     return list(dict.fromkeys(fuera))
 
@@ -552,11 +562,11 @@ def componer(leido: dict, escenas: list[dict], subs: list, total: float) -> dire
         if b <= a:
             continue
         planos.append({"f0": a, "f1": b, "forma": t["forma"], "vista": t["vista"], "valor": leido["valor"], **({"letrero": True} if t["letrero"] else {}),
-                       **({"acerca": t["acerca"]} if t["acerca"] != 1 else {}), **{c: t[c] for c in ("hora", "clima") if c in t}, **({"pelicula": True} if x.get("pelicula") else {})})
+                       **({"acerca": t["acerca"]} if t["acerca"] != 1 else {}), **({"otra": t["otra"]} if t["otra"] else {}), **{c: t[c] for c in ("hora", "clima") if c in t}, **({"pelicula": True} if x.get("pelicula") else {})})
         golpes += [(t["t0"] + s, suena, v) for s, suena, v in x.get("golpes") or [] if t["t0"] + s < t["t1"] - 0.1]
         if n:
             golpes.append((t["t0"], "swish_1", 0.06 if t["paso"] == 0 and tomas[n - 1]["momento"] != t["momento"] else 0.035))
-        if t["letrero"] and (c := colgar(t["letrero"], t["nota"], mesa, techo(cual, t["vista"], formato, t["acerca"], mesa)) or colgar(t["letrero"], None, mesa, mesa.alto)):
+        if t["letrero"] and (c := colgar(t["letrero"], t["nota"], mesa, techo(cual, t["vista"], formato, t["acerca"], mesa, t["otra"])) or colgar(t["letrero"], None, mesa, mesa.alto)):
             placas, baja = c
             # la cifra llega cuando la regla ya la enseñó
             espera = F(0.9) if _medida(cual, t["vista"]) and t["t1"] - t["t0"] >= 2.3 else 0

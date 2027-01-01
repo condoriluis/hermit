@@ -212,7 +212,7 @@ function llegada({ m, t, T }: Ctx<Ascensor>, duda: boolean): Mirada {
   m.gente({ i: 33, x: 1.5, z: 0.95, ry: duda ? lerp(-1.5, 0.5, suave(0.7, 1.5, t)) : -2.1, gesto: duda ? "piensa" : "pie", hacia: [-0.6, 0.2] }, T);
   if (!duda) m.gente({ i: 16, x: -1.5, z: 1.1, ry: 2.3, gesto: "sorpresa" }, T);
   const k = viaje(t / 2.5);
-  const v = mira(mas([lerp(1.25, 1.0, k), 1.55, lerp(7.3, 6.6, k)], pulso(T, 0.015)), [lerp(0.95, 0.85, k), 1.02, 0], 51, { dentro: 1.05, hora: 0.9, expo: 1.02, sol: [162, 52], r: 7, centro: [0.8, 1, 1.5], cerca: 0.2, foco: [6.4, 2.5] });
+  const v = mira(mas([lerp(1.25, 1.0, k), 1.55, lerp(7.3, 6.6, k)], pulso(T, 0.015)), [lerp(0.95, 0.85, k), 1.02, 0], 51, { dentro: 1.05, hora: 0.9, expo: 1.02, sol: [162, 52], r: 7, centro: [0.8, 1, 1.5], cerca: 0.2, foco: [6.4, 2.5], gira: { da: [0.42, -0.22] } });
   m.resplandor(v, [0, 2.1, -0.9], 2.4, "#ffc98a", 0.28 * abre);
   m.espeja();
   m.mas("espejo", mat((A.V.izq + A.V.der) / 2, 0, A.V.hondo / 2, 0, [A.V.der - A.V.izq, 1, A.V.hondo]), "#d9c4a0");
@@ -286,7 +286,7 @@ export const VISTAS: Vistas<Ascensor> = {
     cuelga(r, 0, r);
     for (const [i, x] of [-0.075, 0.072, -0.14, 0.15].entries()) cuelga(r + x, -0.11 - (i % 2) * 0.05, r);
     m.casa(8, 10, true);
-    // la regla va detrás; el cero, en una orilla del cable, y la marca, en la otra
+    // la regla va pegada por delante, y por eso siempre se mira de frente; el cero, en una orilla del cable, y la marca, en la otra
     const largo = Math.max(0.03, Math.ceil(valor * 100 + 1) / 100);
     const entra = lerp(0.05, 0, sale(t / 0.5));
     m.regla(mat(entra, Y - 0.008, 0.0085), largo, largo * 0.36);
@@ -295,7 +295,7 @@ export const VISTAS: Vistas<Ascensor> = {
     // el dedo llega y se pone al lado
     const llega = sale((t - 0.9) / 0.6);
     m.mas("dedo", mat(valor + 0.0115, Y + lerp(0.07, 0.0035, llega) + 0.0004 * Math.sin(T * 5), 0.004, -0.12, 1, 0, -0.03));
-    return mira(mas([lerp(0.03, 0.018, k), Y + lerp(0.022, 0.014, k), lerp(0.44, 0.36, k)], pulso(T, 0.0008)), [0.0135, Y + 0.001, 0], 13.5, { ...DENTRO, dentro: 1.15, sol: [132, 42], r: 0.5, centro: [0, Y, 0], cerca: 0.01, foco: [0.38, 12], expo: 0.95, ancha: { corre: [0.04, 0] } });
+    return mira(mas([lerp(0.03, 0.018, k), Y + lerp(0.022, 0.014, k), lerp(0.44, 0.36, k)], pulso(T, 0.0008)), [0.0135, Y + 0.001, 0], 13.5, { ...DENTRO, dentro: 1.15, sol: [132, 42], r: 0.5, centro: [0, Y, 0], cerca: 0.01, foco: [0.38, 12], expo: 0.95, ancha: { corre: [0.04, 0] }, gira: { da: [0, 0] } });
   },
   // cinco se sueltan, uno por uno, y el que queda puede con todos
   una: ({ m, t, T }) => {
@@ -371,7 +371,7 @@ export const VISTAS: Vistas<Ascensor> = {
     m.cabina(y, T, { gente: PASAJE });
     const yc = 31.5 - t * 1.6;
     m.contra(yc);
-    const v = mira(mas([lerp(-3, -1.8, viaje(t / 2.2)), 30.2, 11.4], pulso(T, 0.04)), [0.45, 28.5, 0], 48, { ...DENTRO, r: 22, centro: [0, 30, 0], cerca: 0.4 });
+    const v = mira(mas([lerp(-3, -1.8, viaje(t / 2.2)), 30.2, 11.4], pulso(T, 0.04)), [0.45, 28.5, 0], 48, { ...DENTRO, r: 22, centro: [0, 30, 0], cerca: 0.4, gira: { da: [0.34, 0.18] } });
     for (const [x, s] of [[-0.72, 1], [H.contra, -1]] as const) for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; const base = s > 0 ? y + 3.6 : yc - 0.5; const h = base + s * q * 1.6; m.mas("flecha", mat(x, h, 0.9, 0, [0.24, 0.3, 0.3], 0, s > 0 ? Math.PI : 0), FUERZA); m.resplandor(v, [x, h, 1], 1, "#ff9a1e", 0.3 * Math.sin(Math.PI * q)); }
     return v;
   },
@@ -431,7 +431,7 @@ export const VISTAS: Vistas<Ascensor> = {
     const hace = suave(0.45, 0.9, t);
     m.gente({ i: 26, ry: -0.12, gesto: "maneja", cara: t > 0.5 ? "preocupa" : "normal", en: P.clone().multiply(mat(0.5, 0, -0.6 - 0.04 * hace, 0, 1, 0.1 + 0.14 * hace)) }, T);
     const k = viaje(t / 2.4);
-    const v = mira(mas(en(P, [lerp(4.5, 3.9, k), lerp(1.25, 1.05, k), lerp(0.28, 0.16, k)]), pulso(T, 0.006)), en(P, [0.55, 0.62, 0.02]), 48, { dentro: 1, hora: 0.85, expo: 1.05, sol: [58, 52], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05, foco: [4.1, 3] });
+    const v = mira(mas(en(P, [lerp(4.5, 3.9, k), lerp(1.25, 1.05, k), lerp(0.28, 0.16, k)]), pulso(T, 0.006)), en(P, [0.55, 0.62, 0.02]), 48, { dentro: 1, hora: 0.85, expo: 1.05, sol: [58, 52], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05, foco: [4.1, 3], gira: { da: [0.42, 0.2] } });
     for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; m.mas("flecha", P.clone().multiply(mat(1.02, 0.42, lerp(-0.62, -0.16, q), -Math.PI / 2, [0.1, 0.13, 0.1], 0, Math.PI / 2)), FUERZA); }
     if (t > 0.45) m.resplandor(v, en(K, [0, 0.07, 0.04]), 0.8, "#ffb04a", 0.5 + 0.15 * Math.sin(t * 8));
     return v;

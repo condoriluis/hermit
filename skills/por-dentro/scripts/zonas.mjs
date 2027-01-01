@@ -44,7 +44,7 @@ async function medir(proyecto) {
     const fuera = { huella: huella(), vertical: {}, horizontal: {} }
     for (const [formato, ancho, alto] of [['vertical', 1080, 1920], ['horizontal', 1920, 1080]])
       for (const [g, d] of Object.entries(catalogo().gigantes))
-        fuera[formato][g] = Object.fromEntries(Object.entries(d.vistas).map(([v, x]) => [v, zona(g, v, x.dura, d.valor, ancho, alto)]))
+        fuera[formato][g] = Object.fromEntries(Object.entries(d.vistas).map(([v, x]) => [v, [0, 1, 2].map((otra) => zona(g, v, x.dura, d.valor, ancho, alto, otra))]))
     return fuera
   } finally {
     rmSync(casa, { recursive: true, force: true })

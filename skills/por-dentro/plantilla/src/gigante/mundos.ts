@@ -22,5 +22,5 @@ const SIN_FUERA = new Set(["roca", "fondo", "choque", "puerta", "llegada", "duda
 export function pon(m: Gigante, cual: Cual, p: Plano, t: number, T: number, ancho: number, alto: number): Vistazo {
   m.vacia(SIN_FUERA.has(p.vista));
   const v = vistasDe(cual)[p.vista]({ m, t, T, valor: p.valor ?? 1 });
-  return { ...v, cam: encuadra(v.cam, p, ancho, alto, v.ancha), hora: p.hora ?? v.hora, clima: p.clima ?? v.clima };
+  return { ...v, cam: encuadra(v.cam, p, ancho, alto, v.ancha, v.gira), hora: p.hora ?? v.hora, clima: p.clima ?? v.clima };
 }

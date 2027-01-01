@@ -8,7 +8,7 @@ import type { Gigante } from "./base.ts";
 import { claseDe, pon } from "./mundos.ts";
 import type { Cual, V3 } from "./plan.ts";
 
-/** De lo más alto a lo más bajo de lo que no se tapa, en la franja de los letreros (`techo`) y en la de los subtítulos (`piso`). */
+/** Con `otra`, cuando esa vista vuelve. De lo más alto a lo más bajo de lo que no se tapa, en la franja de los letreros (`techo`) y en la de los subtítulos (`piso`). */
 export type Zona = { techo: number; piso: number };
 /** Un mundo sin lienzo: cada grupo guarda sus matrices, y nada más. */
 class Apunta {
@@ -35,22 +35,22 @@ export function mudo(cual: Cual): Gigante & Mudo {
   m.escribe = (...a) => { if (mide) escribe.apply(m, a); };
   return m;
 }
-/** De la barbilla a las cejas, y de mejilla a mejilla; y lo que ocupa una cifra, en su propia medida. */
-const CARA: V3[] = [[-0.17, 0.05, 0.14], [0.17, 0.05, 0.14], [-0.17, 0.4, 0.14], [0.17, 0.4, 0.14]];
+/** De debajo de la barba a las cejas, y de mejilla a mejilla; y lo que ocupa una cifra, en su propia medida. */
+const CARA: V3[] = [[-0.17, 0, 0.14], [0.17, 0, 0.14], [-0.17, 0.4, 0.14], [0.17, 0.4, 0.14]];
 const CIFRA: V3[] = [[-0.25, 0, 0], [0.25, 0, 0], [-0.25, 0.52, 0], [0.25, 0.52, 0]];
 /** Más chica que esto, en partes del alto del cuadro, o que esta parte de la cara más grande de la vista, es gente del fondo. */
 const LEJOS = 0.022;
 /** Una cifra de la regla se lee desde bastante menos. */
 const CHICA = 0.008;
-const FONDO = 0.6;
+const FONDO = 0.45;
 const FRANJA = { vertical: { letrero: [0.08, 0.92], dicho: [0.1, 0.9] }, horizontal: { letrero: [0.05, 0.4], dicho: [0.25, 0.75] } } as const;
 
-export function zona(cual: Cual, vista: string, dura: number, valor: number, ancho: number, alto: number): Zona {
+export function zona(cual: Cual, vista: string, dura: number, valor: number, ancho: number, alto: number, otra = 0): Zona {
   const m = mudo(cual);
   const vistas: { cara: boolean; h: number; x0: number; x1: number; y0: number; y1: number }[] = [];
   const f = FRANJA[alto > ancho ? "vertical" : "horizontal"];
-  for (let t = 0; t <= dura + 1e-6; t += 0.1) for (const T of [t, t + 1.4]) {
-    const { cam } = pon(m, cual, { f0: 0, f1: 90, forma: "", vista, letrero: true, valor }, t, T, ancho, alto);
+  for (let t = 0; t <= dura + 1e-6; t += 0.1) for (const T of [t, t + 0.8, t + 1.6, t + 2.4]) {
+    const { cam } = pon(m, cual, { f0: 0, f1: 90, forma: "", vista, letrero: true, valor, otra }, t, T, ancho, alto);
     for (const [id, puntos] of [["p_cabeza", CARA], ...[..."0123456789"].map((c) => [`letra_${c}`, CIFRA])] as [string, V3[]][]) {
       for (const M of m.g[id].puestas) {
         const ps = puntos.map((p) => proyecta(cam, new THREE.Vector3(...p).applyMatrix4(M).toArray() as V3, ancho / alto));

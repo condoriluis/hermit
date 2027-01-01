@@ -46,7 +46,7 @@ En el momento o en un paso:
 - `letrero`: de uno a tres renglones, colgados de cables. Dos palabras dicen más que seis. `nota` va debajo, pequeña.
 - `hora` (de 0, mañana, a 3, noche) y `clima` (de 0, calma, a 1, tormenta) cambian la luz, el cielo, el viento y la lluvia. Cada
   vista ya trae los suyos: úsalos para separar dos partes.
-- `acerca` (de 1 a 1,35) cierra el lente.
+- `acerca` (de 1 a 1,35) cierra el lente. Una vista que vuelve ya sale más cerca y desde otro lado: no hay que pedirlo.
 
 El sonido sale de cada vista: el viento, el motor, el temblor, el golpe. No hay que pedirlo.
 
