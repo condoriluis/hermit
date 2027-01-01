@@ -67,7 +67,7 @@
     "revienta": {"nombre": {"es": "Un cable revienta", "en": "A cable snaps"}, "dura": 1.9, "ambiente": ["hueco", 0.1], "golpes": [[0.12, "cruje", 0.14], [0.55, "latigazo", 0.26]], "minimo": 1.1},
     "fondo": {"nombre": {"es": "Desde el fondo del hueco", "en": "From the bottom of the shaft"}, "dura": 2.2, "ambiente": ["hueco", 0.12], "golpes": [[0.25, "silba", 0.14], [0.6, "freno", 0.24]], "minimo": 1.1},
     "edificio": {"nombre": {"es": "El edificio, cortado", "en": "The building, cut open"}, "dura": 2.8, "ambiente": ["ciudad", 0.09], "golpes": [[0, "retumba", 0.1]]},
-    "noche": {"nombre": {"es": "El edificio de noche", "en": "The building at night"}, "dura": 2.6, "ambiente": ["ciudad", 0.08], "como": "edificio"},
+    "noche": {"nombre": {"es": "El edificio de noche", "en": "The building at night"}, "dura": 3, "ambiente": ["ciudad", 0.08], "como": "edificio"},
     "regla": {"nombre": {"es": "El grueso de un cable, con su regla", "en": "How thick a cable is, with its ruler"}, "dura": 3, "ambiente": ["hueco", 0.1], "golpes": [[0.45, "metal", 0.1], [1.2, "tac", 0.14]], "minimo": 1.8},
     "contrapeso": {"nombre": {"es": "La cabina y su contrapeso", "en": "The car and its counterweight"}, "dura": 2.6, "ambiente": ["motor", 0.1]},
     "polea": {"nombre": {"es": "La polea de arriba", "en": "The pulley at the top"}, "dura": 2.4, "ambiente": ["motor", 0.14]},
@@ -79,7 +79,7 @@
     "choque": {"nombre": {"es": "El golpe contra el fondo", "en": "The crash at the bottom"}, "dura": 2, "golpes": [[0.26, "derrumbe", 0.28], [0.27, "golpe", 0.26]], "minimo": 1.1},
     "vigilante": {"nombre": {"es": "La rueda que vigila la velocidad", "en": "The wheel that watches the speed"}, "dura": 2.6, "golpes": [[0.1, "gira", 0.14], [1.15, "freno", 0.2]], "minimo": 1.7},
     "llegada": {"nombre": {"es": "Las puertas se abren", "en": "The doors open"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6, "como": "duda"},
-    "duda": {"nombre": {"es": "¿Ascensor o escalera?", "en": "Elevator or stairs?"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6}
+    "duda": {"nombre": {"es": "¿Ascensor o escalera?", "en": "Elevator or stairs?"}, "dura": 3, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6}
    }
   },
   "edificio": {

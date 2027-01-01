@@ -53,7 +53,7 @@
         },
         {
           "palabra": "si el edificio",
-          "vista": "avenida"
+          "vista": "calma"
         },
         {
           "palabra": "se dobla",
@@ -121,6 +121,10 @@
       "forma": "pregunta",
       "vista": "patineta",
       "pasos": [
+        {
+          "palabra": "es el que",
+          "vista": "pisos"
+        },
         {
           "palabra": "en qué piso",
           "vista": "oficina"
