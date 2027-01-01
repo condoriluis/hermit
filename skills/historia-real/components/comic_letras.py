@@ -169,7 +169,8 @@ def _cuenta(d, t, f0, f1) -> dict:
     b = _base(d)
     x, y = d.px(t.get("en", [.5, .18]))
     fin = d.cuando(t.get("llega"), min(f1 - 20, f0 + 36))
-    texto = f"{int(a) // 60:02d}:{int(a) % 60:02d}" if como == "reloj" else f"{round(a):,}" if a >= 10000 or como == "miles" else f"{round(a)}"
+    texto = f"{int(a) // 60:02d}:{int(a) % 60:02d}" if como == "reloj" else f"{round(a):,}" if a >= 10000 or como == "miles" else f"{a:.1f}" if a % 1 else f"{round(a)}"
+    como = "decimal" if como == "numero" and a % 1 else como
     tam = _cabe(texto, t.get("tamano", .195) * b, .62 * b)
     ancho, late = mide(texto, tam, LETRA), fin - f0
     boom = puesta(x, y, estallido(0, 0, ancho * .84, tam * 1.05), f"rebota {max(0, late - 3)} 8 0", "sube") if t.get("estallido", True) else ""

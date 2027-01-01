@@ -10,6 +10,8 @@ export const sprites = () => {
     for (const [x, y, r] of l) { c.lineWidth = 3 * k; c.beginPath(); c.arc(x, y, r * 0.72, 0.5, 1.7); c.stroke(); c.lineWidth = 2 * k; c.beginPath(); c.arc(x - r * 0.1, y - r * 0.1, r * 0.5, 0.7, 1.4); c.stroke(); } };
   const B = [[150, 250, 78], [232, 168, 92], [330, 190, 84], [366, 280, 70], [262, 296, 88], [188, 322, 62], [300, 348, 52]];
   hace("humo", 512, 512, (c) => bocanada(c, B, "#6d6470", "#453d4b")); hace("vapor", 512, 512, (c) => bocanada(c, B, "#fbf0d6", "#e6c79a")); hace("polvo", 512, 512, (c) => bocanada(c, B, "#e9c590", "#b98955"));
+  // La niebla es un banco blando, sin contorno: con bocanadas translúcidas se veían los círculos de tinta, uno sobre otro.
+  hace("niebla", 512, 256, (c) => { c.scale(1, 0.5); for (const [x, y, r] of [[256, 256, 250], [150, 290, 140], [360, 230, 145]]) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, "rgba(238,240,232,.8)"); g.addColorStop(0.5, "rgba(232,237,232,.45)"); g.addColorStop(1, "rgba(226,234,232,0)"); c.fillStyle = g; c.fillRect(0, 0, 512, 512); } });
   hace("teja", 200, 150, (c) => { forma(c, "M16 52Q100-10 184 52V122Q100 66 16 122z", "#c4512f"); forma(c, "M118 24Q154 30 184 52V122Q150 96 118 88z", "#86301f", 0); raya(c, "M30 62Q100 14 170 62M40 84Q90 52 120 62M132 46L140 88M150 54L158 96"); raya(c, "M16 52Q100-10 184 52V122Q100 66 16 122z", 5); });
   hace("ladrillo", 180, 120, (c) => { forma(c, "M14 40L120 14L168 44L60 74z", "#d9694a"); forma(c, "M14 40L60 74V112L14 76z", "#a63f2b"); forma(c, "M60 74L168 44V80L60 112z", "#7f2d20"); raya(c, "M80 82L150 62M78 94L120 82"); });
   hace("astilla", 240, 60, (c) => { forma(c, "M8 36L70 12L232 22L176 36L210 50L48 50z", "#c98d4f"); raya(c, "M50 28L190 28M70 40L170 42"); });

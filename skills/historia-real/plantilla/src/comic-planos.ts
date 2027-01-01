@@ -157,8 +157,9 @@ export function direccion(doc: ComicDoc) {
     for (let n = 0, q = e.f0; q < e.f1; n++, q += e.cada) {
       const a = (f - q) / e.dura;
       if (a <= 0 || a >= 1) continue;
-      const k = 1 - entra(a, 4);
-      l.push(s(e.que[n % e.que.length][0], p[0] + e.va[0] * sale(a, 2) + (azar(n, e.sem) - 0.5) * 70, p[1] + e.va[1] * sale(a, 2) + (azar(n, e.sem + 1) - 0.5) * 50, mezcla(e.tam[0], e.tam[1], sale(a)), e.d, { giro: n * 1.7 + a * 1.2, sx: k, sy: k }));
+      // Se apartan según lo que miden: con un desvío fijo, un humo pequeño salía en bolas sueltas.
+      const k = 1 - entra(a, 4), an = mezcla(e.tam[0], e.tam[1], sale(a)), sep = Math.min(1, an / 220);
+      l.push(s(e.que[n % e.que.length][0], p[0] + e.va[0] * sale(a, 2) + (azar(n, e.sem) - 0.5) * 70 * sep, p[1] + e.va[1] * sale(a, 2) + (azar(n, e.sem + 1) - 0.5) * 50 * sep, an, e.d, { giro: n * 1.7 + a * 1.2, sx: k, sy: k }));
     }
     return l;
   };
@@ -190,7 +191,7 @@ export function direccion(doc: ComicDoc) {
     if (e.tipo === "aves") return Array.from({ length: e.n }, (_, i) => s(Math.floor(f / 4 + i) % 2 ? "ave0" : "ave1", x + e.va[0] * g + azar(i, 3 + e.sem) * 300, y + e.va[1] * g + azar(i, 4 + e.sem) * 200 + Math.sin(f / 9 + i) * 8, (26 + azar(i, 5 + e.sem) * 20) * e.k, e.d, { alfa: 0.85 }));
     if (e.tipo === "haces") return Array.from({ length: e.n }, (_, i) => s("haz", x + i * e.va[0], y, 200 * e.k, e.d, { giro: e.abre - i * 0.06, alfa: 0.15 + 0.08 * Math.sin(f / 10 + i * 2), suma: 1 }));
     if (e.tipo === "halo") return [s("halo", x, y, (900 + 50 * Math.sin(f / 9)) * e.k, e.d, { alfa: 0.36, suma: 1 })];
-    if (e.tipo === "niebla") return Array.from({ length: e.n }, (_, i) => s("vapor", ((((azar(i, 31) * (W + 900) + g * (1.2 + azar(i, 32))) % (W + 900)) + W + 900) % (W + 900)) - 450, y + (azar(i, 33) - 0.5) * 120, (560 + azar(i, 34) * 380) * e.k, e.d - azar(i, 35) * 2, { alfa: 0.34, giro: i }));
+    if (e.tipo === "niebla") return Array.from({ length: e.n }, (_, i) => s("niebla", ((((azar(i, 31) * (W + 900) + g * (1.2 + azar(i, 32))) % (W + 900)) + W + 900) % (W + 900)) - 450, y + (azar(i, 33) - 0.5) * 120, (1150 + azar(i, 34) * 700) * e.k, e.d - azar(i, 35) * 2, { alfa: 0.62 }));
     return [];
   }
 

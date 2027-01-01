@@ -173,3 +173,15 @@ test('cómic: la plantilla trae three, y en pantalla no va ningún aviso', () =>
   for (const f of ['components/comic_letras.py', 'plantilla/src/Comic.tsx'])
     assert.doesNotMatch(lee(f), /ilustrativa|hech[ao] con IA|made with AI|recreaci[oó]n/i, f)
 })
+
+test('cómic: una cuenta con decimales acaba en su número, no redondeada', { skip: sinPillow }, () => {
+  const { errores, doc } = revisa((h) => {
+    h.momentos[1].letras = [{ tipo: 'cuenta', a: 1.5, cuando: 'puente', hecho: 'H1' }]
+  })
+  // El 1.5 no está en la investigación: para el video y lo dice entero.
+  assert.ok(
+    errores.some((e: string) => e.includes('«1.5»')),
+    errores.join('\n')
+  )
+  assert.equal(doc, undefined)
+})

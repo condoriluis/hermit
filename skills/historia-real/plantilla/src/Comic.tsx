@@ -81,7 +81,7 @@ function anima(el: HTMLElement, f: number, d: number, q: number, dir: ReturnType
   }
   for (const x of el.querySelectorAll<HTMLElement>("[data-cuenta]")) {
     const [a, b, f0, f1, forma] = (x.dataset.cuenta ?? "").split(" "), v = mezcla(Number(a), Number(b), sale(lim((d - Number(f0)) / Math.max(1, Number(f1) - Number(f0))), 1.6)), n = Math.round(v);
-    x.textContent = forma === "reloj" ? `${dos(Math.floor(n / 60))}:${dos(n % 60)}` : n.toLocaleString("es-MX", { useGrouping: n >= 10000 || forma === "miles" });
+    x.textContent = forma === "reloj" ? `${dos(Math.floor(n / 60))}:${dos(n % 60)}` : forma === "decimal" ? v.toFixed(1) : n.toLocaleString("es-MX", { useGrouping: n >= 10000 || forma === "miles" });
   }
   for (const x of el.querySelectorAll<SVGElement>("[data-vuelta]")) {
     const [u, f0, f1, r] = numeros(x.dataset.vuelta), v = u * suave((d - f0) / Math.max(1, f1 - f0)), a = v * 6.2832 - 1.5708, [X, Y] = [Math.cos(a), Math.sin(a)];

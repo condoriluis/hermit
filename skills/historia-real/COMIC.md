@@ -52,7 +52,7 @@ Con `palabra`, `plano`, `fondo` y un personaje en `capas` ya se ve editado. **To
 | `clima` | `lluvia`, `nieve`, `hojas`, `papeles`, `monedas`, `telas`, `brasas`, `ceniza`, `motas`, `niebla`, `aves`, `haces`, `halo`, y `{"tipo": "nubes", "con": "<dibujo>"}` |
 | `efectos` | `bocanadas` (humo o vapor de un punto, con `desde`, `hasta`, `hacia`), `salta` (cosas que vuelan: `que`), `polvareda`, `chispazo`, `velocidad` |
 | `golpes` | El impacto: tiembla la cámara, con `fuerza`, `flash` (`rojo`, `ambar`, `crema`, `azul`), `lineas` y su sonido |
-| `letras` | `onomatopeya`, `fecha` (`arriba`, `texto`), `reloj` (`minutos`), `cuenta` (`de`, `a`, `unidad`, `llega`), `rotulo` (con `sigue`, cuelga de algo), `frase` (renglones, palabra por palabra lo que se dice) y `aro` (rodea algo) |
+| `letras` | `onomatopeya`, `fecha` (`arriba`, `texto`), `reloj` (`minutos`), `cuenta` (`de`, `a`, que puede llevar un decimal, `unidad`, `llega`), `rotulo` (con `sigue`, cuelga de algo), `frase` (renglones, palabra por palabra lo que se dice) y `aro` (rodea algo) |
 | `animo` | El color del plano o de un tramo: `silueta`, `frio`, `noche`, `recuerdo`, `alarma`, `calor`, `veneno` |
 | `vinetas` | `{"cuando", "abre", "cuadros": [{"mira", "acerca", "sin", "abre": true}]}`: la página se parte en 2 o 3 y una se abre |
 | `entra` | Cómo llega el plano: `corte`, `barrido`, `nube`, `tapa` (un dibujo que tapa el lente: `con`), `rompe`, `puntos`, `pagina`. Que nazca de la acción: el humo de uno tapa y abre el otro |
