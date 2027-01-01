@@ -3,6 +3,14 @@
 Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.8.1`); cada spec
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta`.
 
+## Sin publicar
+
+- **Datos animados** estrena el aspecto «mundo»: los datos se cuentan con cosas, personas y lugares en 3D (#837).
+- **Historia real** estrena el aspecto «cómic»: historias verdaderas con dibujos propios, que se cambian desde el Editor (#836).
+- Las etapas de un video se leen como escenas, tablas y fichas, sin JSON ni nombres técnicos (#835).
+- Los videos ya no llevan avisos como «Imagen ilustrativa» o «Hecho con IA» en pantalla; las fuentes siguen en su archivo
+  (#833).
+
 ## 0.8.1
 
 - La ventana ya no se queda en «no responde» la primera vez que se abre una versión: los archivos de los estilos se
