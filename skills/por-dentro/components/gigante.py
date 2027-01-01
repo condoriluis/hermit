@@ -275,14 +275,8 @@ def _medida(cual: str, v: str) -> bool:
     return v in GIGANTES[cual]["formas"]["regla"]
 
 
-def _punto(texto: str, idioma: str) -> str:
-    """«8,4» como «8.4»: así es una sola cifra, y no un ocho y un cuatro sueltos."""
-    return texto if idioma == "en" else re.sub(r"(?<=\d),(?=\d{1,2}(?!\d))", ".", texto)
-
-
 def mide_en(texto: str, medidas: list[float], idioma: str) -> bool:
     """Si un texto empieza a decir una de esas medidas, en metros o en centímetros: «8,4 metros», «sesenta centímetros»."""
-    texto = _punto(texto, idioma)
     unidad = re.search(r"\b(?:(cent[ií]metros?|cm|centimeters?)|metros?|meters?|m)\b", texto, re.I)
     n = numeros_de(texto[: unidad.start()], idioma) if unidad else []
     return bool(n) and any(iguales(v * 100 if unidad[1] else v, n[-1]) for v in medidas)
@@ -462,9 +456,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
             for g in mo["g"]:
                 vistos += [(f"momento {k + 1}, `letrero`", " ".join(g["letrero"]))] if g["letrero"] else []
                 vistos += [(f"momento {k + 1}, `nota`", g["nota"])] if g.get("nota") else []
-        vistos = [(q, _punto(t, idioma)) for q, t in vistos]
         sosten = respaldo(hechos)
-        sosten["textos"] = [_punto(t, idioma) for t in sosten["textos"]]
         r = H.revisar_datos(raiz, vistos, sosten, "hechos.json", idioma)
         sabe = {w for h in hechos["hechos"].values() for w in palabras_de(h["dato"])}
         for p in partes:

@@ -27,7 +27,11 @@ MEDIDA = {"porciento", "%", "veces", "percent", "times", "puntos", "points"}
 CERCA = {"casi", "cerca", "unos", "unas", "alrededor", "aproximadamente", "mas", "menos", "sobre", "apenas",
          "almost", "nearly", "about", "around", "roughly", "over", "under", "than", "some"}
 TIEMPO = {"ano", "anos", "years", "year", "decadas", "decada", "decades", "decade", "siglos", "siglo", "century", "centuries"}
-FICHA = re.compile(r"[−-]?\$?\d+(?:,\d{3})*(?:\.\d+)?|%|[^\W\d_]+(?:-[^\W\d_]+)*|\n|[.,;:!?]")
+RESTO = r"|%|[^\W\d_]+(?:-[^\W\d_]+)*|\n|[.,;:!?]"
+FICHA_EN = re.compile(r"[−-]?\$?\d+(?:,\d{3})*(?:\.\d+)?" + RESTO)
+# En español la coma también separa decimales: «8,4» y «0,125». Con tres cifras detrás, y sin el cero, separa miles: «12,500».
+FICHA_ES = re.compile(r"[−-]?\$?(?:0,\d+|\d+(?:,\d{3})*(?:\.\d+|,\d{1,2}(?!\d))?)" + RESTO)
+COMA = re.compile(r"(?:(?<=^0)|(?<=^-0)),(?=\d+$)|,(?=\d{1,2}$)")
 
 
 def llano(s: str) -> str:
@@ -37,7 +41,7 @@ def llano(s: str) -> str:
 def _fichas(texto: str, idioma: str) -> list[str]:
     fuera = []
     texto = re.sub(r"(?i)\bpor ciento\b", "porciento", re.sub(r"(?i)\bper cent\b", "percent", texto))
-    for f in FICHA.findall(re.sub(r"(?<=\d)[  ](?=\d{3}\b)", "", texto)):
+    for f in (FICHA_EN if idioma == "en" else FICHA_ES).findall(re.sub(r"(?<=\d)[  ](?=\d{3}\b)", "", texto)):
         # «twenty-one» son dos palabras de un mismo número; «2020-2024», dos años (los separa el patrón).
         fuera += f.split("-") if idioma == "en" and f[0].isalpha() else [f]
     return fuera
@@ -59,6 +63,8 @@ def numeros_de(texto: str, idioma: str = "es-419") -> list[dict]:
             # El guion entre dos cifras es «de 10-20», no un negativo.
             if crudo.startswith("-") and i and fs[i - 1][-1].isdigit():
                 crudo = crudo[1:]
+            if idioma != "en":
+                crudo = COMA.sub(".", crudo)
             valor = float(crudo.replace(",", ""))
             dec = len(crudo.split(".")[1]) if "." in crudo else 0
             i += 1

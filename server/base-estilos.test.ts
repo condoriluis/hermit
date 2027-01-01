@@ -268,6 +268,13 @@ test('números: las cifras de un texto valen lo mismo en español y en inglés, 
     de('12,500 homes, 3.4 million, 6.75 billion and twenty-one percent', 'en'),
     [12500, 3400000, 6750000000, 21]
   )
+  // en español la coma también es de los decimales; con tres cifras detrás, de los miles
+  assert.deepEqual(
+    de('8,4 metros, 9,75 millones, 0,125 litros, $1,5, 12,500 casas y 2,500,000 pesos', 'es-419'),
+    [8.4, 9750000, 0.125, 1.5, 12500, 2500000]
+  )
+  assert.deepEqual(de('en 2019, 2020 y 2021, unos 3, 4 o 5', 'es-419'), [2019, 2020, 2021, 3, 4, 5])
+  assert.deepEqual(de('12,500 homes', 'en'), [12500])
 })
 
 test('medidas: con qué letra entra un texto en su hueco, y si no entra', () => {
