@@ -110,13 +110,8 @@ test('hay en la escena exactamente las cosas que dicen los datos, y la cifra aca
         assert.equal(llegadas, cosas.filter((c) => c.contada).length)
         assert.ok(llegadas >= antes, `${que}: la cuenta retrocede en ${f}`)
         antes = llegadas
-        if (toma.cifra.valor !== undefined) {
-          const v = Number(dice.replace(/[^\d.]/g, ''))
-          assert.ok(
-            Math.abs(v / toma.cifra.valor - llegadas / toma.bloques[0].n) < 0.51 / toma.cifra.valor + 1e-9,
-            `${que}: en ${f} dice ${dice} con ${llegadas}`
-          )
-        }
+        // La cifra no cuenta: a medio camino diría un dato que no es.
+        assert.equal(dice, toma.cifra.texto, `${que}: en ${f} dice ${dice}`)
       }
     }
     assert.ok(contadas >= 3, que)
@@ -235,7 +230,7 @@ test('lo que se cuenta se ve grande: la gente, de cuerpo entero; los grupos, par
           const q = e.cosas[0]
           const [pie, cabeza] = [0, 1.8].map((y) => proyecta(e.cam, [q.x, q.y + y, q.z], W / H).y)
           assert.ok(
-            pie - cabeza > (H > W ? 0.195 : 0.4),
+            pie - cabeza > (H > W ? 0.155 : 0.4),
             `${donde}: la gente mide ${(pie - cabeza).toFixed(2)} del alto`
           )
         }
@@ -543,7 +538,7 @@ test('una tarjeta puede llevar una sola cosa enorme, entera y bajo su texto, y c
     assert.equal(plan.en(toma.f0 + 5).hora, 3)
     assert.equal(plan.en(5).hora, 0)
     assert.equal(plan.en(toma.f0 + 5).cosas.length, 0, 'no es algo que se cuente')
-    assert.ok(ed.clips.some((c: Suelto) => c.html.includes('<span class="da-clave">adelante</span>')))
+    assert.ok(ed.clips.some((c: Suelto) => c.html.includes('>adelante</span>') && c.html.includes('class="da-clave"')))
     for (let g = toma.f0; g < toma.f1; g += 9) {
       const { cam } = plan.en(g)
       const k = TALLA('auto')

@@ -153,7 +153,7 @@ if (pun < 0.5) shadow = 0.0; else if (pun > 2.5) shadow = 1.0; else shadow = (`)
 }
 
 /** El sol, la noche y el ruido, iguales para todo lo que hay en el mundo. */
-export const COMUN = { uNoche: { value: 0 }, uRuido: { value: null as THREE.Texture | null }, uT: { value: 0 } };
+export const COMUN = { uNoche: { value: 0 }, uRuido: { value: null as THREE.Texture | null }, uT: { value: 0 }, /** Hasta qué x se ve con sus temperaturas lo que es de la clase `casa`, y el calor de cada cuarto: su centro, de dónde sale y cuánto. */ uBarre: { value: -1e4 }, uCalor: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) } };
 
 /** Quien camina mueve las piernas desde la cadera, dobla la rodilla que va por el aire y balancea los brazos al revés.
  *  `iF`: cuántos pasos lleva, cuánto abre la zancada y cuánto mueve los brazos. */
@@ -181,9 +181,20 @@ float cual = fract(sin(dot(floor(cu), vec2(12.98, 78.23))) * 43758.5); diffuseCo
   cultivo: `vec2 pt = vSuyo.xz; vec4 grano = texture2D(uRuido, pt * 0.09); vec4 gr2 = texture2D(uRuido, pt.yx * 0.011); float cu = (vAz > 0.5 ? pt.x : pt.y) * 0.62 + (grano.r - 0.5) * 0.35; float an = fwidth(cu);
 float raya = mix(smoothstep(0.1, 0.42, abs(fract(cu) - 0.5)), 0.55, smoothstep(0.15, 0.5, an)); diffuseColor.rgb *= mix(vec3(0.42, 0.3, 0.19), vTinte, raya) * (0.6 + 0.55 * grano.a) * (0.72 + 0.55 * gr2.r);`,
 };
+/** La casa vista por su temperatura: cada cuarto, del color de lo suyo, más caliente junto a lo que calienta. */
+const CALOR = /* glsl */ `
+uniform float uBarre; uniform vec4 uCalor[4];
+vec3 tono(float t) { t = clamp(t, 0.0, 1.0);
+  vec3 c = mix(vec3(0.012, 0.02, 0.16), vec3(0.16, 0.02, 0.42), smoothstep(0.0, 0.22, t)); c = mix(c, vec3(0.78, 0.03, 0.22), smoothstep(0.18, 0.46, t));
+  c = mix(c, vec3(1.0, 0.22, 0.01), smoothstep(0.42, 0.66, t)); c = mix(c, vec3(1.0, 0.68, 0.03), smoothstep(0.62, 0.86, t)); return mix(c, vec3(1.0, 0.95, 0.62), smoothstep(0.86, 1.0, t)); }
+vec3 calor(vec3 p, vec3 luz, float az) {
+  float t = 0.06; float s = dot(luz, vec3(0.3, 0.5, 0.2));
+  for (int i = 0; i < 4; i++) { vec4 q = uCalor[i]; vec2 d = abs(p.xy - q.xy) - vec2(2.3, 1.5); if (max(d.x, d.y) < 0.0 && abs(p.z) < 2.25) t = q.w * (0.72 + 0.34 * exp(-length(vec2(p.x - q.z, p.y - q.y + 0.6)) * 0.75)); }
+  if (az > 0.49 && az < 0.51) t = max(t + 0.16, 0.5);
+  return tono(t + (clamp(s, 0.0, 1.2) - 0.42) * 0.22) * 1.15; }`;
 const PIEZA = "vec4 grano = texture2D(uRuido, vec2(vSuyo.x + vSuyo.z * 0.7, vSuyo.y + vSuyo.z * 0.3) * 0.11 + vAz);\ndiffuseColor.rgb *= vTinte * (0.9 + 0.2 * mix(grano.r, grano.g, 0.4));\nif (vAz < -0.5 && vP.y > 9.5) diffuseColor.rgb = vec3(0.13, 0.15, 0.19);";
 
-export type Clase = "pieza" | "gente" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo";
+export type Clase = "pieza" | "gente" | "casa" | "vidrio" | "lleno" | "halo" | "luz" | "tierra" | "asfalto" | "losa" | "cultivo";
 export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
@@ -191,28 +202,33 @@ export function material(clase: Clase = "pieza"): THREE.MeshStandardMaterial {
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
 attribute vec3 color; attribute vec4 aP; attribute vec3 iA; attribute vec3 iB; attribute vec3 iC; attribute vec4 iD; attribute vec3 iF;
-varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz;${clase === "gente" ? PASO : ""}`)
+varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "gente" ? PASO : ""}`)
       .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${clase === "gente" ? "\nobjectNormal.yz = paso(objectNormal.yz, position, iF, 0.0);" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>${clase === "gente" ? "\ntransformed.yz = paso(transformed.yz, position, iF, 1.0);" : ""}
-vP = aP; vSuyo = ${SUELOS[clase] ? "(instanceMatrix * vec4(position, 1.0)).xyz" : "position"}; vAz = iD.w;
+vNivel = iF.x; vP = aP; vSuyo = ${SUELOS[clase] || clase === "casa" ? "(instanceMatrix * vec4(position, 1.0)).xyz" : "position"}; vAz = iD.w;
 vTinte = color * (aP.x < 0.5 ? vec3(1.0) : aP.x < 1.5 ? iA : aP.x < 2.5 ? iB : aP.x < 3.5 ? iC : iD.rgb);`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform sampler2D uRuido; uniform float uNoche; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz;`)
+uniform sampler2D uRuido; uniform float uNoche; varying vec3 vTinte; varying vec4 vP; varying vec3 vSuyo; varying float vAz; varying float vNivel;${clase === "casa" ? CALOR : ""}`)
       .replace("#include <color_fragment>", `
-${SUELOS[clase] ?? PIEZA}`)
+${clase === "lleno" ? "if (vSuyo.y > vNivel) discard;\n" : ""}${SUELOS[clase] ?? PIEZA}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vP.z + (grano.a - 0.5) * 0.16, 0.05, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vP.w;")
       .replace("#include <emissivemap_fragment>", `
 // vAz: -1, apagado del todo; de 2 a 3, todo encendido.
 if (vAz < -0.5) {}
+else if (vP.y > 19.5) { float cara = abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += mix(vTinte, vec3(1.0, 0.74, 0.36), cara * cara) * (vP.y - 20.0) * mix(0.22, 1.0, pow(cara, 2.2)); } // el vidrio de un foco prendido: blanco por dentro y ámbar en la orilla
 else if (vP.y > 9.5) totalEmissiveRadiance += vTinte * (vP.y - 10.0) * mix(0.4, 1.0, uNoche);
 else if (vP.y > 0.0) { float id = floor(vP.y * 1000.0 + 0.5); vec3 q = mod(id, 100.0) < 0.5 ? floor(vSuyo * 0.62 + 0.31) : vec3(id, 0.0, 0.0); float h = fract(sin(dot(q, vec3(12.98, 78.23, 37.7)) + vAz * 91.7) * 43758.5);
   float enc = vP.y > 1.5 || vAz > 1.5 ? 1.0 : smoothstep(0.0, 0.08, uNoche * 0.66 - h); totalEmissiveRadiance += (vP.y > 1.5 ? vTinte : mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.6, 0.24), fract(h * 7.0))) * enc * vP.y * mix(0.8, 1.0, uNoche) * 1.25; }`);
+    if (clase === "casa") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "if (vSuyo.x < uBarre) outgoingLight = calor(vSuyo, outgoingLight, vAz);\n#include <opaque_fragment>");
+    if (clase === "vidrio") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float borde = 1.0 - abs(dot(normal, normalize(vViewPosition))); diffuseColor.a = vP.y > 0.0 ? 1.0 : 0.1 + 0.6 * borde * borde * borde + min(0.5, dot(reflectedLight.directSpecular, vec3(0.5)));\n#include <opaque_fragment>");
+    if (clase === "halo") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float lz = max(0.0, 1.0 - length(vSuyo.xy) * 2.0); gl_FragColor = vec4(vTinte * lz * lz * lz * vAz, 1.0);").replace("#include <fog_fragment>", "");
     if (clase === "luz") s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float lz = max(0.0, 1.0 - length(vSuyo.xz) * 2.0); gl_FragColor = vec4(vTinte * lz * lz * uNoche * 0.5, 1.0);").replace("#include <fog_fragment>", "");
   };
   // El charco de luz de un farol en el suelo: solo se ve de noche.
-  if (clase === "luz") { m.transparent = true; m.depthWrite = false; m.blending = THREE.AdditiveBlending; }
+  if (clase === "luz" || clase === "halo") { m.transparent = true; m.depthWrite = false; m.blending = THREE.AdditiveBlending; }
+  if (clase === "vidrio") { m.transparent = true; m.depthWrite = false; m.side = THREE.FrontSide; }
   m.customProgramCacheKey = () => clase;
   return m;
 }

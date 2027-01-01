@@ -233,10 +233,12 @@ export function telefono(): THREE.BufferGeometry {
 }
 
 /** Un foco encendido, de pie sobre su rosca. */
+/** El vidrio de un foco, de 0.72 a 2.13 de alto. */
+export const AMPOLLA = [[0.3, 0.72], [0.34, 0.84], [0.44, 1.02], [0.58, 1.24], [0.64, 1.46], [0.61, 1.7], [0.48, 1.93], [0.27, 2.08], [0.001, 2.13]];
+export const ampolla = (n = 22, lados = 26) => new THREE.LatheGeometry(new THREE.SplineCurve(AMPOLLA.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(n), lados);
 export function foco(): THREE.BufferGeometry {
   const p = new Pieza();
-  const perfil = [[0.3, 0.72], [0.34, 0.84], [0.44, 1.02], [0.58, 1.24], [0.64, 1.46], [0.61, 1.7], [0.48, 1.93], [0.27, 2.08], [0.001, 2.13]].map(([r, y]) => new THREE.Vector2(r, y));
-  p.pon(new THREE.LatheGeometry(new THREE.SplineCurve(perfil).getPoints(22), 26), { c: "#ffb640", emi: 11.1, r: 0.12, ao: (_, y) => lerp(0.75, 1.1, suave(0.7, 1.6, y)) });
+  p.pon(ampolla(), { c: "#ffab2e", emi: 21.7, r: 0.12, ao: (_, y) => lerp(0.75, 1.1, suave(0.7, 1.6, y)) });
   for (let i = 0; i < 5; i++) p.pon(new THREE.TorusGeometry(0.3 - i * 0.006, 0.05, 6, 22), CROMO, [0, 0.66 - i * 0.1, 0], [Math.PI / 2 + 0.06, 0, 0]);
   p.pon(cilindro(0.28, 0.3, 0.52, 20), CROMO, [0, 0.46, 0]);
   p.pon(cilindro(0.12, 0.26, 0.14, 16), { c: "#1f2024", r: 0.5 }, [0, 0.16, 0]);

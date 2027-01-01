@@ -35,12 +35,25 @@ OBJETOS = {
     "foco": ("foco", "light bulb", TIERRA, 300), "refrigerador": ("refrigerador", "fridge", TIERRA, 300),
     "antena": ("antena", "antenna", TIERRA, 60), "molino": ("molino", "wind turbine", ("campo",), 60),
 }
-FORMAS = ("paisaje", "multitud", "grupos", "escala")
+# Las escenas armadas: cada una explica sus filas con un objeto en proporción desde cero (`plantilla/src/mundo/puestas.ts`).
+PUESTAS = {  # forma: (las filas que lleva, de cuántas a cuántas; lo que puede ser su `objeto`)
+    "desfile": ((2, 8), ("tanque", "foco")), "causa": ((1, 3), ("foco", "casa")), "mesa": ((2, 3), ("monedas", "luz")),
+    "interior": ((2, 4), ()), "relieve": ((2, 12), ()),
+}
+ORIGENES = ("termica", "rio", "viento", "sol")
+CUARTOS = ("sala", "cocina", "recamara", "lavado")
+GESTOS = ("senala", "sorpresa", "abanica", "piensa", "celebra", "preocupa")
+FORMAS = ("paisaje", "multitud", "grupos", "escala", *PUESTAS)
 CAMPOS = {
     "paisaje": set(),
     "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de", "con", "letrero"},
     "grupos": {"tabla", "filas", "periodo", "objeto", "cada", "de", "enfoca"},
     "escala": {"tabla", "filas", "periodo", "objeto", "cada"},
+    "desfile": {"tabla", "filas", "periodo", "objeto", "enfoca"},
+    "causa": {"tabla", "filas", "periodo", "objeto", "origenes", "enfoca"},
+    "mesa": {"tabla", "filas", "periodo", "objeto", "enfoca"},
+    "interior": {"tabla", "filas", "periodo", "cuartos", "vista", "enfoca"},
+    "relieve": {"tabla", "filas", "periodo", "enfoca"},
 }
 # Lo que dibuja el lugar por sí mismo: las demás formas van sobre él, quieto y oscuro.
 EN_ESCENA = {*FORMAS, "cifra"}
@@ -53,9 +66,13 @@ CIFRA_MAX = 12
 POR_LANCHA = 5
 TEXTOS = {
     "es-419": {"cada": "Cada {o} {s} {v}", "de": "{n} de {de}", "de_cada": "{n} de cada {de}", "corros": "En grupos de {n}",
-               "lleva": "{n} personas en cada lancha"},
+               "lleva": "{n} personas en cada lancha", "tanque": "Tanque lleno = {v}", "foco": "Foco lleno = {v}",
+               "monedas": "Frasco lleno = {v}", "luz": "Frasco lleno = {v}", "causa": "Cable más grueso, más aporta",
+               "interior": "Más claro, más gasta", "relieve": "Más alto, más"},
     "en": {"cada": "Each {o} {s} {v}", "de": "{n} in {de}", "de_cada": "{n} in every {de}", "corros": "In groups of {n}",
-           "lleva": "{n} people in each boat"},
+           "lleva": "{n} people in each boat", "tanque": "Full tank = {v}", "foco": "Full bulb = {v}",
+           "monedas": "Full jar = {v}", "luz": "Full jar = {v}", "causa": "Thicker cable, bigger share",
+           "interior": "Brighter means more", "relieve": "Taller means more"},
 }
 
 
@@ -156,10 +173,92 @@ def con_de(mo: dict, g: dict, lugar: str, mal) -> str | None:
     return "dinero" if t["antes"] or any(x in dice for x in ("peso", "dolar", "sol ", "soles", "euro", "dollar", "real", "quetzal", "boliviano")) else "estacion"
 
 
-def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal) -> dict | None:
+# Lo más ancho que puede ser un renglón de una puesta por cada metro de alto de su letra (`letrasDe` de puestas.ts).
+ANCHO_NOMBRE = {"desfile": 6.6, "causa": 8.8, "mesa": 5.5, "interior": 11, "relieve": 9.7}
+
+
+def tope_de(g: dict) -> float:
+    """Con cuánto se llena un tanque o un frasco: con 100 si son porcentajes y, si no, con el total o la fila mayor."""
+    t = g["tabla"]
+    if "%" in t["unidad"] + t["despues"]:
+        return 100.0
+    return t["total"] or max(f["valores"][g["p"]] for f in g["filas"])
+
+
+def _puesta(mo: dict, forma: str, tablas: dict, lugar: str, periodo, paises: dict, mal) -> dict | None:
+    """Una escena armada: sus filas, cada una con su parte del tope, y lo que es cada cosa."""
+    if lugar == "puerto":
+        mal(f"`{forma}` va en la ciudad o en el campo")
+        return None
+    t = tablas.get(str(mo.get("tabla") or ""))
+    if not t:
+        mal(f"no hay tabla «{mo['tabla']}» en datos.json" if mo.get("tabla") else "falta `tabla`, la de datos.json que se cuenta")
+        return None
+    (menos, mas), objetos = PUESTAS[forma]
+    ids = [str(x) for x in mo.get("filas") or [f["id"] for f in t["filas"]]]
+    filas = [T.fila(t, x) for x in ids]
+    if None in filas:
+        mal(f"la tabla «{t['id']}» no tiene la fila «{ids[filas.index(None)]}»")
+        return None
+    if not menos <= len(ids) <= mas or len(set(ids)) != len(ids):
+        mal(f"`{forma}` lleva de {menos} a {mas} `filas` distintas y hay {len(ids)}")
+        return None
+    g = {"forma": forma, "tabla": t, "p": periodo(mo, t), "filas": filas, "bloques": []}
+    vs = [f["valores"][g["p"]] for f in filas]
+    if any(v is None or v < 0 for v in vs) or max(vs) <= 0:
+        mal("cada fila lleva un dato de cero o más en ese periodo")
+        return None
+    tope = tope_de(g)
+    if max(vs) > tope * 1.0001:
+        mal(f"{_n(max(vs))} pasa del total ({_n(tope)}): no cabe en lo que se llena")
+        return None
+    o = mo.get("objeto", objetos[0] if objetos else None)
+    if objetos and o not in objetos:
+        mal(f"en {forma}, `objeto` es {' o '.join(objetos)}")
+        return None
+    suyas = [{"id": x, "nombre": f["nombre"], "dice": valor_de(f, g), "u": round(v / tope, 5)} for x, f, v in zip(ids, filas, vs)]
+    for f in suyas:
+        for c, campo, lista in (("origen", "origenes", ORIGENES), ("cuarto", "cuartos", CUARTOS)):
+            if campo in CAMPOS[forma]:
+                f[c] = (mo.get(campo) or {}).get(f["id"]) if isinstance(mo.get(campo) or {}, dict) else None
+                if f[c] not in lista:
+                    mal(f"`{campo}` dice de cada fila cuál es, entre {', '.join(lista)}: falta «{f['id']}» ({{\"{f['id']}\": \"{lista[0]}\"}})")
+                    return None
+        em = letras.medidas.mide(f["nombre"].upper(), 100, "archivo") / 100
+        if em * 1.5 > ANCHO_NOMBRE[forma] * 1.55:
+            mal(f"el nombre «{f['nombre']}» queda chico en {forma}: acórtalo en datos.json")
+        if raras := [c for c in f["nombre"].upper() + f["dice"] if c not in letras.tabla("archivo")[0] and c not in " −"]:
+            mal(f"«{f['nombre']}», {f['dice']}, lleva letras que no se pueden levantar en la escena: {' '.join(raras)}")
+            return None
+    if "cuarto" in suyas[0] and len({f["cuarto"] for f in suyas}) != len(suyas):
+        mal("cada fila va en su propio cuarto")
+        return None
+    q = {"tipo": forma, "filas": suyas, **({"cuerpo": o} if o else {})}
+    if forma == "interior":
+        if mo.get("vista", "calor") not in ("calor", "normal"):
+            mal('`vista` es "calor" (cada cuarto del color de lo que gasta) o "normal"')
+        q["calor"] = mo.get("vista", "calor") == "calor"
+    if forma == "relieve":
+        malos = [x for x in ids if "d" not in paises.get(x, {})]
+        if malos:
+            mal(f"en relieve, el `id` de cada fila es el código de dos letras de un país que se vea en el mapa: no lo son {', '.join(malos[:6])}")
+            return None
+        bs = [paises[x]["b"] for x in ids]
+        x0, y0, x1, y1 = min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)
+        aire = 0.04 * max(x1 - x0, y1 - y0)
+        x0, y0, x1, y1 = x0 - aire, y0 - aire, x1 + aire, y1 + aire
+        # Los vecinos que caben enteros en el recuadro, sin dato: que se vea qué lugar es.
+        cerca = [k for k, p in paises.items() if "d" in p and k not in ids and p["b"][0] >= x0 and p["b"][2] <= x1 and p["b"][1] >= y0 and p["b"][3] <= y1]
+        q |= {"caja": [round(v, 1) for v in (x0, y0, x1, y1)], "paises": [{"id": k, **{c: paises[k][c] for c in "dcb"}} for k in [*ids, *cerca]]}
+    return g | {"puesta": q}
+
+
+def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal, paises: dict | None = None) -> dict | None:
     """Lo de un momento que abre una escena: sus bloques ya contados. None si algo falla."""
     if forma == "paisaje":
         return {"forma": forma}
+    if forma in PUESTAS:
+        return _puesta(mo, forma, tablas, lugar, periodo, paises or {}, mal)
     t = tablas.get(str(mo.get("tabla") or ""))
     if not t:
         mal(f"no hay tabla «{mo['tabla']}» en datos.json" if mo.get("tabla") else "falta `tabla`, la de datos.json que se cuenta")
@@ -282,18 +381,13 @@ def error_de_letrero(texto: str) -> str | None:
     return f"`letrero` lleva letras que no se pueden levantar en la escena: {' '.join(raras)}" if raras else None
 
 
-def cifra_de(g: dict, texto: str, idioma: str) -> tuple[str, dict | None]:
-    """Lo que dice la cifra de la escena y, si corre al contar, su valor y cómo se escribe."""
+def cifra_de(g: dict, texto: str, idioma: str) -> str:
+    """Lo que dice la cifra de la escena. Sale entera: a medio contar diría un dato que no es."""
     b = (g.get("bloques") or [{}])[0]
     if b.get("de") and g["justa"]:
-        return TEXTOS[idioma]["de"].format(n=b["n"], de=b["de"]), None
-    if texto:
-        return texto, None
+        return TEXTOS[idioma]["de"].format(n=b["n"], de=b["de"])
     v = T.fila(g["tabla"], g["fila"])["valores"][g["p"]]
-    q = T.limpio(v, g["tabla"])
-    if v < 0:
-        return T.escribe(v, q), None
-    return T.escribe(v, q), {"valor": v, "formato": {"dec": q["decimales"], "antes": q["antes"], "despues": q["despues"]}}
+    return texto or T.escribe(v, T.limpio(v, g["tabla"]))
 
 
 def error_de_cifra(texto: str) -> str | None:
@@ -312,6 +406,9 @@ UNO = ((r"^miles de millones", "mil millones"), (r"^millones", "1 millón"), (r"
 def dice_escala(g: dict, idioma: str) -> str:
     """La línea que dice cuánto vale cada cosa; vacía si cada una es una."""
     txt = TEXTOS[idioma]
+    if q := g.get("puesta"):
+        clave = q["cuerpo"] if g["forma"] in ("desfile", "mesa") else g["forma"]
+        return txt[clave].format(v=T.escribe(tope_de(g), {**g["tabla"], "decimales": T._decimales(tope_de(g))}))
     bs = g.get("bloques")
     if not bs:
         return ""
@@ -390,7 +487,17 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
     """Los planos de una toma: cada dos a cuatro segundos, otra idea. Casi todo se ve desde en medio, a la altura de quien pasa
     (`calle`), y desde arriba solo cuando la cuenta ya está completa. Lo de cerca es breve y nunca mientras se cuenta."""
     r = random.Random(semilla)
+    if g.get("puesta"):
+        return _planos_puesta(g, entradas, f1, r.choice((1, -1)), focos or [None] * len(entradas))
     cortes = _cortes(entradas, f1)
+    if g.get("gesto"):
+        # Quien reacciona va pegado a la cámara: desde arriba no se le vería la cara.
+        lado = r.choice((1, -1))
+        return [{"f0": x, "tipo": ("bajo", "general")[i % 2], "lado": lado * (-1) ** i} for i, x in enumerate(cortes)]
+    if es_barrio(g):
+        # Entre las casas y a su altura: de lejos serían unas cajitas en un prado.
+        lado = r.choice((1, -1))
+        return [{"f0": x, "tipo": ("bajo", "calle")[i % 2], "lado": lado * (-1) ** i} for i, x in enumerate(cortes)]
     forma, bloques = g["forma"], g.get("bloques") or []
     una = forma == "multitud"
     if cabe_calle(g) and any(focos or []):
@@ -440,11 +547,46 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
     return fuera
 
 
+def _planos_puesta(g: dict, entradas: list[int], f1: int, lado: int, focos: list[str | None]) -> list[dict]:
+    """Los planos de una escena armada: `grupo` es la fila de la que se habla, −1 todas y, en una causa, la cuenta de filas es a
+    dónde llega. Dos seguidos nunca miran lo mismo."""
+    filas = g["puesta"]["filas"]
+    ids, n, forma = [f["id"] for f in filas], len(filas), g["forma"]
+    mayor, *otras = sorted(range(n), key=lambda i: -filas[i]["u"])
+    if forma == "desfile" and not any(focos):
+        # Sin nadie nombrado, se recorre entero a paso parejo.
+        return [{"f0": round(entradas[0] + (f1 - entradas[0]) * i / n), "tipo": "cerca", "lado": 1, "grupo": i} for i in range(n)]
+    fuera = []
+    for k, (foco, a, b) in enumerate(zip(focos, entradas, [*entradas[1:], f1])):
+        partes = math.ceil((b - a) / PLANO_MAX)
+        if foco:
+            uno = ids.index(foco)
+            # Un desfile que se abre con tiempo enseña antes la fila entera; después la cámara ya no vuelve atrás.
+            van = ([-1, uno] if not k and partes > 1 else [uno]) if forma == "desfile" else [uno, -1]
+        elif forma == "desfile":
+            van = [ids.index(next(x for x in focos if x))] if not k else []
+        else:
+            van = {"causa": [mayor, -1, n] if not k else [n, -1]}.get(forma, [-1, mayor, -1, *otras[:1]])
+        for i in range(partes):
+            grupo = van[i % len(van)] if van else None
+            if grupo is None or (fuera and fuera[-1]["grupo"] == grupo):
+                continue
+            fuera.append({"f0": round(a + (b - a) * i / partes), "tipo": "general" if grupo < 0 else "cerca", "lado": lado, "grupo": grupo})
+            lado = -lado
+    return fuera
+
+
 def cabe_calle(g: dict) -> bool:
     """Si se puede estar en medio de lo que se cuenta: varias filas de lo mismo. A escala, cada cosa se ve mejor entera."""
-    if g["forma"] not in ("multitud", "grupos") or g.get("con"):
+    if g["forma"] not in ("multitud", "grupos") or g.get("con") or es_barrio(g):
         return False
     return min(b.get("de") or b["n"] for b in g["bloques"]) >= (30 if "persona" in g["objetos"] else 6)
+
+
+def es_barrio(g: dict) -> bool:
+    """Pocas casas: van a los dos lados de su calle (`BARRIO` de plan.ts)."""
+    b = (g.get("bloques") or [{}])[0]
+    return g["forma"] == "multitud" and b.get("objeto") == "casa" and not b.get("por") and 4 <= (b.get("de") or b["n"]) <= 24
 
 
 def _letreros(g: dict, tramo: list[dict], entradas: list[int], ps: list[dict]) -> list[dict]:
@@ -497,17 +639,29 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
         return t | {"gigante": {"objeto": g["gigante"], "prende": 12 if f0 == 0 else f0}}
     if forma not in EN_ESCENA:
         return t | {"velo": forma != "tarjeta"}
+    if g.get("puesta"):
+        if vertical:
+            # El subtítulo puede pasar por delante de lo de abajo: el pie de un tanque, el mar del mapa.
+            piso = {"desfile": 1500, "causa": 1470, "relieve": 1620}.get(forma, caja[1] + caja[3])
+            # Sobre los frascos se asoma quien los mira.
+            asoma = 190 if forma == "mesa" else 0
+            ancho = [36, 1008] if forma in ("interior", "relieve") else [caja[0], caja[2]]
+            t["zona"] = [ancho[0], caja[1] + asoma, ancho[1], piso - caja[1] - asoma]
+        elif forma == "mesa":
+            t["zona"] = [caja[0], caja[1] + 190, caja[2], caja[3] - 190]
+        return t | {"puesta": g["puesta"], "anchos": anchos_de("".join(f["nombre"].upper() + f["dice"] for f in g["puesta"]["filas"]))}
     if forma in ("cifra", "multitud"):
-        dice, valor = cifra_de(g, texto, idioma)
-        t["cifra"] = {"texto": dice, "anchos": anchos_de(dice), **(valor or {})}
-        if forma == "cifra" and f0 and valor:
-            t["cuenta"] = [f0 + 4, min(f1 - 1, f0 + 34)]
+        dice = cifra_de(g, texto, idioma)
+        t["cifra"] = {"texto": dice, "anchos": anchos_de(dice)}
+        if g.get("gesto"):
+            # Bajo la cifra, o a su derecha, va quien reacciona a ella.
+            t |= {"gesto": g["gesto"], "zona": [caja[0], caja[1], caja[2], round(caja[3] * 0.6)] if vertical else [caja[0], caja[1], round(caja[2] * 0.68), caja[3]]}
     if t["bloques"]:
         t["cuenta"] = list(cuenta(g, f0, t["planos"], f1))
     if any(p["tipo"] == "calle" for p in t["planos"]):
         t["letreros"] = _letreros(g, tramo or [{}], entradas, t["planos"])
         t["anchos"] = anchos_de("".join(x["chico"] + x.get("grande", "") for x in t["letreros"]))
-    cambios = [{"f": a, "n": mo["cambio"]["n"], "texto": cifra_de(mo["cambio"]["g"], "", idioma)[0]} for mo, a in zip(tramo or [], entradas) if mo.get("cambio")]
+    cambios = [{"f": a, "n": mo["cambio"]["n"], "texto": cifra_de(mo["cambio"]["g"], "", idioma)} for mo, a in zip(tramo or [], entradas) if mo.get("cambio")]
     if cambios:
         t["cambios"] = cambios
         t["cifra"]["anchos"] |= anchos_de("".join(c["texto"] for c in cambios))
@@ -523,6 +677,7 @@ def golpes(t: dict) -> list[tuple[int, str, float]]:
         a, b = t["cuenta"]
         n = min(12, max(1, (b - a) // 6), sum(q.get("de") or q["n"] for q in t["bloques"]) or 12)
         fuera += [(round(a + (b - a) * (i / n) ** 1.15), "tick_1", 0.05) for i in range(n)] + [(b, "click_1", 0.1)]
+    fuera += [(p["f0"] + 4, "tick_1", 0.07) for p in t["planos"] if t.get("puesta")]
     if t.get("gigante") and not t["f0"]:
         fuera.append((t["gigante"]["prende"], "click_1", 0.14))
     vistos = set()

@@ -69,13 +69,16 @@ def holgado(texto: str, hueco: tuple[int, int, int], fuente: str, minima: float)
 
 
 # Los huecos: (ancho, letra, renglones). En vertical la columna es de 840 px: a la derecha van los botones de las redes.
-def hueco_titulo(vertical: bool, reloj: bool) -> tuple[int, int, int]:
+def hueco_titulo(vertical: bool, reloj: bool, mundo: bool = False) -> tuple[int, int, int]:
+    """En el mundo va en renglones con fondo, más grande; el ancho deja sitio a las orillas de ese fondo."""
+    if mundo and not reloj:
+        return (790, 104, 3) if vertical else (470, 78, 4)
     return ((520, 60, 3) if reloj else (840, 80, 2)) if vertical else (500, 76, 4)
 
 
 def hueco_paisaje(vertical: bool) -> tuple[int, int, int]:
     """El título sobre un paisaje (aspecto mundo): no hay nada más que leer."""
-    return (840, 116, 4) if vertical else (900, 120, 3)
+    return (780, 132, 3) if vertical else (840, 120, 3)
 
 
 def minima_titulo(vertical: bool, reloj: bool) -> float:
@@ -91,8 +94,20 @@ def hueco_fuente(vertical: bool) -> tuple[int, int, int]:
     return (840, 36, 2) if vertical else (500, 28, 3)
 
 
-def hueco_unidad(vertical: bool) -> tuple[int, int, int]:
+def hueco_unidad(vertical: bool, mundo: bool = False) -> tuple[int, int, int]:
+    if mundo and vertical:
+        return 840, 31, 2
     return (840, 36, 2) if vertical else (500, 30, 3)
+
+
+# En el mundo, lo que mide un renglón con su fondo, y lo que asoma ese fondo a cada lado (`.da-r` de tokens.css), en em.
+RENGLON = 1.17
+ORILLA = 0.16
+
+
+def hueco_fuente_mundo(vertical: bool) -> tuple[int, int, int]:
+    """La fuente, chica y junto a lo que se mide: abajo se encimaba con los subtítulos."""
+    return (840, 27, 2) if vertical else (500, 24, 3)
 
 
 def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:
@@ -101,7 +116,7 @@ def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:
 
 def hueco_apertura(texto: str, vertical: bool) -> tuple[int, int, int]:
     """Una tarjeta sobre el lugar: hasta tres renglones enormes; lo más largo, como en los demás aspectos."""
-    grande = (840, 176, 3) if vertical else (1060, 168, 3)
+    grande = (770, 176, 3) if vertical else (990, 168, 3)
     return grande if cabe(texto, *grande[:2], "archivo", 3)[2] else hueco_tarjeta(vertical)
 
 

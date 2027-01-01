@@ -123,7 +123,7 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
     if formato not in FORMATOS:
         errores.append(f"formato «{formato}»: va \"vertical\" u \"horizontal\"")
         formato = "vertical"
-    paises = mapa.paises() if any(isinstance(m, dict) and m.get("forma") == "mapa" for m in doc.get("momentos") or []) else {}
+    paises = mapa.paises() if any(isinstance(m, dict) and m.get("forma") in ("mapa", "relieve") for m in doc.get("momentos") or []) else {}
     tramos, malos = montaje.preparar(doc, tabs, paises, formato == "vertical")
     errores += malos
     guion = texto_guion(raiz)
