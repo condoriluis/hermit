@@ -338,6 +338,34 @@ print(json.dumps({"s": [v["s"] for v in vistas], "justo": T._node(Path.cwd(), do
   assert.deepEqual(con, [])
 })
 
+test('la plantilla del truco toma el sitio de la que trajo nuevo.py, sin pisar lo que alguien cambió', () => {
+  const dir = join(raiz, 'nuevo')
+  cpSync(join(SKILL, 'plantilla', 'src'), join(dir, 'src'), { recursive: true })
+  const suyo = join(dir, 'src', 'aspecto.ts')
+  writeFileSync(suyo, `${readFileSync(suyo, 'utf8')}// mío`)
+  const r = python(
+    dir,
+    '-c',
+    'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import truco; truco.poner_plantilla(Path.cwd())',
+    join(SKILL, 'scripts')
+  )
+  assert.ok(r.ok, r.dice)
+  const hay = readdirSync(join(dir, 'src'))
+  for (const f of [
+    'index.ts',
+    'Root.tsx',
+    'Truco.tsx',
+    'Portada.tsx',
+    'capas.tsx',
+    'edicion.ts',
+    'aspecto.ts',
+    'datos'
+  ])
+    assert.ok(hay.includes(f), `falta ${f}`)
+  assert.match(readFileSync(join(dir, 'src', 'Root.tsx'), 'utf8'), /id="Truco"/)
+  assert.ok(!hay.includes('Video.tsx') && !hay.includes('director'), hay.join(' '))
+})
+
 test('la guía nombra los mismos pasos y las mismas cosas que el código', () => {
   const guia = readFileSync(join(SKILL, 'TRUCO.md'), 'utf8')
   const dice = new Set([...guia.matchAll(/`([a-z_]+)`/g)].map((x) => x[1]))
