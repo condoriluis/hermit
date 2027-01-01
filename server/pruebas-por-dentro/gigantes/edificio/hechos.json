@@ -1,0 +1,25 @@
+{
+  "fuentes": {
+    "utah": {
+      "nombre": "Construction Equipment Guide, Utah State Capitol",
+      "url": "https://www.constructionequipmentguide.com/quake-overhaul-of-utah-capitol-moves-to-final-vulnerable-stage/7771"
+    },
+    "pcad": { "nombre": "University of Washington, PCAD", "url": "https://pcad.lib.washington.edu/link/1220/" },
+    "torre": { "nombre": "Guinness World Records", "url": "https://www.guinnessworldrecords.com/world-records/774616-largest-tuned-mass-damper" }
+  },
+  "hechos": [
+    {
+      "id": "junta",
+      "dato": "Un edificio grande sobre aisladores puede moverse hasta 60 centímetros sobre el suelo, y lleva una junta vacía alrededor",
+      "fuente": ["utah", "pcad"],
+      "medida": { "valor": 0.6, "unidad": "m" }
+    },
+    {
+      "id": "aislador",
+      "dato": "Un aislador lleva capas de goma y de acero: el suelo se mueve y el edificio casi no",
+      "fuente": ["utah", "pcad"]
+    },
+    { "id": "bola", "dato": "Algunas torres llevan una masa enorme colgada que frena el vaivén", "fuente": "torre" },
+    { "id": "ladrillo", "dato": "El ladrillo sin refuerzo no cede: se raja y se cae", "fuente": "utah" }
+  ]
+}

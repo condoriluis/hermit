@@ -1,0 +1,64 @@
+{
+  "formato": "vertical",
+  "aspecto": "gigante",
+  "gigante": "puente",
+  "portada_titulo": "Se mueve y no se cae",
+  "momentos": [
+    {
+      "palabra": "por qué este",
+      "forma": "gancho",
+      "letrero": ["Se mueve…", "y no se cae"],
+      "pasos": [{ "palabra": "la gente", "vista": "volante" }, { "palabra": "pero no es", "vista": "autos" }]
+    },
+    { "palabra": "un gigante", "forma": "entero", "letrero": ["Hecho para", "moverse"] },
+    {
+      "palabra": "puede irse",
+      "forma": "regla",
+      "hecho": "lado",
+      "letrero": ["8,4 metros", "de lado"],
+      "pasos": [{ "palabra": "son casi dos", "vista": "medida" }]
+    },
+    {
+      "palabra": "el truco",
+      "forma": "carga",
+      "hecho": "cuelga",
+      "pasos": [
+        { "palabra": "cuelga de", "vista": "tirante", "letrero": "Cuelga" },
+        { "palabra": "el peso", "vista": "cable" },
+        { "palabra": "pasa a las", "vista": "torre" },
+        { "palabra": "termina en", "vista": "roca", "letrero": ["Hasta", "la roca"] }
+      ]
+    },
+    { "palabra": "por eso se", "forma": "analogia", "letrero": ["Como una", "hamaca"] },
+    { "palabra": "el viento", "forma": "corte", "hecho": "cuelga" },
+    {
+      "palabra": "y si fuera",
+      "forma": "falla",
+      "hecho": "torcido",
+      "letrero": ["¿Y si fuera", "rígido?"],
+      "pasos": [
+        { "palabra": "lo rígido", "vista": "quiebra", "letrero": "¡Crac!" },
+        { "palabra": "pero moverse", "vista": "volante" },
+        { "palabra": "en 1940", "vista": "torsion", "letrero": "1940" },
+        { "palabra": "hasta que", "vista": "caida" }
+      ]
+    },
+    {
+      "palabra": "hoy llevan",
+      "forma": "detalle",
+      "hecho": ["armadura", "dientes"],
+      "letrero": ["Esto", "lo controla"],
+      "pasos": [
+        { "palabra": "y ese golpe", "vista": "junta" },
+        { "palabra": "dientes de", "vista": "dientes", "letrero": ["Calor", "y frío"] },
+        { "palabra": "con frío", "vista": "junta" }
+      ]
+    },
+    {
+      "palabra": "se mueve para",
+      "forma": "pregunta",
+      "vista": "calma",
+      "pasos": [{ "palabra": "y el tuyo", "vista": "despedida", "letrero": ["¿Y el tuyo", "se mueve?"] }]
+    }
+  ]
+}

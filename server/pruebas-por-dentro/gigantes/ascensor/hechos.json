@@ -1,0 +1,40 @@
+{
+  "fuentes": {
+    "freno": {
+      "nombre": "HowStuffWorks, Elevators",
+      "url": "https://science.howstuffworks.com/transport/engines-equipment/elevator.htm"
+    },
+    "explica": {
+      "nombre": "Explain That Stuff, Elevators",
+      "url": "https://www.explainthatstuff.com/how-elevators-work.html"
+    },
+    "norma": { "nombre": "California, Title 8, 3106", "url": "https://www.dir.ca.gov/title8/3106.html" },
+    "prueba": {
+      "nombre": "Guinness World Records",
+      "url": "https://www.guinnessworldrecords.com/world-records/72451-first-safety-elevator-lift"
+    }
+  },
+  "hechos": [
+    {
+      "id": "para",
+      "dato": "El freno de una cabina que baja a unos 3 metros por segundo la para entre 0,5 y 1,7 metros: 1,2 metros queda dentro",
+      "fuente": "norma",
+      "medida": { "valor": 1.2, "unidad": "m" }
+    },
+    {
+      "id": "cables",
+      "dato": "Un ascensor cuelga de varios cables y cada uno puede con la cabina llena; un contrapeso la equilibra",
+      "fuente": ["freno", "explica"]
+    },
+    {
+      "id": "rueda",
+      "dato": "Una rueda vigila la velocidad: si la cabina corre de más, se traba y tira de las cuñas, que muerden los rieles",
+      "fuente": ["freno", "explica"]
+    },
+    {
+      "id": "prueba",
+      "dato": "En 1854 se probó ese freno en público: cortaron la soga y la plataforma no cayó",
+      "fuente": "prueba"
+    }
+  ]
+}

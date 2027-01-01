@@ -1,0 +1,63 @@
+{
+  "formato": "vertical",
+  "aspecto": "gigante",
+  "gigante": "ascensor",
+  "portada_titulo": "¿Y si se corta?",
+  "momentos": [
+    {
+      "palabra": "qué pasa",
+      "forma": "gancho",
+      "letrero": "¿Y si se corta?",
+      "pasos": [
+        { "palabra": "es la caída", "vista": "revienta" },
+        { "palabra": "pero no", "vista": "fondo" },
+        { "palabra": "algo te", "vista": "cunas", "letrero": ["Algo", "te agarra"] }
+      ]
+    },
+    { "palabra": "un freno", "forma": "entero" },
+    {
+      "palabra": "parar la cabina",
+      "forma": "regla",
+      "hecho": "para",
+      "pasos": [{ "palabra": "es menos", "vista": "llegada" }]
+    },
+    {
+      "palabra": "cómo nunca",
+      "forma": "carga",
+      "hecho": "cables",
+      "vista": "polea",
+      "pasos": [
+        { "palabra": "son varios", "vista": "sogas", "letrero": ["Basta", "con uno"] },
+        { "palabra": "y un contrapeso", "vista": "contrapeso" }
+      ]
+    },
+    { "palabra": "y si se cortaran", "forma": "gancho", "vista": "revienta" },
+    {
+      "palabra": "arriba una",
+      "forma": "detalle",
+      "hecho": "rueda",
+      "vista": "vigilante",
+      "letrero": ["Ella", "vigila"],
+      "pasos": [{ "palabra": "si la cabina", "vista": "fondo" }, { "palabra": "se traba", "vista": "vigilante" }]
+    },
+    { "palabra": "muerden los", "forma": "corte", "hecho": "rueda", "letrero": ["Muerde", "el riel"] },
+    { "palabra": "como la cuña", "forma": "analogia", "pasos": [{ "palabra": "entre más", "vista": "cunas" }] },
+    { "palabra": "sin ese freno", "forma": "falla", "hecho": "rueda" },
+    {
+      "palabra": "va en todos",
+      "forma": "entero",
+      "vista": "noche",
+      "hecho": "prueba",
+      "pasos": [{ "palabra": "se probó", "vista": "polea", "letrero": "1854" }]
+    },
+    {
+      "palabra": "el cable puede",
+      "forma": "pregunta",
+      "vista": "sogas",
+      "pasos": [
+        { "palabra": "el freno está", "vista": "caida" },
+        { "palabra": "y tú subes", "vista": "llegada", "letrero": "¿Subes?" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "formato": "vertical",
+  "aspecto": "gigante",
+  "gigante": "edificio",
+  "portada_titulo": "Se mueve para aguantar",
+  "momentos": [
+    {
+      "palabra": "por qué un",
+      "forma": "gancho",
+      "vista": "calle",
+      "letrero": ["Se mueve", "a propósito"],
+      "pasos": [{ "palabra": "adentro se", "vista": "oficina" }]
+    },
+    {
+      "palabra": "y desde",
+      "forma": "entero",
+      "vista": "avenida",
+      "pasos": [{ "palabra": "pero moverse", "vista": "pisos", "letrero": ["Eso", "lo salva"] }]
+    },
+    {
+      "palabra": "algunos se",
+      "forma": "regla",
+      "hecho": "junta",
+      "pasos": [{ "palabra": "por eso llevan", "vista": "capas" }]
+    },
+    {
+      "palabra": "la sacudida",
+      "forma": "carga",
+      "hecho": "aislador",
+      "letrero": ["Entra", "por abajo"],
+      "pasos": [{ "palabra": "si el edificio", "vista": "avenida" }, { "palabra": "se dobla", "vista": "pisos" }]
+    },
+    {
+      "palabra": "otros hacen",
+      "forma": "entero",
+      "vista": "calma",
+      "pasos": [{ "palabra": "se apoyan", "vista": "capas" }]
+    },
+    { "palabra": "el suelo se", "forma": "corte", "hecho": "aislador", "letrero": "Él, no" },
+    { "palabra": "como en", "forma": "analogia" },
+    {
+      "palabra": "cada aislador",
+      "forma": "detalle",
+      "hecho": ["aislador", "bola"],
+      "vista": "capas",
+      "pasos": [
+        { "palabra": "y se estira", "vista": "aisladores" },
+        { "palabra": "algunas torres", "vista": "pendulo", "letrero": ["La bola", "lo frena"] },
+        { "palabra": "que frena", "vista": "avenida" }
+      ]
+    },
+    {
+      "palabra": "y uno de",
+      "forma": "falla",
+      "hecho": "ladrillo",
+      "letrero": ["¿Y el de", "ladrillo?"],
+      "pasos": [{ "palabra": "y todo", "vista": "derrumbe" }]
+    },
+    {
+      "palabra": "el que se",
+      "forma": "pregunta",
+      "vista": "ondas",
+      "pasos": [{ "palabra": "en qué piso", "vista": "calma", "letrero": ["¿En qué piso", "estabas?"] }]
+    }
+  ]
+}
