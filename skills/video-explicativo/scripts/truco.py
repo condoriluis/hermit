@@ -44,8 +44,16 @@ RESPIRO = 1.5
 BANDA = {"vertical": (0.06, 0.1, 0.94, 0.255), "horizontal": (0.2, 0.05, 0.8, 0.27)}
 LETRA = {"vertical": 112, "horizontal": 92}
 FUENTE = "LilitaOne-Regular.ttf"
-# El grano de la tierra y las hojas pesa: con 21 no se nota y el archivo queda a la mitad.
-CALIDAD = ("--navegadores=auto", "--crf=21")
+# La tierra y las hojas pesan mucho: el archivo terminado no pasa de estos MB, dure lo que dure.
+PESO_MB = 34
+
+
+def calidad(segundos: float) -> tuple[str, ...]:
+    """Las opciones del render: una calidad pareja, con un tope de datos para que no pase de `PESO_MB` (0,2 Mbit/s son del sonido)."""
+    tope = min(9000, max(3500, int(PESO_MB * 8000 * 0.97 / max(1, segundos)) - 200))
+    return ("--navegadores=auto", "--crf=21", "--x264-preset=medium", f"--tope-kbps={tope}")
+
+
 # Lo que lee la voz, como en hacer.py.
 POR_SEGUNDO = 3.4
 # Los pasos que dicen cómo funciona algo: cada uno lleva el hecho que lo sostiene.
@@ -492,7 +500,7 @@ def _hacer(raiz: Path, m: dict, texto: str, formato: str, args: list[str], hecho
     reloj.paso("render…")
     comprobar_disco(raiz)
     mudo, final = raiz / "out" / f"_{raiz.name}-video.mp4", raiz / "out" / f"{raiz.name}.mp4"
-    dibujar(raiz, mudo, "Truco", calidad=CALIDAD)
+    dibujar(raiz, mudo, "Truco", calidad=calidad(total))
     entrega.con_sonido(raiz, mudo, final)
 
     reloj.paso("portada…")

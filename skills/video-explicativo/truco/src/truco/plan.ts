@@ -142,6 +142,8 @@ export class Ser {
   hechos: Hecho[] = []
   giro: Va
   vuelca = new Va(0)
+  /** Ya volcada, hacia dónde apunta. */
+  rumbo = 0
   g: Va
   mustia: Va
   flor = new Va(0)
@@ -150,6 +152,8 @@ export class Ser {
   corte = new Va(0)
   tapa = new Va(0)
   abre = new Va(0)
+  /** La tierra que aún no le llega al cuello, de 1 a 0. */
+  flojo = new Va(0)
   corta = new Va(0)
   moja = new Va(0)
   hierve = new Va(0)
@@ -195,6 +199,8 @@ export type Andar = {
   animo: string
   p?: V
 }
+/** Lo que tarda una cosa en llegar al refri. */
+const VIAJE = 0.85
 const ABERTURA = 0.5359 // lo que abarca la cámara de alto, a una unidad de distancia (30°)
 const GIROS = [-0.2, 0.2, -0.12, 0.3, -0.28, 0.1, 0.24, -0.06]
 
@@ -230,6 +236,8 @@ export class Plan {
   private gancho: string[] = []
   lazo: boolean
   private arriba = new Map<string, V>()
+  /** Lo que va de un lugar a otro lejos, con la cámara detrás. */
+  private viajes: { id: string; a: number; z: number }[] = []
   /** `mide`: la caja de unas cosas en un segundo (la da `arma.ts`, que las dibuja): con ella se encuadra. */
   doc: Doc
   private mide: Mide
@@ -426,7 +434,11 @@ export class Plan {
           this.lleva(id, 0.04, t1, { off: hasta }, 0, true, de)
           this.pega(t1, [x, y0, 0], o.planta ? 0.75 : 1.25)
           if (o.planta) o.semilla = true
-          else if (o.c.es === 'olla_barro') o.corte.a(t1 - 0.02, t1 + 0.14, 1)
+          else if (o.c.es === 'olla_barro') {
+            o.corte.a(t1 - 0.02, t1 + 0.14, 1)
+            // si luego se enseña, la tierra le llega al cuello entonces
+            if (this.doc.pasos.some((x, j) => j && x.paso === 'muestra' && x.cosa === id)) o.flojo.a(t1 - 0.02, t1, 1)
+          }
         })
         this.va(p, ids.length ? ids : agua ? [agua.id] : [], 'todo', { alto: 0.1 })
         if (agua) this.va(p, [agua.id, ...ids], 'todo', { alto: -0.03, giro: 0.24, zoom: 1.15 })
@@ -437,7 +449,17 @@ export class Plan {
       case 'muestra': {
         if (!s) break
         if (!this.entra(s.id, a, 0.4)) cu(a + 0.1, 'campanita', 0.3)
-        this.va(p, [s.id], 'todo')
+        if (s.flojo.en(a) > 0.5) {
+          const en = (x: number, y: number) => (t: number) => mas(this.enSuLugar(s, t), [x * s.k, y * s.k, 0.1])
+          s.flojo.a(a + D * 0.5, a + D * 0.86, 0)
+          for (const f of [0.52, 0.66, 0.78]) cu(a + D * f, 'tierra', 0.4)
+          cu(a + D * 0.88, 'golpe_tierra', 0.3)
+          this.va(p, [s.id], 'todo', { giro: 0.3 }, { mira: en(0.42, 0.5)(a), dist: 1.9, giro: 0.5, alto: 0.1 }, [
+            { f: 0.4, mira: en(0.3, 0.52), dist: 2.6, giro: 0.28, alto: 0.06 },
+            { f: 0.6, mira: en(0, 0.9), dist: 4, giro: -0.12, alto: 0.2 },
+            { f: 1, mira: en(0, 0.95), dist: 3.6, giro: -0.3, alto: 0.12 }
+          ])
+        } else this.va(p, [s.id], 'todo')
         this.guia(p, 'suelo', s.id, 'mira')
         break
       }
@@ -566,7 +588,19 @@ export class Plan {
           cu(fin(0.7), 'campanita', 0.4)
         } else if (p.que === 'humedad') this.suda(s, a, z)
         this.ramas(s, a, z, p.hasta)
-        this.va(p, this.conRaices(s), 'abajo', { alto: 0.03 })
+        const planta = this.conRaices(s)
+          .map((id) => this.ser(id) as Ser)
+          .find((o) => o.planta)
+        if (p.que === 'raices' && planta && !s.planta) {
+          // de la planta a la olla, con las puntas que crecen; al final, todo
+          const y0 = alto(planta.x, 0)
+          const en = (k: number, y: number): V => [mez(planta.x, s.x, k), y0 - y, 0.05]
+          this.va(p, planta ? this.conRaices(s) : [s.id], 'abajo', { alto: 0.03 }, { mira: en(0.2, 0.25), dist: 3 }, [
+            { f: 0.34, mira: () => en(0.34, 0.42), dist: 2.8, giro: 0.16, alto: 0.05 },
+            { f: 0.62, mira: () => en(0.6, 0.6), dist: 2.9, giro: -0.1, alto: 0.02 },
+            { f: 0.97 }
+          ])
+        } else this.va(p, this.conRaices(s), 'abajo', { alto: 0.03 })
         this.guia(p, 'galeria', s.id, 'mira')
         break
       }
@@ -605,6 +639,14 @@ export class Plan {
       case 'compara': {
         const o = this.ser(p.contra)
         if (!s || !o) break
+        const tirado = this.llano && o.c.es.startsWith('ramo') && p.que === 'mustia' && o.desde > a
+        if (tirado) {
+          // suelto: acostado en la mesa, con las hojas hacia la cámara
+          o.x -= 0.5
+          o.z = 0.05
+          o.vuelca.de = -1.42
+          o.rumbo = -0.62
+        }
         for (const x of [s, o]) {
           if (x.planta) {
             if (x.desde > a) x.desde = -1
@@ -615,7 +657,7 @@ export class Plan {
           o.g.a(a, z, h * 0.4)
           s.g.a(a, z, h)
         } else {
-          o.mustia.a(a + 0.35, z + 0.1, h)
+          o.mustia.a(a + 0.35, tirado ? a + D * 0.42 : z + 0.1, tirado ? 1 : h)
           if (p.que === 'seca') this.plagas.push({ que: 'sol', a: a + 0.1, frena: z + 0.5, z: z + 0.8, id: o.id })
         }
         cu(a + 0.35, 'mustia', 0.45)
@@ -628,9 +670,9 @@ export class Plan {
           {},
           cerca
             ? [
-                { f: lim(1.3 / D, 0.42, 0.62) },
-                { f: 0.72, mira: (t) => this.punto(o, 'caidas', t), dist: 2.1, giro: 0.34, alto: 0.02 },
-                { f: 1, mira: (t) => this.punto(o, 'caidas', t), dist: 1.8, giro: 0.2, alto: 0.08 }
+                { f: lim(1.75 / D, 0.46, 0.6) },
+                { f: 0.74, mira: (t) => this.punto(o, 'caidas', t), dist: 2.2, giro: 0.5, alto: 0.2 },
+                { f: 1, mira: (t) => mas(this.punto(o, 'caidas', t), [0, 0.1, 0]), dist: 1.9, giro: 0.3, alto: 0.12 }
               ]
             : []
         )
@@ -651,7 +693,9 @@ export class Plan {
           cu(a + 0.2, 'crece', 0.25)
         }
         this.plagas.push({ que: p.que ?? '', a, frena: f, z: z + 0.5, id: s.id })
-        if (p.que === 'sol' && p.frena) this.mojado.a(f, z, 1)
+        const deOlla = p.que === 'sol' && this.ser(p.frena)?.c.es === 'olla_barro' && !this.llano
+        if (deOlla) this.mojado.a(a - 0.3, a - 0.1, 0.9).a(a + 0.2, f, 0)
+        else if (p.que === 'sol' && p.frena) this.mojado.a(f, z, 1)
         if (p.que === 'maleza' && p.frena) this.mojado.a(f, z + 0.3, 1)
         if (p.que === 'moscas' || p.que === 'pulgones') cu(a, 'zumba', 0.3)
         if (p.frena) cu(f, 'campanita', 0.45)
@@ -664,10 +708,22 @@ export class Plan {
           }
         }
         // A lo ancho, de cerca, las hojas que tapan la maleza llegan a los subtítulos.
-        this.va(p, [s.id], p.que === 'maleza' || p.que === 'sol' ? 'suelo' : 'arriba', {
-          alto: 0.07,
-          zoom: p.que === 'maleza' && !this.vertical ? 0.62 : 1
-        })
+        const entreDos = (y: number) => (): V => [mez(s.x, fr?.x ?? s.x, 0.5), alto(s.x, 0) + y, 0.05]
+        this.va(
+          p,
+          [s.id],
+          p.que === 'maleza' || p.que === 'sol' ? 'suelo' : 'arriba',
+          { alto: 0.07, zoom: p.que === 'maleza' && !this.vertical ? 0.62 : 1 },
+          deOlla ? { mira: entreDos(0.3)(), dist: 3.9, alto: 0.1 } : {},
+          // arriba, lo que se lleva el sol; abajo, lo que se queda
+          deOlla
+            ? [
+                { f: 0.46, mira: entreDos(0.28), dist: 3.5, giro: 0.24, alto: 0.07 },
+                { f: 0.68, mira: entreDos(-0.5), dist: 3.5, giro: -0.06, alto: 0.02 },
+                { f: 1, mira: entreDos(-0.55), dist: 3.1, giro: -0.2, alto: 0.03 }
+              ]
+            : []
+        )
         this.guia(p, 'suelo', s.id, p.que === 'sol' ? 'calor' : 'pena')
         break
       }
@@ -724,8 +780,9 @@ export class Plan {
           ? mas(meta.id ? mas(this.enSuLugar(m as Ser, a), meta.off) : meta.off, [0, 5.5, 0.2])
           : undefined
         if (m && m.desde > a) this.entra(m.id, a - 0.1, 0.35)
-        this.lleva(s.id, lejos ? a : a + 0.05, lejos ? a + 0.75 : t1, meta, lejos ? 1.1 : nuevo ? 0 : 1.9, nuevo, de)
-        const fp = lejos ? a + 0.75 : t1
+        this.lleva(s.id, lejos ? a : a + 0.05, lejos ? a + VIAJE : t1, meta, lejos ? 0.5 : nuevo ? 0 : 1.9, nuevo, de)
+        const fp = lejos ? a + VIAJE : t1
+        if (lejos) this.viajes.push({ id: s.id, a, z: fp })
         const pf = this.enSuLugar(s, fp + 0.01)
         if (agua && m) {
           this.pega(fp, mas(this.enSuLugar(m, fp), [0, nivel(m.c.es, m.lleno.en(fp)), 0]), 0.6, 'agua')
@@ -1113,6 +1170,8 @@ export class Plan {
       const crece = p.paso === 'crece'
       const e = p.camara ? {} : (q?.de ?? {})
       let k0 = this.encuadra(crece ? b1 : b0, e.giro ?? g, e.alto ?? al, zo * (e.zoom ?? 1))
+      const centro = (this.banda[3] + (this.vertical ? 0.84 : 0.95)) / 2 - 0.5
+      if (e.mira && e.dist) k0 = [e.mira[0], e.mira[1] + centro * ABERTURA * e.dist, e.mira[2], e.dist, k0[4], k0[5]]
       let k1 = this.encuadra(b1, g + (g > 0 ? -0.14 : 0.14), al + 0.02, zo * (crece ? 1 : 1.07))
       if (crece) {
         const s = this.encuadra(caja(mez(a, z, 0.25)), g, al, zo)
@@ -1127,7 +1186,6 @@ export class Plan {
         if (!mira) return [f, this.encuadra(b0, g, al + 0.01, zo * 1.04)]
         const m = mira(mez(a, z, f))
         const d = dist / (c.zoom && p.camara ? c.zoom : 1)
-        const centro = (this.banda[3] + (this.vertical ? 0.84 : 0.95)) / 2 - 0.5
         return [f, [m[0], m[1] + centro * ABERTURA * d, m[2], d, giro, alto]]
       })
       if (medio.length && medio[medio.length - 1][0] >= 1) k1 = (medio.pop() as [number, number[]])[1]
@@ -1153,7 +1211,17 @@ export class Plan {
   }
   /** Hacia dónde mira la cámara: punto, distancia, giro e inclinación. */
   camara(t: number) {
-    const c = [...this.cam(t)]
+    let c = [...this.cam(t)]
+    // Con lo que viaja lejos, la cámara no se adelanta: lo lleva en el cuadro todo el camino.
+    for (const v of this.viajes) {
+      if (t <= v.a || t >= v.z) continue
+      const s = this.ser(v.id) as Ser
+      const [p, q, r] = [v.a, t, v.z].map((u) => this.enSuLugar(s, u))
+      const k = lim((q[0] - p[0]) / (r[0] - p[0] || 1))
+      const [u, w] = [this.cam(v.a), this.cam(v.z)]
+      c = u.map((x, j) => mez(x, w[j], k))
+      c[1] += 0.6 * (q[1] - mez(p[1], r[1], k))
+    }
     let sx = 0
     let sy = 0
     for (const g of this.golpes) {
@@ -1228,6 +1296,12 @@ export class Plan {
     const es = s.c.es
     if (s.planta) {
       if (cual === 'nodulo') return mas(nodulos(s.x).elegido.p, [0.03, -0.05, 0.14])
+      const o = this.ser(s.olla)
+      // hacia la olla: el haz de raíces que se ve llegar
+      if (cual === 'raiz' && o && s.busca.en(t) > 0.2) {
+        const k = s.busca.en(t)
+        return [mez(s.x, o.x, mez(0.14, 0.5, k)), y0 - mez(0.25, 0.62, k), 0.06]
+      }
       if (cual === 'raiz') return [s.x + (s.c.es === 'frijol' ? 0.02 : 0.05), y0 - 0.55 * lim(0.4 + s.g.en(t)), 0.05]
       if (cual === 'semilla' || (s.semilla && s.g.en(t) < 0.03)) return p
       if (cual === 'suelo') return [s.x - 0.35, y0 - 0.12, 0.05]
@@ -1245,6 +1319,12 @@ export class Plan {
     if (cual === 'pared') return mas(p, [0.5 * s.k, 0.5 * s.k, 0.02])
     if (cual === 'boca' || cual === 'tapa') return mas(p, [0, H, 0.1])
     if (cual === 'tallos') return mas(p, [0.018, 0.02 + 0.44 * s.k * s.tapa.en(t), TALLO.z * s.k])
+    const ac = -s.vuelca.en(t)
+    if (es.startsWith('ramo') && s.rumbo && ac > 1) {
+      // acostado: a lo largo de la mesa
+      const l = (cual === 'caidas' ? 1.25 : 0.95) * s.k * Math.sin(ac)
+      return mas(p, [l * Math.cos(s.rumbo), 0.26 * s.k, -l * Math.sin(s.rumbo)])
+    }
     if (cual === 'caidas') return mas(p, [-0.2, (1.35 - 0.3 * s.mustia.en(t)) * s.k, 0.3])
     if (cual === 'hojas') return mas(p, [0.1, 1.15 * s.k * (1 - 0.6 * s.mustia.en(t)), 0.2])
     return mas(p, [0, H * 0.5, 0.2 * s.k])

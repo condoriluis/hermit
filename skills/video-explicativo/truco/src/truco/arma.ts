@@ -29,6 +29,8 @@ export const MOTAS = 1100
 export type Mundo = {
   hoyos: [number, number, number, number, number][]
   ollas: [number, number, number, number][]
+  /** El foso abierto alrededor de una olla: centro, hasta dónde está lleno, medio ancho y si lo hay. */
+  foso: [number, number, number, number]
   halos: [number, number, number, number][]
   frente: number
   hayFrente: number
@@ -84,6 +86,7 @@ export class Arma {
     const w: Mundo = {
       hoyos: [],
       ollas: [],
+      foso: [0, 0, 0, 0],
       halos: [],
       frente: P.frente.en(t),
       hayFrente: P.hayFrente.en(t),
@@ -230,7 +233,7 @@ export class Arma {
         2.9 *
           g ** 0.6 *
           k *
-          (meta ? mez(0.3, 1, s.busca.en(t)) : 1) *
+          (meta ? mez(0.24, 1, s.busca.en(t)) : 1) *
           (s.c.es === 'lechuga' || s.c.es === 'cebolla' ? 0.6 : 1),
         se,
         s.s,
@@ -297,6 +300,7 @@ export class Arma {
       k: s.k,
       giro: s.giro.en(t) + (s.fijo ? 0 : 0.02 * Math.sin(t)),
       vuelca: s.vuelca.en(t),
+      rumbo: s.rumbo,
       lleno: s.lleno.en(t),
       corte: s.corte.en(t),
       tapa: s.tapa.en(t),
@@ -316,6 +320,8 @@ export class Arma {
     if (s.c.es === 'olla_barro') {
       const y = alto(s.x, 0)
       if (c.p[1] < y - 0.05) w.ollas.push([c.p[0], c.p[1], c.k, lim((y - c.p[1]) * 2)])
+      const fl = s.flojo.en(t)
+      if (fl > 0.01 && c.p[1] < y - 0.5) this.cuello(c, fl, y, w)
       const q = this.plan.sudor.find((x) => x.id === s.id)
       if (q)
         w.halos.push([
@@ -378,6 +384,102 @@ export class Arma {
           6,
           9
         )
+      }
+    }
+  }
+  /** El foso alrededor de la olla, que se llena hasta el cuello: la pared del fondo, la tierra que sube y los terrones que caen. */
+  private cuello(c: Cosa, f: number, y: number, w: Mundo) {
+    const M = this.M
+    const x = c.p[0]
+    const nivelT = y + 0.1 - 0.72 * f * c.k
+    w.foso = [x, nivelT, 0.66 * c.k, 1]
+    const ruido = (a: number, b: number) => 0.035 * Math.sin(a * 13 + b * 7) + 0.022 * Math.sin(a * 31 - b * 19)
+    const hw = 1.05 * c.k
+    // el fondo del foso
+    M.tela(
+      10,
+      40,
+      (i, j, o) => {
+        const u = (j / 39) * 2 - 1
+        const v = i / 9
+        o[0] = x + u * (hw + 0.75)
+        o[1] = mez(nivelT - 0.5, alto(o[0], -0.6) + 0.01, v)
+        o[2] = -0.61 - 0.06 * Math.sin(v * 3.1) + ruido(u, v * 2)
+        o[3] = u
+        o[4] = v
+      },
+      { t: 6, c: col('#3a2214'), c2: col('#5a3820'), brillo: 0.03 },
+      false,
+      (i, j) => azar(i * 41 + j, 251)
+    )
+    // la tierra que ya está dentro, a los dos lados de la olla y por detrás
+    const R = anchoOlla((nivelT - c.p[1]) / c.k) * c.k + 0.015
+    const fuera = (u: number, z: number) => Math.max(u * hw, Math.sqrt(Math.max(0, R * R - z * z)))
+    for (const l of [-1, 1]) {
+      M.tela(
+        12,
+        26,
+        (i, j, o) => {
+          const u = j / 25
+          const v = i / 11
+          o[2] = mez(0.03, -0.6, v)
+          o[0] = x + l * fuera(u, o[2])
+          o[1] = nivelT + 0.02 + ruido(u * 2 * l, v) + 0.05 * u * u
+          o[3] = u
+          o[4] = v
+        },
+        { t: 6, c: col('#4d2f1b'), c2: col('#6e472a'), brillo: 0.03 },
+        false,
+        (i, j) => azar(i * 53 + j, 252)
+      )
+      for (let i = 0; i < 60; i++) {
+        const r = 0.014 + 0.026 * azar(i + l, 254) ** 2
+        const z = 0.04 - 0.5 * azar(i + l, 255)
+        M.bulto(
+          [x + l * (fuera(azar(i + l, 253), z) + r), nivelT + 0.03, z],
+          ejes(uni([Math.sin(i * 3), 1, Math.cos(i * 5)]), r, r * 0.8),
+          { t: 6, c: entre(col('#3f2616'), col('#6e472a'), azar(i, 256)), brillo: 0.03 },
+          5,
+          7
+        )
+      }
+    }
+    if (f > 0.99) return
+    for (let i = 0; i < 170; i++) {
+      // cada terrón salta de la orilla y se queda donde va la tierra
+      const q = lim(((1 - f) * 1.25 - azar(i, 231)) * 4)
+      if (q <= 0 || q >= 1) continue
+      const l = i % 2 ? 1 : -1
+      const px = mez(1.15, 0.28 + 0.6 * azar(i, 232), q ** 0.8)
+      const py = mez(y + 0.1, nivelT, q * q) + 0.5 * (0.5 + azar(i, 233)) * q * (1 - q) * 2
+      const r = (0.012 + 0.026 * azar(i, 235) ** 2) * paso(0, 0.12, q)
+      M.bulto(
+        [x + l * Math.max(px * c.k, anchoOlla((py - c.p[1]) / c.k) * c.k + r), py, 0.06 - 0.3 * azar(i, 236)],
+        ejes(uni([Math.sin(q * 9 + i), 1, Math.cos(q * 7 + i)]), r, r * 1.3),
+        { t: 6, c: entre(col('#3a2214'), col('#65401f'), azar(i, 237)), brillo: 0.03 },
+        6,
+        8
+      )
+    }
+  }
+  /** El agua que va de la olla a cada planta por sus raíces. */
+  private beben(t: number) {
+    const P = this.plan
+    for (const s of P.seres.values()) {
+      const o = P.ser(s.olla)
+      const b = s.busca.en(t) * (1 - P.vuelve.en(t))
+      if (!o || !s.planta || b < 0.6) continue
+      const c = P.donde(o, t)
+      const y = alto(s.x, 0)
+      const l = Math.sign(s.x - c[0]) || 1
+      for (let i = 0; i < 16; i++) {
+        const q = (azar(i, 241 + s.s) + t * (0.3 + 0.12 * azar(i, 242))) % 1
+        const de: V = [c[0] + l * 0.58 * o.k, c[1] + (0.25 + 0.5 * azar(i, 243)) * o.k, 0.1]
+        const a: V = [s.x - l * 0.03, y + 0.05, 0.1]
+        const m: V = [mez(de[0], a[0], 0.55), Math.min(de[1], a[1]) - 0.06 - 0.12 * azar(i, 244), 0.11]
+        const p = entre(entre(de, m, q), entre(m, a, q), q)
+        const r = 0.021 * paso(0.6, 0.9, b) * Math.sin(Math.PI * q) ** 0.5
+        this.mota(p, [0.25, 0.75, 1.25], 0.95, r, r * 1.25, 3)
       }
     }
   }
@@ -625,27 +727,30 @@ export class Arma {
       if (p.paso !== 'compara' || p.que !== 'mustia' || t < p.a + 0.3 || t > p.z + 0.2) continue
       const s = this.plan.ser(p.contra) as Ser
       if (s.planta) continue
-      const o = this.plan.donde(s, t)
+      const o = this.plan.punto(s, 'caidas', t)
       const ab = suave(p.a + 0.3, p.a + 0.8, t) * (1 - suave(p.z - 0.2, p.z + 0.2, t))
-      for (let i = 0; i < 46; i++) {
-        const q = (azar(i, 201) + (t - p.a) * (0.32 + 0.2 * azar(i, 202))) % 1
+      for (let i = 0; i < 64; i++) {
+        // la gota asoma en la hoja, se suelta, sube y se deshace en vapor
+        const q = (azar(i, 201) + (t - p.a) * (0.3 + 0.18 * azar(i, 202))) % 1
         const an = azar(i, 203) * 6.283
-        const R = (0.2 + 0.45 * azar(i, 204)) * s.k
-        const r = (0.014 + 0.018 * azar(i, 205)) * ab * Math.sin(Math.PI * q) ** 0.6
-        const y = (1.15 - 0.35 * s.mustia.en(t) - 0.3 * azar(i, 206) + 0.62 * q) * s.k
+        const R = 0.62 * Math.sqrt(azar(i, 204)) * s.k
+        const sube = paso(0.22, 1, q)
         const c: V = [
-          o[0] + Math.cos(an) * R + 0.04 * Math.sin(q * 9 + i),
-          o[1] + y,
-          o[2] + 0.25 + Math.sin(an) * R * 0.8
+          o[0] + Math.cos(an) * R + 0.07 * Math.sin(q * 8 + i) * sube,
+          o[1] + (0.02 + 0.16 * azar(i, 206) + 0.85 * sube) * s.k,
+          o[2] + Math.sin(an) * R * 0.7 + 0.08
         ]
-        this.mota(c, [0.35, 0.85, 1.25], 0.9, r, r * 1.35, 3)
-        this.mota(c, [0.8, 0.95, 1.05], 0.07 * ab * Math.sin(Math.PI * q), 0.16, 0.2, 0)
+        const r = (0.017 + 0.019 * azar(i, 205)) * ab * paso(0, 0.2, q) * (1 - paso(0.55, 0.85, q))
+        this.mota(c, [0.35, 0.85, 1.3], 0.95, r, r * (1.15 + 0.5 * sube), 3)
+        const n = 0.15 + 0.2 * q
+        this.mota(c, [0.85, 0.95, 1.05], 0.13 * ab * Math.sin(Math.PI * lim(q * 1.2 - 0.2)), n, n * 1.3, 0)
       }
     }
   }
   private plagas(t: number, a: Aire) {
     const M = this.M
     this.seSeca(t)
+    this.beben(t)
     for (const q of this.plan.plagas) {
       if (t < q.a - 0.3 || t > q.z + 0.6) continue
       const s = this.plan.ser(q.id) as Ser
@@ -659,13 +764,36 @@ export class Arma {
           const x = s.x - 1.3 + 2.6 * azar(i, 162)
           this.mota(
             [x + 0.07 * Math.sin(k * 8 + i), (this.plan.llano ? 0 : alto(x, 0)) + k * 0.9, 0.02 - 0.5 * azar(i, 163)],
-            [0.95, 1, 1.05],
-            ab * 0.15 * Math.sin(k * 3.14),
-            0.16,
-            0.26,
+            [1.05, 1, 0.92],
+            ab * 0.2 * Math.sin(k * 3.14),
+            0.16 + 0.12 * k,
+            0.3 + 0.2 * k,
             0
           )
         }
+        // el sol, bajo, entre las plantas del fondo
+        if (!this.plan.llano)
+          for (const [k, r] of [
+            [1, 0.3],
+            [0.8, 0.75],
+            [0.34, 1.7]
+          ])
+            this.mota([s.x - 0.7, y0 + 0.75, -1.6], [1.5, 1.1, 0.5], ab * k, r, r, 0)
+        // las gotas que quedaban en la tierra se encogen y suben
+        if (!this.plan.llano)
+          for (let i = 0; i < 54; i++) {
+            const k = (azar(i, 151) + t * (0.34 + 0.2 * azar(i, 152))) % 1
+            const x = s.x - 1.5 + 2.6 * azar(i, 153) + 0.05 * Math.sin(k * 9 + i)
+            const r = (0.02 + 0.024 * azar(i, 154)) * ab * paso(0, 0.12, k) * (1 - paso(0.45, 1, k))
+            this.mota(
+              [x, alto(x, 0) + 0.03 + 0.85 * paso(0.15, 1, k), 0.1 - 0.35 * azar(i, 155)],
+              [0.45, 0.9, 1.3],
+              0.95,
+              r,
+              r * (1.1 + 0.6 * k),
+              3
+            )
+          }
         const hu = suave(q.frena + 0.1, q.frena + 0.8, t) * (1 - suave(q.z, q.z + 0.6, t))
         if (hu > 0 && q.frena < q.z && !this.plan.llano) this.humedad(s.x, t, q.frena, hu)
       }
@@ -722,6 +850,8 @@ export class Arma {
     for (let i = 0; i < 46; i++) {
       const x = x0 - 2.1 + 4 * azar(i, 164)
       const d = 0.1 + 0.55 * azar(i, 165)
+      // dentro de la olla no hay tierra
+      if ([...this.plan.seres.values()].some((s) => s.c.es === 'olla_barro' && Math.abs(x - s.x) < 0.62 * s.k)) continue
       const r = (0.022 + 0.028 * azar(i, 167)) * brinca(0, 0.5, t - a - 0.9 * azar(i, 166)) * hu
       if (r > 0)
         this.mota([x, alto(x, 0) - d + 0.012 * Math.sin(t * 2 + i), 0.11], [0.12, 0.5, 1], 0.95, r * 1.25, r * 1.45, 3)

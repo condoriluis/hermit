@@ -188,6 +188,51 @@ test('lo comparado que no vuelve a salir se va entero del cuadro', () => {
   })
 })
 
+test('lo que se marchita queda acostado en la mesa, y lo que va al refri no sale del cuadro', () => {
+  for (const formato of FORMATOS) {
+    const { doc } = armado('cilantro', formato)
+    const plan = new Plan(doc, medidor())
+    const c = doc.pasos.find((p) => p.paso === 'compara') as (typeof doc.pasos)[number]
+    const suelto = new Arma(plan).estado(plan.ser(c.contra) as never, c.a + (c.z - c.a) * 0.45)
+    assert.ok(Math.abs(Math.sin(suelto.vuelca)) > 0.9 && suelto.mustia > 0.95, formato)
+    const p = doc.pasos.find((x) => x.en === 'refri') as (typeof doc.pasos)[number]
+    const vaso = plan.ser('vaso') as never
+    for (let t = p.a; t < p.a + 1.2; t += 0.05) {
+      const [x, y] = proyecta(plan.camara(t), doc.ancho / doc.alto, plan.donde(vaso, t))
+      assert.ok(
+        x > 0.02 && x < 0.98 && y > 0.1 && y < 1,
+        `${formato}: a los ${t.toFixed(2)} s el vaso está en ${x}, ${y}`
+      )
+    }
+  }
+})
+
+test('la tierra le llega al cuello a la olla cuando se dice, y sus raíces crecen hasta rodearla', () => {
+  const { doc } = armado('olla', 'vertical')
+  const plan = new Plan(doc, medidor())
+  const olla = plan.ser('olla') as NonNullable<ReturnType<typeof plan.ser>>
+  const tomate = plan.ser('tomate') as typeof olla
+  const paso = (x: string) => doc.pasos.find((p) => p.paso === x) as (typeof doc.pasos)[number]
+  assert.ok(olla.flojo.en(paso('muestra').a) > 0.95)
+  assert.ok(olla.flojo.en(paso('muestra').z) < 0.02)
+  assert.ok(olla.flojo.en(doc.dura) < 0.01, 'el final empalma con el principio')
+  assert.ok(tomate.busca.en(paso('corte').a + 0.2) < 0.2)
+  assert.ok(tomate.busca.en(paso('corte').z) > 0.95)
+})
+
+test('el archivo no pasa de su peso, dure lo que dure', () => {
+  const r = python(
+    raiz,
+    '-c',
+    'import json, sys; sys.path.insert(0, sys.argv[1]); import truco; print(json.dumps([[s, truco.calidad(s), truco.PESO_MB] for s in (20, 28, 42, 60)]))',
+    join(SKILL, 'scripts')
+  )
+  for (const [s, op, mb] of JSON.parse(r.dice) as [number, string[], number][]) {
+    const tope = Number(op.find((x) => x.startsWith('--tope-kbps='))?.split('=')[1])
+    assert.ok(((tope + 200) * s) / 8000 <= mb, `${s} s a ${tope} kbit/s`)
+  }
+})
+
 /** Un doc mínimo con esos pasos, de dos segundos y medio cada uno. */
 const docDe = (lugar: string, cosas: Doc['cosas'], pasos: Datos[]): Doc =>
   ({

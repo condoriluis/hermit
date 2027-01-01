@@ -110,11 +110,12 @@ void main(){ int t=int(vM.x+.5); vec3 V=normalize(cam-vP); vec3 N=normalize(vN);
 export const V_SUELO = /* glsl */ `${RUIDO}
 in float aD; in vec3 color; out vec3 vP, vN, vC; out float vD; void main(){ vP=position; vN=normal; vD=aD; vC=color; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
 export const F_SUELO = /* glsl */ `${RUIDO}
-in vec3 vP, vN, vC; in float vD; out vec4 sale; uniform vec4 uHo[6]; uniform vec2 uHr[6]; uniform vec4 uOlla[2], uHalo[2]; uniform float uPerfil[14];
+in vec3 vP, vN, vC; in float vD; out vec4 sale; uniform vec4 uHo[6]; uniform vec2 uHr[6]; uniform vec4 uOlla[2], uHalo[2], uFoso; uniform float uPerfil[14];
 float medio(float y){ float k=clamp(y/1.3,0.,1.)*13.; int i=int(min(k,12.)); return y<0.||y>1.3?0.:mix(uPerfil[i],uPerfil[i+1],k-float(i)); }
 float caps(vec2 p, vec2 a, vec2 b){ vec2 q=p-a, r=b-a; return length(q-r*clamp(dot(q,r)/max(1e-4,dot(r,r)),0.,1.)); }
 float H(vec2 p){ vec4 a=R(p*.21), b=R(p*.83+.3), c=R(p*2.9+.7); vec4 f=R(p*7.3+.1); return a.r*1.0+(1.-b.g)*.15+b.a*.3+(1.-c.g)*.1+c.r*.12+f.a*.06; }
 void main(){ for(int i=0;i<2;i++) if(uOlla[i].z>0.&&vP.z>-1.3){ vec3 q=(vP-vec3(uOlla[i].xy,0.))/uOlla[i].z; if(length(q.xz*vec2(1.,step(vP.z,-.02)))<medio(q.y)*.985*uOlla[i].w) discard; }
+ if(uFoso.w>0.&&vP.z>-.62){ float n=R(vP.xy*1.3+.2).r-.5, n2=R(vP.xy*4.1).b-.5; if(vP.y>uFoso.y+n*.1+n2*.04 && abs(vP.x-uFoso.x)<uFoso.z+(vP.y-uFoso.y)*.3+n*.14+n2*.05) discard; }
  vec3 N=normalize(vN); vec3 V=normalize(cam-vP); bool corte = abs(N.z)>.6 && vD>-.5; vec2 p = corte? vP.xy*.5 : vP.xz*.5; if(vC.r>0.){ p = (abs(N.y)>.6? vP.xz : abs(N.x)>.6? vP.zy : vP.xy)*.9+vC.g*9.; }
  float d=max(0.,vD); float e=.0045*clamp(length(cam-vP)*.25,.6,6.); float h=H(p), hx=H(p+vec2(e,0.)), hy=H(p+vec2(0.,e)); vec2 g=vec2(hx-h,hy-h)/e*.13; vec3 T=corte?vec3(1.,0.,0.):vec3(1.,0.,0.), B=corte?vec3(0.,1.,0.):vec3(0.,0.,1.); float lej=clamp(1.-length(cam-vP)*.03,.25,1.); N=normalize(N-(T*g.x+B*g.y)*lej);
  vec4 a=R(vP.xy*.06+.2), b=R(vP.xy*.31), c=R(p*1.7+.1); float w=(a.r-.5)*1.3+(b.r-.5)*.45; float dd=d+w*min(1.,d*1.6);
@@ -154,7 +155,7 @@ float coc(float d){ return clamp(abs(d-uF)/d*uAp-.0012,0.,.0125); }
 // detrás de lo que se lee: más borroso y más hondo, sin caja
 float letra(vec2 p){ vec2 q=abs(p-uLetra.xy)/uLetra.zw; return smoothstep(1.5,.55,length(pow(q,vec2(2.6))))*uLetraK.x; }
 void main(){ float d0=lin(texture(uZ,vU).r); float le=letra(vU); float r0=max(coc(d0),le*.0115); vec3 s=texture(uC,vU).rgb; float w=1.; float as=uPx.x/uPx.y; float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)*6.283; if(r0>.0009||texture(uB,vU).a>.02){ for(int i=0;i<30;i++){ float k=(float(i)+.5)/30.; float a=float(i)*2.39996+j*.35; float r=sqrt(k)*.0125; vec2 q=vU+vec2(cos(a),sin(a)*as)*r; float d=lin(texture(uZ,q).r); float c=max(coc(d),letra(q)*.0115); if(d>d0) c=min(c,r0*1.6); float p=smoothstep(r-.0012,r+.0012,c); vec3 m=texture(uC,q).rgb; p*=1.+.55*min(3.,max(m.r,m.g)); s+=m*p; w+=p; } } vec3 c=s/w;
- c+=texture(uB,vU).rgb*.16+texture(uY,vU).rgb; c*=uTinte; c*=.92; c=mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.95)*uLetraK.y,le); float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,uColor.x); c=max(c,0.); c=(c*(2.3*c+.04))/(c*(2.1*c+.62)+.13); c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),uColor.y); vec2 v=(vU-.5)*vec2(.9,.8); c*=1.-uVin*smoothstep(.16,.62,dot(v,v)*2.1); c+=(fract(sin(dot(gl_FragCoord.xy+uT*60.,vec2(91.7,33.1)))*43758.5)-.5)*.018; sale=vec4(c,1.); }`
+ c+=texture(uB,vU).rgb*.16+texture(uY,vU).rgb; c*=uTinte; c*=.92; c=mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.95)*uLetraK.y,le); float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,uColor.x); c=max(c,0.); c=(c*(2.3*c+.04))/(c*(2.1*c+.62)+.13); c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),uColor.y); vec2 v=(vU-.5)*vec2(.9,.8); c*=1.-uVin*smoothstep(.16,.62,dot(v,v)*2.1); c+=(fract(sin(dot(gl_FragCoord.xy+uT*60.,vec2(91.7,33.1)))*43758.5)-.5)*.011; sale=vec4(c,1.); }`
 export const F_BRILLO = /* glsl */ `uniform sampler2D uC; uniform vec2 uD; uniform float uCorta; in vec2 vU; out vec4 sale; void main(){ vec3 s=vec3(0.); float w=0.; for(int i=-7;i<=7;i++){ float g=exp(-float(i*i)/22.); vec3 c=texture(uC,vU+uD*float(i)).rgb; if(uCorta>0.) c=max(vec3(0.),min(c,vec3(4.))-uCorta); s+=c*g; w+=g; } sale=vec4(s/w,1.); }`
 /** Lo opaco, a media medida, para verlo torcido a través del vidrio y del agua. */
 export const F_COPIA = /* glsl */ `uniform sampler2D uC; in vec2 vU; out vec4 sale; void main(){ sale=texture(uC,vU); }`

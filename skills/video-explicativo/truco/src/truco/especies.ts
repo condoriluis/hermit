@@ -369,7 +369,9 @@ export function ramita(
   s: number,
   a: Aire,
   mustia: number,
-  ancha = false
+  ancha = false,
+  /** Cuánto perdió el color, si no va con lo que cuelga. */
+  palida = mustia
 ) {
   const n = 9
   const q: V[] = [base]
@@ -384,11 +386,11 @@ export function ramita(
     ])
     q.push(mas(mas(q[k - 1], v, ds), [viento(base[0], 1, a, s) * 0.006 * u, 0, 0]))
   }
-  const tono = entre(entre(col('#3f9436'), col('#7fc04a'), azar(s, 31) * 0.7), col('#8d9046'), mustia * 0.75)
+  const tono = entre(entre(col('#3f9436'), col('#7fc04a'), azar(s, 31) * 0.7), col('#9c8a3a'), palida * 0.88)
   const c = seca(tono, a, s)
-  const cl = seca(entre(col('#8cc765'), col('#a3a668'), mustia), a, s)
+  const cl = seca(entre(col('#8cc765'), col('#8f8048'), palida), a, s)
   M.tubo(q, (u) => 0.0135 * (1 - 0.5 * u), 6, { t: 4, c: cl, luz: 0.5, brillo: 0.5, s })
-  const oscuro = seca(entre(col('#256b2a'), col('#8d9046'), mustia * 0.75), a, s)
+  const oscuro = seca(entre(col('#256b2a'), col('#6d5f28'), palida * 0.88), a, s)
   const hoja = (b: V, az: number, tam: number, sube: number, gg: number, k: number) => {
     const f = uni([Math.cos(az), sube - mustia * 1.1, Math.sin(az)] as V)
     const la = uni(cruz(f, [0, 1, 0.01]))
@@ -419,9 +421,9 @@ export function ramita(
       {
         t: 2,
         c: ancha ? c : entre(oscuro, c, azar(s * 3 + k, 8) ** 0.7),
-        c2: seca(col('#b9dc6c'), a, s),
-        luz: 0.95,
-        brillo: 0.35,
+        c2: seca(entre(col('#b9dc6c'), col('#a8924c'), palida), a, s),
+        luz: 0.95 - 0.5 * palida,
+        brillo: 0.35 - 0.25 * palida,
         s: azar(s + k, 5)
       },
       false,

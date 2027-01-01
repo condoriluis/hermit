@@ -15,6 +15,8 @@ export type Cosa = {
   corte: number
   tapa: number
   abre: number
+  /** Ya volcada, hacia dónde apunta sobre la mesa. */
+  rumbo?: number
   mustia: number /** Tallos cortados, fruta partida o lo que se limpió. */
   corta: number
   moja: number
@@ -35,6 +37,7 @@ type Perfil = [number, number][]
 /** Gira, inclina y lleva a su sitio todo lo dibujado desde el vértice `v0`. */
 function coloca(M: Malla, v0: number, c: Cosa) {
   const [cg, sg, cv, sv] = [Math.cos(c.giro), Math.sin(c.giro), Math.cos(c.vuelca), Math.sin(c.vuelca)]
+  const [cr, sr] = [Math.cos(c.rumbo ?? 0), Math.sin(c.rumbo ?? 0)]
   const { p, n } = M
   for (let i = v0 * 3; i < M.nv * 3; i += 3)
     for (const [q, k, d] of [
@@ -44,9 +47,10 @@ function coloca(M: Malla, v0: number, c: Cosa) {
       const x = (q[i] * cg + q[i + 2] * sg) * k
       const y = q[i + 1] * k
       const z = (-q[i] * sg + q[i + 2] * cg) * k
-      q[i] = x * cv - y * sv + d[0]
+      const u = x * cv - y * sv
+      q[i] = u * cr + z * sr + d[0]
       q[i + 1] = x * sv + y * cv + d[1]
-      q[i + 2] = z + d[2]
+      q[i + 2] = z * cr - u * sr + d[2]
     }
 }
 /** Un perfil en medio círculo o entero: `abre` es lo que se quita por delante (0 nada, 1 la mitad). */
@@ -1009,6 +1013,8 @@ function ramo(l: Lienzos, c: Cosa, ancha = false) {
   const { M, a } = l
   talloAbierto(l, c.abre, c.tapa, c.s)
   const quieto: Aire = { ...a, fuerza: a.fuerza * 0.25 }
+  // acostado, lo que cuelga cae hacia la mesa (`reposa`) y no hacia los tallos
+  const cae = c.mustia * (1 - 0.72 * Math.abs(Math.sin(c.vuelca)))
   for (let i = 0; i < 30; i++) {
     const az = i * 2.39996
     const q = Math.sqrt((i + 0.5) / 30)
@@ -1018,7 +1024,14 @@ function ramo(l: Lienzos, c: Cosa, ancha = false) {
       [b, entre(b, v, 0.5), v],
       () => 0.016,
       7,
-      { t: 4, c: col('#9fce78'), c2: col('#e8efc0'), luz: 0.6, brillo: 0.55, s: i },
+      {
+        t: 4,
+        c: entre(col('#9fce78'), col('#9a8a4a'), c.mustia * 0.85),
+        c2: entre(col('#e8efc0'), col('#a8935a'), c.mustia * 0.85),
+        luz: 0.6 - 0.35 * c.mustia,
+        brillo: 0.55 - 0.4 * c.mustia,
+        s: i
+      },
       (k) => (k ? 0 : 0.9)
     )
     M.bulto(b, ejes([0, 1, 0], 0.0155, 0.004), { t: 4, c: col('#dfe8b0'), luz: 0.5, brillo: 0.6 }, 5, 8)
@@ -1040,8 +1053,9 @@ function ramo(l: Lienzos, c: Cosa, ancha = false) {
       1,
       i + c.s * 40,
       quieto,
-      c.mustia * (0.75 + 0.4 * azar(i, 6)),
-      ancha
+      cae * (0.75 + 0.4 * azar(i, 6)),
+      ancha,
+      c.mustia * (0.8 + 0.3 * azar(i, 7))
     )
   }
   M.tela(
@@ -1712,10 +1726,23 @@ export const COSAS: Record<
   zanahoria: { es: 'zanahoria', haz: zanahoriaSuelta, ancho: 1.9, alto: 0.4, lugar: 'cocina' },
   huevo: { es: 'huevo', haz: huevo, ancho: 0.42, alto: 0.55, lugar: 'cocina' }
 }
+/** Un ramo acostado descansa en la mesa: nada la atraviesa, y marchito se aplasta contra ella. */
+function reposa(M: Malla, v0: number, c: Cosa) {
+  const ac = paso(0.3, 0.9, Math.abs(Math.sin(c.vuelca)))
+  if (ac <= 0) return
+  const e = 0.07
+  for (let i = v0; i < M.nv; i++) {
+    const y = M.p[i * 3 + 1]
+    const lejos = Math.hypot(M.p[i * 3] - c.p[0], M.p[i * 3 + 2] - c.p[2]) / c.k
+    const s = 0.012 + e * Math.log(1 + Math.exp((y - 0.02) / e))
+    M.p[i * 3 + 1] = mez(y, s * (1 - 0.55 * c.mustia * paso(0.5, 1.2, lejos)), ac)
+  }
+}
 export function cosa(l: Lienzos, es: string, c: Cosa) {
   const v = [l.M.nv, l.T.nv, l.W.nv]
   COSAS[es].haz(l, c)
   coloca(l.M, v[0], c)
+  if (es.startsWith('ramo')) reposa(l.M, v[0], c)
   coloca(l.T, v[1], c)
   coloca(l.W, v[2], c)
   void cruz

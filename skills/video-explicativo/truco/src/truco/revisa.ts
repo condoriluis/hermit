@@ -178,8 +178,7 @@ export function vista(doc: Doc): { fallos: string[]; avisos: string[]; plan: Pla
     const t = Math.min(p.z - 0.1, doc.dura - 1.4)
     const s = plan.ser(p.cosa ?? p.en)
     // un paso de varias tomas termina de cerca a propósito: ahí la cosa entera no cabe
-    if (!s || t < p.a || s.desde > t || p.paso === 'adentro' || p.paso === 'corte' || plan.tomas[i].medio.length > 1)
-      return
+    if (!s || t < p.a || s.desde > t || p.paso === 'adentro' || p.paso === 'corte' || plan.tomas[i].medio.length) return
     const q = plan.donde(s, t)
     const alto = s.planta ? PLANTAS[s.c.es].alto * s.g.en(t) * 0.4 : (COSAS[s.c.es]?.alto ?? 1) * s.k * 0.5
     const [x, y] = proyecta(plan.camara(t), asp, [q[0], q[1] + alto, q[2]])

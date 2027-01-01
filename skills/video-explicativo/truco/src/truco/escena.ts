@@ -333,6 +333,7 @@ export class Escena {
       uMonte: v3(),
       uAz: { value: 0 },
       uHo: v4(6),
+      uFoso: { value: new THREE.Vector4() },
       uHr: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
       uOlla: v4(2),
       uHalo: v4(2),
@@ -559,6 +560,7 @@ export class Escena {
       u.uHo.value[q].set(...(h ? (h.slice(0, 4) as [number, number, number, number]) : [0, 0, 0, 0]))
       u.uHr.value[q].set(h?.[4] ?? 0, 0)
     }
+    u.uFoso.value.set(...w.foso)
     for (let q = 0; q < 2; q++) {
       u.uOlla.value[q].set(...(w.ollas[q] ?? [0, 0, 0, 0]))
       u.uHalo.value[q].set(...(w.halos[q] ?? [0, 0, 0, 0]))
