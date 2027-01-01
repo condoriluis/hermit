@@ -6,6 +6,9 @@ import { haciaElSol } from "./encuadre.ts";
 import { COMUN, Grupo, mat, material, Ojo, texturas, type Clase, type Nivel, type Vista } from "./motor.ts";
 import type { Estado } from "./plan.ts";
 
+/** Lo que hay que saber para pintar un cuadro. `clima`: de 0, despejado, a 1, tormenta. `cerca`: desde qué distancia se ve. */
+export type Vistazo = Pick<Estado, "cam" | "hora" | "sol" | "sombra" | "foco"> & { clima?: number; cerca?: number; expo?: number };
+
 export type Estela = { x: number; z: number; ry: number; L: number; B: number; v: number; aro: number };
 /** Lo que el mar necesita del lugar: la altura del fondo. */
 export type Fondo = (x: number, z: number) => number;
@@ -45,11 +48,17 @@ const HORAS: Paleta[] = [
   { cenit: "#2b62bd", medio: "#f0a07c", horiz: "#ffb04e", solC: "#ffc98c", luz: 4.1, amb: 1.2, nubeL: "#ffb184", nubeS: "#c8817e", nubes: 0.6, niebla: "#e6a68a", densa: 0.00042, hondo: "#12466b", bajo: "#2c7f92", expo: 1.24, noche: 1, k: 1.08 },
   { cenit: "#0a1230", medio: "#1c2c58", horiz: "#4a4f78", solC: "#bccfff", luz: 3.4, amb: 3, nubeL: "#3a4670", nubeS: "#1b2444", nubes: 0.55, niebla: "#2b3557", densa: 0.0009, hondo: "#071733", bajo: "#123a52", expo: 1.28, noche: 1, k: 1.06 },
 ];
-function paleta(h: number): Paleta {
-  const u = lim(h, 0, HORAS.length - 1); const i = Math.min(HORAS.length - 2, Math.floor(u)); const f = u - i; const [a, b] = [HORAS[i], HORAS[i + 1]];
+/** La tormenta: nubes cerradas, poco sol y el mar de plomo. */
+const TORMENTA: Paleta = { cenit: "#3c4f66", medio: "#7d91a5", horiz: "#b4c0c8", solC: "#dbe6f2", luz: 1.9, amb: 1.5, nubeL: "#9fadba", nubeS: "#46566a", nubes: 0.3, niebla: "#93a3b0", densa: 0.0015, hondo: "#16384a", bajo: "#3b6a74", expo: 1.06, noche: 0.1, k: 0.98 };
+const entre = (a: Paleta, b: Paleta, f: number): Paleta => {
   const s: Record<string, unknown> = {};
-  for (const k of Object.keys(a) as (keyof Paleta)[]) { const [x, y] = [a[k], b[k]]; s[k] = typeof x === "number" ? lerp(x, y as number, f) : typeof x === "string" ? `#${new THREE.Color(x).lerp(new THREE.Color(y as string), f).getHexString()}` : x; }
+  for (const k of Object.keys(a) as (keyof Paleta)[]) { const [x, y] = [a[k], b[k]]; s[k] = typeof x === "number" ? lerp(x, y as number, f) : `#${new THREE.Color(x).lerp(new THREE.Color(y as string), f).getHexString()}`; }
   return s as Paleta;
+};
+function paleta(h: number, clima = 0): Paleta {
+  const u = lim(h, 0, HORAS.length - 1); const i = Math.min(HORAS.length - 2, Math.floor(u)); const f = u - i; const [a, b] = [HORAS[i], HORAS[i + 1]];
+  const p = entre(a, b, f);
+  return clima > 0 ? entre(p, TORMENTA, clima) : p;
 }
 
 const c3 = (c: string, k = 1) => { const q = new THREE.Color(c).multiplyScalar(k); return new THREE.Vector3(q.r, q.g, q.b); };
@@ -228,21 +237,22 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
   }
 
   /** Desde muy lejos, menos niebla: lo que se cuenta se ve igual de claro que de cerca. */
-  private densa = (e: Estado, p: Paleta) => p.densa * Math.min(1, 75 / Math.hypot(...[0, 1, 2].map((i) => e.cam.pos[i] - e.cam.mira[i])));
+  private densa = (e: Vistazo, p: Paleta) => p.densa * Math.min(1, 75 / Math.hypot(...[0, 1, 2].map((i) => e.cam.pos[i] - e.cam.mira[i])));
 
   /** La luz y el cielo de esa hora. Lo que rodea se calcula para horas contadas: dos navegadores dan el mismo cuadro. */
-  private alumbra(e: Estado, p: Paleta, sol: THREE.Vector3) {
+  private alumbra(e: Vistazo, p: Paleta, sol: THREE.Vector3) {
     const u = this.uC;
     const cielo = (q: Paleta) => {
       u.uCenit.value.copy(c3(q.cenit)); u.uMedio.value.copy(c3(q.medio)); u.uHoriz.value.copy(c3(q.horiz, 1.05)); u.uSolC.value.copy(c3(q.solC));
       u.uNubeL.value.copy(c3(q.nubeL, 1.25)); u.uNubeS.value.copy(c3(q.nubeS)); u.uNubes.value = q.nubes; COMUN.uNoche.value = q.noche;
     };
     const paso = Math.round(e.hora * 30);
-    const clave = paso * 1000 + Math.round(e.sol[0]);
+    const clima = Math.round((e.clima ?? 0) * 20) / 20;
+    const clave = paso * 1000 + Math.round(e.sol[0]) + clima * 2e7;
     u.uSol.value.copy(sol);
     if (clave !== this.ambiente) {
       // Al caer el sol, la sombra es gris cálida: con el azul del cenit y el naranja del horizonte, el suelo salía morado.
-      const q = paleta(paso / 30);
+      const q = paleta(paso / 30, clima);
       const tibio = Math.max(0, 1 - Math.abs(paso / 30 - 1.9) / 1.1);
       cielo({ ...q, cenit: `#${new THREE.Color(q.cenit).lerp(new THREE.Color("#a39d8c"), 0.75 * tibio).getHexString()}` });
       COMUN.uT.value = 0;
@@ -264,7 +274,7 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
   }
 
   /** La espuma y el reflejo: lo que el mar necesita antes de pintarse. Deja hecha la sombra. */
-  private refleja(e: Estado, p: Paleta, ppm: number) {
+  private refleja(e: Vistazo, p: Paleta, ppm: number) {
     const { r, cam, mar, espumas: es, camE: o } = this;
     if (!mar || !es) return;
     const iv = es.geometry.attributes.iV as THREE.InstancedBufferAttribute;
@@ -291,13 +301,13 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
   }
 
   /** `t`, en segundos: las olas, las nubes y el grano. */
-  dibuja(e: Estado, t: number) {
+  dibuja(e: Vistazo, t: number) {
     const { r, cam, p: pase } = this;
-    const p = paleta(e.hora);
+    const p = paleta(e.hora, e.clima);
     const sol = new THREE.Vector3(...haciaElSol(...e.sol));
     const { pos, mira, fov, corre } = e.cam;
     // Desde arriba no hay nada pegado a la cámara: con el plano cercano más lejos, lo pintado en el suelo no parpadea contra él.
-    cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...mira); cam.fov = fov; cam.near = Math.min(6, Math.max(0.3, pos[1] * 0.04)); cam.aspect = this.w / this.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...mira); cam.fov = fov; cam.near = e.cerca ?? Math.min(6, Math.max(0.3, pos[1] * 0.04)); cam.aspect = this.w / this.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     // El lente corrido mueve la imagen sin girar la cámara.
     cam.projectionMatrix.elements[8] = -corre[0]; cam.projectionMatrix.elements[9] = -corre[1]; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const ppm = this.h / (2 * Math.tan((fov * Math.PI) / 360));
@@ -310,7 +320,7 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
 
     const ty = Math.tan((fov * Math.PI) / 360); const abre = ((e.foco?.abre ?? 0) * Math.min(this.w, this.h)) / 1080;
     pase.ao.uniforms.uCL.value.set(cam.near, cam.far); pase.ao.uniforms.uTan.value.set(ty * cam.aspect, ty); pase.ao.uniforms.uCorre.value.set(...corre);
-    pase.dof.uniforms.uF.value.set(e.foco?.d ?? 50, abre); pase.fin.uniforms.uExpo.value = p.expo; pase.fin.uniforms.uK.value = p.k;
+    pase.dof.uniforms.uF.value.set(e.foco?.d ?? 50, abre); pase.fin.uniforms.uExpo.value = p.expo * (e.expo ?? 1); pase.fin.uniforms.uK.value = p.k;
     pase.junta.uniforms.uFu.value = abre ? 0.4 : 0.8;
     const pasa = (m: THREE.ShaderMaterial, d: THREE.WebGLRenderTarget | null) => { this.tela.material = m; r.setRenderTarget(d); r.render(this.escT, this.camT); };
     pasa(pase.ao, this.rtAO); pasa(pase.junta, abre ? this.rtJ : this.rtF); if (abre) pasa(pase.dof, this.rtF); pasa(pase.brillo, this.rtB1);

@@ -11,8 +11,9 @@ import { bajoLinea, ejes, encuadra, evitaElSol, ocupa, proyecta, rincones, toca,
 import { bulto, camaraDe, DESFILE, letrasDe, MESA, type Mirada, type Puesta } from "./puestas.ts";
 
 /** Lo que hace una persona, y dónde está. La dibuja `personajes.ts`. */
-export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda" | "prende";
-export type Quien = { x: number; y: number; z: number; ry: number; s: number; gesto: Gesto; i: number; /** Hacia dónde señala o mira, a su izquierda o derecha y hacia arriba. */ hacia?: [number, number]; /** Cuándo empieza el gesto, en segundos. */ desde?: number };
+export type Gesto = "pie" | "senala" | "sorpresa" | "abanica" | "piensa" | "celebra" | "preocupa" | "anda" | "prende" | "maneja" | "equilibra" | "descansa";
+export type Cara = "normal" | "feliz" | "sorpresa" | "preocupa" | "calor" | "cierra";
+export type Quien = { x: number; y: number; z: number; ry: number; s: number; gesto: Gesto; i: number; /** Hacia dónde señala o mira, a su izquierda o derecha y hacia arriba. */ hacia?: [number, number]; /** Cuándo empieza el gesto, en segundos. */ desde?: number; /** Sobre qué va parado (la matriz, por columnas): su sitio se cuenta desde ahí. */ en?: { elements: number[] }; /** Lo que no se le pone: va sentado, o se mira desde sus ojos. */ sin?: ("piernas" | "cabeza")[]; /** La cara, si no es la del gesto. */ cara?: Cara };
 export type Lugar = "puerto" | "ciudad" | "campo";
 export type Objeto = "persona" | "auto" | "bus" | "camion" | "lancha" | "ferry" | "casa" | "edificio" | "arbol" | "moneda" | "billete" | "telefono" | "foco" | "refrigerador" | "antena" | "molino";
 /** Un grupo de cosas iguales: las de una fila de la tabla. `de`: cuántas se dibujan en total si solo `n` van en color.
