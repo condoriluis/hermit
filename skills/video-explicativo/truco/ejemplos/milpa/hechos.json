@@ -1,0 +1,25 @@
+{
+  "hechos": [
+    {"id": "orden", "dato": "El frijol se siembra cuando el maíz mide entre 10 y 30 cm: un palmo son unos 20 cm", "fuente": ["ucanr", "wvu"]},
+    {"id": "semana", "dato": "La calabaza se siembra una semana después de que sale el frijol", "fuente": ["ucanr"]},
+    {"id": "poste", "dato": "El maíz le sirve de poste al frijol", "fuente": ["usda", "wvu"]},
+    {"id": "bacterias", "dato": "En las raíces del frijol viven bacterias que atrapan nitrógeno del aire, en nódulos rosados por dentro", "fuente": ["nmsu"]},
+    {"id": "abono", "dato": "Ese nitrógeno queda en la tierra cuando las raíces del frijol se descomponen, casi todo para la siembra siguiente", "fuente": ["cornell"]},
+    {"id": "sombra", "dato": "Las hojas de la calabaza dan sombra al suelo: frenan la maleza y guardan humedad", "fuente": ["wvu", "frontiers"]},
+    {"id": "milpa", "dato": "El sistema de la milpa tiene miles de años", "fuente": ["unam"]}
+  ],
+  "fuentes": {
+    "ucanr": {"nombre": "University of California, Agriculture and Natural Resources", "url": "https://ucanr.edu/sites/scmg/files/397766.pdf"},
+    "wvu": {"nombre": "West Virginia University Extension", "url": "https://extension.wvu.edu/lawn-gardening-pests/gardening/garden-management/three-sisters-gardening-method"},
+    "usda": {"nombre": "USDA, National Agricultural Library", "url": "https://www.nal.usda.gov/collections/stories/three-sisters"},
+    "nmsu": {"nombre": "New Mexico State University, guía A-129", "url": "https://pubs.nmsu.edu/_a/A129/"},
+    "cornell": {"nombre": "Cornell Cooperative Extension", "url": "https://warren.cce.cornell.edu/gardening-landscape/creating-a-three-sisters-garden"},
+    "frontiers": {"nombre": "Frontiers in Agronomy, 2023", "url": "https://doi.org/10.3389/fagro.2023.1115490"},
+    "unam": {"nombre": "Redalyc, 75754159003", "url": "https://www.redalyc.org/articulo.oa?id=75754159003"}
+  },
+  "simplificado": [
+    {"que": "Las plantas crecen en segundos lo que les toma meses"},
+    {"que": "Las bacterias y el nitrógeno se ven muchísimo más grandes de lo que son"},
+    {"que": "Las raíces están acomodadas para que se vean todas en el corte"}
+  ]
+}

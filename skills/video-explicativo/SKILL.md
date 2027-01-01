@@ -1,6 +1,6 @@
 ---
 name: video-explicativo
-description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, subtítulos con la palabra que suena marcada y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia) o un video con el perro.
+description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, subtítulos con la palabra que suena marcada y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). También hace trucos del huerto, la cocina y la casa que pasan a la vista en 3D. Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia, un truco) o un video con el perro.
 ---
 
 # Video explicativo
@@ -13,6 +13,10 @@ código ni abras la plantilla**: todo lo que el video necesita se dice en `momen
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts van con el `python` del sistema.
 
 Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
+**Si es un truco del huerto, la cocina o la casa** que se hace con las manos y se comprueba mirando (sembrar, regar, guardar, limpiar),
+va con `"aspecto": "truco"`: lee [`TRUCO.md`](TRUCO.md), que dice sus tres archivos, y de aquí solo lo que no se negocia, los
+pasos y el Editor.
 
 ## Lo que el usuario pidió y no se negocia
 

@@ -212,6 +212,7 @@ EM = {
     # «Historia real», sus demás letras, también en mayúsculas y minúsculas.
     "Figtree": 0.51,
     "Bodoni Moda mixta": 0.55,
+    "Lilita One": 0.52,  # el aspecto «truco» de los explicativos, en mayúsculas y minúsculas
 }
 
 

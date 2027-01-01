@@ -1,0 +1,17 @@
+{
+  "hechos": [
+    {"id": "pierde", "dato": "Las hierbas de hoja grande, como el cilantro, pierden calidad sobre todo porque pierden agua", "fuente": ["davis"]},
+    {"id": "sube", "dato": "Un ramo con los tallos recién cortados y en agua la toma por el corte, como las flores", "fuente": ["wsu"]},
+    {"id": "guarda", "dato": "Se corta la punta de los tallos, se pone el ramo en un frasco con agua, con las hojas secas, y se cubre flojo con una bolsa en el refrigerador", "fuente": ["wsu"]},
+    {"id": "dos", "dato": "El cilantro aguanta unas dos semanas en el refrigerador", "fuente": ["uaf"]}
+  ],
+  "fuentes": {
+    "davis": {"nombre": "UC Davis, Postharvest Center", "url": "https://postharvest.ucdavis.edu/node/8086"},
+    "wsu": {"nombre": "Washington State University Extension", "url": "https://wpcdn.web.wsu.edu/extension/uploads/sites/57/2020/06/6-storing-herbs-english.pdf"},
+    "uaf": {"nombre": "University of Alaska Fairbanks Extension, FNH-00561L", "url": "https://www.uaf.edu/ces/publications/database/food/files/pdfs/FNH-00561L-Herbs.ADA.pdf"}
+  },
+  "simplificado": [
+    {"que": "El cilantro suelto se marchita en segundos lo que le toma horas"},
+    {"que": "El agua que sube por los tallos se ve como gotas para que se note"}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "aspecto": "truco",
+  "portada_titulo": "Entierra una olla",
+  "portada_momento": 7,
+  "lugar": {"es": "huerto"},
+  "cosas": {
+    "olla": {"es": "olla_barro", "x": 0},
+    "tomate": {"es": "tomate", "x": -1.3, "etapa": 0.45},
+    "chile": {"es": "chile", "x": 1.3, "etapa": 0.45},
+    "regadera": {"es": "regadera"}
+  },
+  "momentos": [
+    {"palabra": "Entierra", "paso": "gancho", "cosa": "olla", "clave": "olla", "segundos": 1.9},
+    {"palabra": "y tus plantas", "paso": "crece", "cosa": "tomate", "hasta": 0.6, "crecen": {"chile": 0.6}, "clave": "desde abajo", "segundos": 1.8},
+    {"palabra": "Que sea", "paso": "muestra", "cosa": "olla", "clave": ["sin esmalte", "cuello"], "segundos": 2.4, "rotulos": [{"texto": "sin esmalte", "punto": "pared"}]},
+    {"palabra": "Llénala", "paso": "vierte", "en": "olla", "con": "regadera", "hasta": 0.9, "clave": "Llénala", "segundos": 1.9},
+    {"palabra": "y luego tápala", "paso": "tapa", "cosa": "olla", "clave": "tápala", "segundos": 1.3},
+    {"palabra": "El barro", "paso": "adentro", "cosa": "olla", "que": "poros", "hecho": "poros", "clave": ["poros", "agua pasa"], "segundos": 3.6, "rotulos": [{"texto": "agua", "punto": "pared", "desde": 0.9}]},
+    {"palabra": "Las raíces", "paso": "corte", "cosa": "olla", "que": "raices", "hasta": 0.85, "hecho": "raices", "clave": "raíces", "segundos": 2.8, "rotulos": [{"texto": "raíces", "cosa": "tomate", "punto": "raiz"}]},
+    {"palabra": "Arriba", "paso": "peligro", "que": "sol", "cosa": "chile", "frena": "olla", "hecho": "evapora", "clave": ["sol", "pierde menos"], "segundos": 3},
+    {"palabra": "Rellénala", "paso": "resultado", "cosas": ["tomate", "olla", "chile"], "clave": "Rellénala", "segundos": 1.8},
+    {"palabra": "¿Junto a qué", "paso": "cierre", "cosas": ["tomate", "olla", "chile"], "clave": "qué planta", "segundos": 2.2}
+  ]
+}
