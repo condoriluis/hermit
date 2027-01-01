@@ -145,7 +145,7 @@ export function zapato(): THREE.BufferGeometry {
   p.pon(tubo([[0.05, 0.05, 0.0385], [0.09, 0.066, 0.0385], [0.14, 0.05, 0.0415], [0.2, 0.034, 0.045]], [[0.005, 0.002], [0.009, 0.002], [0.007, 0.002], [0.002, 0.001]], 8, 6), { c: "#ffffff", r: 0.6 });
   return p.junta();
 }
-/** Un tubo enterrado, con sus coples: de x −1 a 1, de radio 1. */
+/** Un tubo enterrado, con sus coples: de x −4 a 4, de radio 1. */
 export function tuberia(): THREE.BufferGeometry {
   const p = new Pieza();
   p.pon(cilindro(1, 1, 8, 26), { c: "#ffffff", z: 1, r: 0.5, m: 0.1 }, [0, 0, 0], [0, 0, Math.PI / 2]);
