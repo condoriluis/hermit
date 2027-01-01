@@ -812,6 +812,15 @@ def golpes(t: dict) -> list[tuple[int, str, float]]:
         fuera.append((t["f0"] + 9, "impact_1", 0.05))  # la cifra cae en su sitio
     if t.get("gigante") and not t["f0"]:
         fuera.append((t["gigante"]["prende"], "click_1", 0.14))
+    if t.get("gigante", {}).get("apaga"):
+        fuera.append((t["gigante"]["apaga"], "click_1", 0.14))
+    # La tapa que cierra su frasco, y la casa que se prende.
+    for k, p in enumerate(t["planos"]):
+        nuevo = p.get("grupo") not in [q.get("grupo") for q in t["planos"][:k]]
+        if t["forma"] == "mesa" and (p.get("vista") == "corcho" or nuevo and p["grupo"] >= 0):
+            fuera.append((p["f0"] + (19 if p.get("vista") == "corcho" else 27), "click_1", 0.09))
+        if t["forma"] == "multitud" and es_barrio(t) and p["tipo"] == "cerca":
+            fuera.append((p["f0"] + 12, "click_1", 0.12))
     vistos = set()
     for p in t["planos"]:
         if p["tipo"] == "calle" and p.get("grupo") not in vistos:
