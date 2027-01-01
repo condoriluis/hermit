@@ -1,5 +1,5 @@
 {
- "huella": "53d2ab1f8a2b1f79",
+ "huella": "dc61e1dffda60c22",
  "vertical": {
   "puente": {
    "autos": {"techo":0.343,"piso":0.41},
@@ -44,7 +44,7 @@
   },
   "edificio": {
    "oficina": {"techo":0.43,"piso":0.511},
-   "calle": {"techo":0.653,"piso":0.742},
+   "calle": {"techo":0.618,"piso":0.706},
    "avenida": {"techo":1,"piso":0},
    "foso": {"techo":0.644,"piso":0.709},
    "ondas": {"techo":1,"piso":0},
@@ -55,7 +55,7 @@
    "derrumbe": {"techo":1,"piso":0},
    "capas": {"techo":0.24,"piso":0.347},
    "pendulo": {"techo":0.662,"piso":0.741},
-   "calma": {"techo":0.649,"piso":0.738}
+   "calma": {"techo":0.613,"piso":0.704}
   }
  },
  "horizontal": {
@@ -102,7 +102,7 @@
   },
   "edificio": {
    "oficina": {"techo":0.408,"piso":0.516},
-   "calle": {"techo":1,"piso":0.859},
+   "calle": {"techo":1,"piso":0.804},
    "avenida": {"techo":1,"piso":0},
    "foso": {"techo":1,"piso":0.793},
    "ondas": {"techo":1,"piso":0},
@@ -113,7 +113,7 @@
    "derrumbe": {"techo":1,"piso":0},
    "capas": {"techo":0.148,"piso":0.288},
    "pendulo": {"techo":1,"piso":0.838},
-   "calma": {"techo":1,"piso":0.854}
+   "calma": {"techo":1,"piso":0.802}
   }
  }
 }
