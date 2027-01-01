@@ -1172,7 +1172,21 @@ export class Plan {
       let k0 = this.encuadra(crece ? b1 : b0, e.giro ?? g, e.alto ?? al, zo * (e.zoom ?? 1))
       const centro = (this.banda[3] + (this.vertical ? 0.84 : 0.95)) / 2 - 0.5
       if (e.mira && e.dist) k0 = [e.mira[0], e.mira[1] + centro * ABERTURA * e.dist, e.mira[2], e.dist, k0[4], k0[5]]
-      let k1 = this.encuadra(b1, g + (g > 0 ? -0.14 : 0.14), al + 0.02, zo * (crece ? 1 : 1.07))
+      // Lo que dura mucho con lo mismo a la vista lleva un viaje más largo: el gancho se acerca y el cierre le da la vuelta.
+      const largo = z - a > 2.6 && !p.camara && !q?.planos.length
+      const entraC = largo && p.paso === 'gancho'
+      const rodeaC = largo && p.paso === 'cierre' && !this.llano
+      const vira = entraC || rodeaC ? 0.34 : 0.14
+      let k1 = this.encuadra(
+        entraC ? caja(z - 0.05) : b1,
+        g + (g > 0 ? -vira : vira),
+        entraC ? 0.03 : al + 0.02,
+        zo * (crece || rodeaC ? 1 : entraC ? 1 : 1.07)
+      )
+      if (rodeaC) {
+        // baja mientras le da la vuelta; más cerca, las plantas llegarían a los subtítulos
+        k0 = [...k1.slice(0, 4), g + (g > 0 ? 0.4 : -0.4), al + 0.16]
+      }
       if (crece) {
         const s = this.encuadra(caja(mez(a, z, 0.25)), g, al, zo)
         k0 = s[3] > k0[3] * 0.5 ? s : k0.map((v, j) => mez(v, s[j], 0.6))
