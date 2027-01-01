@@ -283,7 +283,8 @@ export const VISTAS: Vistas<Ascensor> = {
     const r = valor / 2;
     const k = viaje(t / 3);
     const cuelga = (x: number, z: number, g: number) => { for (let i = -4; i <= 4; i++) m.mas("trenza", mat(x, Y + i * 8 * g, z, 0.3 + x * 90, g), "#dde3e8"); };
-    cuelga(r, 0, r);
+    // con sus hebras, la trenza se ve algo más delgada que su radio: así llena del cero a su marca
+    cuelga(r, 0, r * 1.065);
     for (const [i, x] of [-0.075, 0.072, -0.14, 0.15].entries()) cuelga(r + x, -0.11 - (i % 2) * 0.05, r);
     m.casa(8, 10, true);
     // la regla va pegada por delante, y por eso siempre se mira de frente; el cero, en una orilla del cable, y la marca, en la otra
@@ -295,7 +296,7 @@ export const VISTAS: Vistas<Ascensor> = {
     // el dedo llega y se pone al lado
     const llega = sale((t - 0.9) / 0.6);
     m.mas("dedo", mat(valor + 0.0115, Y + lerp(0.07, 0.0035, llega) + 0.0004 * Math.sin(T * 5), 0.004, -0.12, 1, 0, -0.03));
-    return mira(mas([lerp(0.03, 0.018, k), Y + lerp(0.022, 0.014, k), lerp(0.44, 0.36, k)], pulso(T, 0.0008)), [0.0135, Y + 0.001, 0], 13.5, { ...DENTRO, dentro: 1.15, sol: [132, 42], r: 0.5, centro: [0, Y, 0], cerca: 0.01, foco: [0.38, 12], expo: 0.95, ancha: { corre: [0.04, 0] }, gira: { da: [0, 0] } });
+    return mira(mas([lerp(0.014, 0.008, k), Y + lerp(0.022, 0.014, k), lerp(0.44, 0.36, k)], pulso(T, 0.0008)), [0.0135, Y + 0.001, 0], 13.5, { ...DENTRO, dentro: 1.15, sol: [132, 42], r: 0.5, centro: [0, Y, 0], cerca: 0.01, foco: [0.38, 12], expo: 0.95, ancha: { corre: [0.04, 0] }, gira: { da: [0, 0] } });
   },
   // cinco se sueltan, uno por uno, y el que queda puede con todos
   una: ({ m, t, T }) => {

@@ -1,5 +1,5 @@
 {
- "huella": "26145e7a18733334",
+ "huella": "143af10b99bf6e71",
  "vertical": {
   "puente": {
    "autos": [{"techo":0.346,"piso":0.422},{"techo":0.339,"piso":0.42},{"techo":0.348,"piso":0.427}],
@@ -31,7 +31,7 @@
    "fondo": [{"techo":0.123,"piso":0.281},{"techo":0.099,"piso":0.284},{"techo":0.101,"piso":0.284}],
    "edificio": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "noche": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
-   "regla": [{"techo":0.606,"piso":0.668},{"techo":0.606,"piso":0.668},{"techo":0.606,"piso":0.668}],
+   "regla": [{"techo":0.605,"piso":0.668},{"techo":0.605,"piso":0.668},{"techo":0.605,"piso":0.668}],
    "contrapeso": [{"techo":0.175,"piso":0.645},{"techo":0.175,"piso":0.636},{"techo":0.175,"piso":0.64}],
    "polea": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "sogas": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
@@ -92,7 +92,7 @@
    "fondo": [{"techo":1,"piso":0.186},{"techo":1,"piso":0.191},{"techo":1,"piso":0.191}],
    "edificio": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "noche": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
-   "regla": [{"techo":0.65,"piso":0.728},{"techo":0.65,"piso":0.728},{"techo":0.65,"piso":0.728}],
+   "regla": [{"techo":0.653,"piso":0.728},{"techo":0.653,"piso":0.728},{"techo":0.653,"piso":0.728}],
    "contrapeso": [{"techo":1,"piso":0.702},{"techo":0.306,"piso":0.689},{"techo":0.31,"piso":0.695}],
    "polea": [{"techo":0.268,"piso":0.439},{"techo":0.218,"piso":0.371},{"techo":0.324,"piso":0.507}],
    "sogas": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
