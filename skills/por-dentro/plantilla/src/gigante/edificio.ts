@@ -134,7 +134,7 @@ function calleQueMira({ m, t, T }: Ctx<Edificio>, calma: boolean): Mirada {
   for (let k = 0; k < 7; k++) m.gente({ i: k + 12, x: -15 + k * 5 + azar(k, 1) * 2, y: 0.2, z: 13 + azar(k, 2) * 3, ry: (azar(k, 3) - 0.5) * 2, gesto: calma ? "pie" : (["sorpresa", "equilibra"] as const)[k % 2] }, T + k);
   if (calma) m.aves(T, [-8, 44, -6], 22, 2);
   const u = viaje(t / 2.5);
-  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(12.5, 11.5, u), 4], 82, { ...DIA, hora: calma ? 1.05 : 0.8, sol: calma ? [-128, 20] : [-138, 34], r: 46, centro: [0, 12, 10], cerca: 0.3 });
+  return mira(mas([lerp(-2.6, -1.4, u) - s, lerp(1.15, 1.35, u), lerp(25.8, 24.8, u)], pulso(T, calma ? 0.02 : 0.07)), [lerp(0.6, 0.2, u) - s * 0.6, lerp(11.1, 10, u), 4], 82, { ...DIA, hora: calma ? 1.05 : 0.8, sol: calma ? [-128, 20] : [-138, 34], r: 46, centro: [0, 12, 10], cerca: 0.3 });
 }
 
 export const VISTAS: Vistas<Edificio> = {
