@@ -1,5 +1,5 @@
 {
- "huella": "b997ee8b76759fc3",
+ "huella": "26145e7a18733334",
  "vertical": {
   "puente": {
    "autos": [{"techo":0.346,"piso":0.422},{"techo":0.339,"piso":0.42},{"techo":0.348,"piso":0.427}],
@@ -109,7 +109,7 @@
    "oficina": [{"techo":0.358,"piso":0.495},{"techo":0.363,"piso":0.485},{"techo":1,"piso":0.503}],
    "calle": [{"techo":1,"piso":0.718},{"techo":1,"piso":0.723},{"techo":0.658,"piso":0.73}],
    "avenida": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
-   "foso": [{"techo":0.627,"piso":0.724},{"techo":1,"piso":0.748},{"techo":1,"piso":0.723}],
+   "foso": [{"techo":1,"piso":0.773},{"techo":1,"piso":0.79},{"techo":1,"piso":0.772}],
    "zapatos": [{"techo":0.624,"piso":0.714},{"techo":1,"piso":0.725},{"techo":0.54,"piso":0.768}],
    "ondas": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
    "pisos": [{"techo":1,"piso":0},{"techo":1,"piso":0},{"techo":1,"piso":0}],
