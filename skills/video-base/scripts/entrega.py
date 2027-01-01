@@ -18,13 +18,13 @@ BASE = Path(__file__).resolve().parent
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 from disco import guardar_json  # noqa: E402
 from hermit import ffmpeg  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 
 
 def con_sonido(proyecto: Path, mudo: Path, final: Path) -> None:
-    """`public/sonido.wav` pegado al video, que se pone en su sitio ya entero."""
+    """`public/sonido.wav` pegado al video (sin pasar de −1 dBTP, `pico_audio.py`), que se pone en su sitio ya entero."""
     tmp = final.with_name(f"_{final.name}")
-    ffmpeg("-i", str(mudo), "-i", str(Path(proyecto) / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-           "-ar", "48000", "-movflags", "+faststart", str(tmp))
+    pegar(mudo, Path(proyecto) / "public" / "sonido.wav", tmp)
     os.replace(tmp, final)
 
 

@@ -29,6 +29,7 @@ import monetizar  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hechos import los_pide  # noqa: E402
 from leer_video import leer  # noqa: E402
+from pico_audio import revisar  # noqa: E402
 from plantilla import renombrar  # noqa: E402
 from remate import PORTADAS, poner  # noqa: E402
 
@@ -68,6 +69,8 @@ def main() -> None:
             correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", "--pixel-format=yuv420p",
                    "--color-space=bt709", f"--antes={SKILL / 'scripts' / 'lienzo.cjs'}", cwd=raiz)
             correr("node", raiz / "tools" / "volumen.mjs", sin_volumen, listo, cwd=raiz)
+            # Los golpes secos suben el pico al comprimirse: aquí y no en `volumen.mjs`, que vale también para los shorts de antes.
+            revisar(listo)
             # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −14 LUFS).
             tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"
             r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(listo), "--tamano", tamano],

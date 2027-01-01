@@ -47,6 +47,7 @@ from comp import FPS  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import (Reloj, anclar, busca, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion,  # noqa: E402
                       palabras_de, parar, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas)
 from narracion import corregir  # noqa: E402
@@ -349,8 +350,7 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     comprobar_disco(raiz)
     mudo, final = out / f"_{nombre_de(raiz)}-video.mp4", out / f"{nombre_de(raiz)}.mp4"
     dibujar(raiz, mudo, "Datos", *(calidad(edicion) or ("--concurrency=66%",)), "--crf=18", "--x264-preset=veryfast")
-    ffmpeg("-i", str(mudo), "-i", str(sonido), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-           "-ar", "48000", "-movflags", "+faststart", str(final))
+    pegar(mudo, sonido, final)
     mudo.unlink()
 
     reloj.paso("portada…")

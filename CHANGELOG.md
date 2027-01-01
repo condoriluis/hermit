@@ -11,6 +11,8 @@ terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los u
 - **Por dentro** estrena el aspecto «gigante»: un puente, un ascensor y un edificio en un terremoto, explicados de cerca y con
   gente (#841).
 - **Historia real** estrena el aspecto «cómic»: historias verdaderas con dibujos propios, que se cambian desde el Editor (#836).
+- Un video con golpes secos ya no se pierde al final por el sonido: si al comprimirlo el pico pasa de −1 dBTP, todos los estilos
+  lo bajan solos, sin volver a dibujar la imagen, como ya hacía el Editor.
 - Las etapas de un video se leen como escenas, tablas y fichas, sin JSON ni nombres técnicos (#835).
 - Los videos ya no llevan avisos como «Imagen ilustrativa» o «Hecho con IA» en pantalla; las fuentes siguen en su archivo
   (#833).

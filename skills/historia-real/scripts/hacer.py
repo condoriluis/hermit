@@ -45,6 +45,7 @@ from bancos import Falla, anotar_compuestos, anotar_genericas, fuentes_md, traer
 from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
@@ -221,8 +222,7 @@ def main() -> None:
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Historia", cuadros=BASE / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, proyecto / "public" / "sonido.wav", tmp)
         os.replace(tmp, final)
     finally:
         candado.soltar(proyecto)

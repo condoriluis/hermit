@@ -29,6 +29,7 @@ from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, hoja, segmentos_de, tiempos_de_escenas  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -192,8 +193,7 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Top", cuadros=BASE / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, proyecto / "public" / "sonido.wav", tmp)
         os.replace(tmp, final)
         reloj.paso("portada…")
         png = portada(proyecto, datos, formato, final, foto_de_portada(datos, momentos_t, archivos))

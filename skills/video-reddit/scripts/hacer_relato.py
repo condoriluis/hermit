@@ -36,6 +36,7 @@ from capitulos import VOZ, escribir, guion_mal, rango, voz_mal  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, parar, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from partes import dibujar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
@@ -238,8 +239,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Reddit", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(publico / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
-               "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, publico / "sonido.wav", tmp)
         os.replace(tmp, final)
         mudo.unlink()
     finally:
