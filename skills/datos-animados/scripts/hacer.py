@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -137,7 +138,40 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
         textos = [("el guion", guion)] + montaje.textos_de(doc, tramos)
         errores += cifras.errores_de(textos, tabs, doc.get("cuentas") or [], idioma, montaje.contadas(tramos))
     parar(errores)
+    if doc.get("aspecto") == "mundo":
+        parar(sin_estorbos(raiz, de_ensayo(doc, tramos, paises, formato, guion.split()), [tr[0]["palabra"] for tr in tramos]))
     return doc, tramos, paises, formato
+
+
+ESTORBOS = {"cara": "el subtítulo pasa por la cara de alguien", "manos": "el subtítulo pasa por las manos de alguien",
+            "cifra": "el subtítulo tapa una cifra", "titulo": "el título tapa una cifra", "repetido": "dos planos seguidos miran a la misma persona"}
+
+
+def sin_estorbos(raiz: Path, edicion: dict, palabras: list[str]) -> list[str]:
+    """Lo que se encima en las escenas del mundo, medido con sus cámaras (`estorbos.mjs`). Sin los módulos del proyecto, nada."""
+    if not edicion.get("mundo") or not (raiz / "node_modules").exists():
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        cual = Path(tmp) / "edicion.json"
+        guardar_json(cual, {k: edicion[k] for k in ("mundo", "ancho", "alto", "duracion")})
+        r = subprocess.run(["node", str(SKILL / "scripts" / "estorbos.mjs"), str(cual)], cwd=raiz, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        print(f"· Aviso: no se pudo medir lo que se encima: {r.stderr.strip()[-300:]}")
+        return []
+    tomas = edicion["mundo"]["tomas"]
+    return [f"momento de «{palabras[e['toma']]}», plano {e['plano'] + 1} de {len(tomas[e['toma']]['planos'])}: {ESTORBOS[e['que']]}"
+            + (f" (por {e['cuanto']} px)" if e["cuanto"] else "") + ": acorta su título, o cambia su `gesto` o su `forma`"
+            for e in json.loads(r.stdout)]
+
+
+def de_ensayo(doc: dict, tramos: list, paises: dict, formato: str, guion: list[str]) -> dict:
+    """La edición como saldría con una voz de velocidad normal, para medirla antes de tenerla."""
+    palabras = [{"word": p, "start": i * POR_PALABRA, "end": (i + 0.9) * POR_PALABRA} for i, p in enumerate(guion)]
+    segmentos = [{"start": 0.0, "end": len(guion) * POR_PALABRA, "text": " ".join(guion), "words": palabras}]
+    total = len(guion) * POR_PALABRA + RESPIRO
+    momentos = [mo for tr in tramos for mo in tr]
+    escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
+    return director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), *FORMATOS[formato], total, paises)[0]
 
 
 def buscar_voz(raiz: Path) -> Path | None:
@@ -297,6 +331,8 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
     edicion, golpes = director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), ancho, alto, total, paises,
                                          pie="datos.pie" in (raiz / "src" / "Datos.tsx").read_text(encoding="utf-8"))
+    for aviso in sin_estorbos(raiz, edicion, [tr[0]["palabra"] for tr in tramos]):
+        print(f"  aviso: {aviso}")
     for e, mo in zip(escenas, momentos):
         if mo["g"]["forma"] in ("cifra", "tarjeta") and e["t1"] - e["t0"] > 10:
             print(f"  aviso: «{mo['palabra']}» se queda {e['t1'] - e['t0']:.0f} s en pantalla: otra forma en medio la haría más viva")

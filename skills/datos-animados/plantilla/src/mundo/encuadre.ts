@@ -121,3 +121,32 @@ export function evitaElSol(az: number, el: number, vistas: { cam: Camara; letras
     for (const q of d ? [az + d, az - d] : [az]) if (!vistas.some((v) => tapaElSol(solEn(v.cam, q, el, aspecto), v.letras, aspecto))) return q;
   return az + 180;
 }
+
+/** Hacia dónde va el rayo que sale por ese punto del cuadro. */
+export function rayo(c: Camara, x: number, y: number, aspecto: number): V3 {
+  const { hacia, derecha, arriba } = ejesDe(c);
+  const t = Math.tan((c.fov * RAD) / 2);
+  const [u, v] = [(x * 2 - 1 - c.corre[0]) * t * aspecto, (1 - 2 * y - c.corre[1]) * t];
+  return [0, 1, 2].map((i) => derecha[i] * u + arriba[i] * v - hacia[i]) as V3;
+}
+/** Dónde toca ese rayo una altura, o null si no baja hasta ella. */
+export function toca(c: Camara, x: number, y: number, aspecto: number, alto: number): V3 | null {
+  const r = rayo(c, x, y, aspecto);
+  const k = (alto - c.pos[1]) / r[1];
+  return k > 0 ? (c.pos.map((v, i) => v + r[i] * k) as V3) : null;
+}
+/** Lo que se ve bajo una línea del cuadro, medido desde los pies de quien mira: el suelo va de `d0` (la orilla de abajo) a `d1`
+ *  (la línea). A una distancia: `alto`, lo más alto que no la pasa; `cae`, lo que baja de los ojos a ella; `medio` y `centro`, de lado. */
+export function bajoLinea(c: Camara, linea: number, aspecto: number, suelo: number) {
+  const d = resta(c.pos, c.mira);
+  const az = Math.atan2(d[0], d[2]);
+  const sobre = (r: V3) => -(r[0] * Math.sin(az) + r[2] * Math.cos(az));
+  const lado = (r: V3) => r[0] * Math.cos(az) - r[2] * Math.sin(az);
+  const l = rayo(c, 0.5, linea, aspecto);
+  const baja = Math.min(-0.01, l[1] / sobre(l));
+  const b = rayo(c, 0.5, 1, aspecto);
+  const bajo = sobre(b) > 0.05 ? Math.min(baja * 1.05, b[1] / sobre(b)) : -20;
+  const [iz, de] = [0, 1].map((x) => { const r = rayo(c, x, (1 + linea) / 2, aspecto); return lado(r) / Math.max(0.2, sobre(r)); });
+  const h = c.pos[1] - suelo;
+  return { x: c.pos[0], y: c.pos[1], z: c.pos[2], az, d0: -h / bajo, d1: Math.min(160, -h / baja), cae: (q: number) => baja * q, alto: (q: number) => Math.max(0, h + baja * q), medio: (q: number) => ((de - iz) / 2) * q, centro: (q: number) => ((de + iz) / 2) * q };
+}

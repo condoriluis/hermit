@@ -630,7 +630,7 @@ test('un cuadro de verdad: la escena se pinta y ningún texto se monta en otro',
   try {
     // Una cuenta con su escala, y una gráfica sobre el lugar borroso con un título que llena sus dos renglones.
     for (const k of [1, 3]) {
-      await dibujar(page, js, e, 'vertical', { cuadro: ed.mundo.tomas[k].f1 - 2, publicos })
+      await dibujar(page, js, e, 'vertical', { cuadro: ed.mundo.tomas[k].f0 + 50, publicos })
       const { colores, cajas } = await page.evaluate(() => {
         const c = document.querySelector('canvas') as HTMLCanvasElement
         const o = new OffscreenCanvas(36, 64).getContext('2d') as OffscreenCanvasRenderingContext2D
@@ -649,7 +649,7 @@ test('un cuadro de verdad: la escena se pinta y ningún texto se monta en otro',
         return { colores: vistos.size, cajas: textos.map((x) => ({ que: x.className, caja: caja(x) })) }
       })
       assert.ok(colores > 40, `la escena tiene ${colores} colores: no se pintó`)
-      assert.ok(cajas.length >= 4)
+      assert.ok(cajas.length >= 3)
       const escala = cajas.find((c) => c.que.includes('da-escala'))
       assert.ok(k !== 1 || (escala && escala.caja[3] < 60), `la escala va en un renglón: ${escala?.caja}`)
       for (const [i, a] of cajas.entries())

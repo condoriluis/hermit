@@ -7,9 +7,11 @@ import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as C from "./cosas.ts";
 import { azar } from "./cuentas.ts";
+import { proyecta } from "./encuadre.ts";
 import { inclina, Mundo, ola } from "./escena.ts";
 import { LUGARES, lomas, type Sitio } from "./lugares.ts";
 import { montaLetreros, montaTramoya, ponFrente, ponLetrero, ponTramoya, TINTAS } from "./tramoya.ts";
+import { montaPrimeros, ponPrimero } from "./primeros.ts";
 import * as X from "./modelos.ts";
 import { letrasDe } from "./puestas.ts";
 import { brilla, montaBarrio, montaTaller, ponBarrio, ponTaller } from "./taller.ts";
@@ -93,7 +95,8 @@ export class Elenco extends Mundo {
     this.sitio = LUGARES[plan.doc.lugar];
     this.cielo = this.sitio.cielo ?? 1;
     this.sitio.monta(this);
-    montaTramoya(this, plan.tarimas());
+    montaTramoya(this, plan.tarimas(), plan.doc.tomas.some((t) => t.planos.some((p) => p.primer === "maiz")));
+    montaPrimeros(this, plan.doc.tomas);
     montaLetreros(this, plan.doc.lugar, plan.letreros());
     montaPersonajes(this);
     montaTaller(this, plan.doc.tomas, this.color);
@@ -196,6 +199,8 @@ export class Elenco extends Mundo {
     const viva = `#${new THREE.Color().setHSL(q.h, 1, q.l * 0.86).getHexString()}`;
     for (const l of e.letras) {
       const g = this.g[`letra_${l.c}`];
+      // En un mapa, la sombra de una cifra caería sobre el nombre de su país.
+      g.muda = e.toma.forma === "relieve";
       if (l.tinta) {
         const tintas = TINTAS(this.plan.doc.lugar, color);
         g.pinta(g.cuantos, tintas[l.tinta], tintas[l.tinta]);
@@ -221,6 +226,16 @@ export class Elenco extends Mundo {
     }
   }
 
+  /** Ningún auto pasa por delante de quien reacciona a la cifra. */
+  private abrePaso(e: Estado) {
+    if (!e.toma.gesto || !e.gente.length) return;
+    const lejos = Math.max(...e.gente.map((q) => proyecta(e.cam, [q.x, 1, q.z], 1).lejos)) + 3;
+    for (const [k, g] of Object.entries(this.g)) if (/^e_(auto|bus|camion)/.test(k)) for (let i = 0; i < g.cuantos; i++) {
+      const M = g.matrices.subarray(i * 16, i * 16 + 16);
+      if (proyecta(e.cam, [M[12], 1, M[14]], 1).lejos < lejos) M.fill(0);
+    }
+  }
+
   private pisa(e: Estado) {
     const { raya, banda } = this.g;
     for (const s of e.suelo) if (s.tipo === "asfalto") {
@@ -242,6 +257,8 @@ export class Elenco extends Mundo {
     const cuenta = new Set(e.toma.bloques.map((b) => b.objeto));
     if (e.k !== this.vestida) {
       this.vestida = e.k;
+      // El mapa está en medio del mar: sin lomas en el horizonte.
+      if (this.g.tierra) { if (e.toma.forma === "relieve") this.g.tierra.vacia(); else this.g.tierra.pon(0, mat(0, 0, 0)); }
       this.sitio.viste?.(this, this.plan.claro(e.k), e, cuenta);
     }
     for (const [k, g] of Object.entries(this.g)) if (/^(e_|letra_|raya|banda)/.test(k)) g.vacia();
@@ -255,8 +272,10 @@ export class Elenco extends Mundo {
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
     ponTramoya(this, e, t);
+    this.abrePaso(e);
+    ponPrimero(this, e, this.plan.doc.lugar, t);
     ponFrente(this, e, this.plan.doc.lugar, t);
-    ponTaller(this, e, t, fps);
+    ponTaller(this, e, t);
     ponBarrio(this, e, t);
     for (const q of e.gente) ponPersonaje(this, q, t);
     ponLetrero(this, e, this.plan.doc.lugar);

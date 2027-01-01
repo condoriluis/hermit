@@ -176,16 +176,15 @@ function flor(): THREE.BufferGeometry {
 export const FRUTAS = ["#e0452b", "#ff9d1f", "#8fbf3a", "#ffcb3d", "#7a2f6b", "#d8402c", "#4f9a3c"];
 
 /** Lo que se hace una vez: la tarima de cada toma que la lleva y lo que la acompaña. */
-export function montaTramoya(m: Elenco, tarimas: (Tarima | undefined)[]) {
+export function montaTramoya(m: Elenco, tarimas: (Tarima | undefined)[], maiz: boolean) {
   m.grupo("flor", [{ geo: flor(), desde: 30 }, { geo: conDetalle(0.5, flor), desde: 0 }], 880, { orden: 2 });
   const llano = () => new Pieza().pon(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), { c: "#ffffff", z: 1, r: 0.92 }).junta();
-  m.grupo("franja", llano(), 4, { sombra: false, orden: 3, clase: "cultivo" });
   m.grupo("senda", llano(), 2, { sombra: false, orden: 3, clase: "tierra" });
   tarimas.forEach((t, k) => { if (t) m.grupo(`tarima${k}`, HACE[t.con](t).junta(), 1); });
   const hay = new Set(tarimas.flatMap((t) => (t ? [t.con] : [])));
   if (hay.has("mercado") || hay.has("cosecha")) m.grupo("huacal", [{ geo: huacal(), desde: 40 }, { geo: conDetalle(0.6, huacal), desde: 0 }], 90);
+  if (hay.has("cosecha") || maiz) m.grupo("mata", mata(), 860, { orden: 2 });
   if (hay.has("cosecha")) {
-    m.grupo("mata", mata(), 860, { orden: 2 });
     m.grupo("surco", new Pieza().pon(cilindro(0.5, 0.5, 1, 10), { c: "#ffffff", z: 1, r: 1, ao: (x, _, z) => 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - 4 * x * x)) + 0 * z }, [0, 0, 0], [Math.PI / 2, 0, 0]).junta(), 40, { orden: 2 });
   }
 }
@@ -255,10 +254,10 @@ const PETALOS = ["#ffc51f", "#ff5a3c", "#ffffff", "#ff8fb0", "#ffab1f"];
 /** Lo que llena el suelo entre quien mira y lo que se cuenta: un camino entre girasoles en el campo, una calle con autos en la
  *  ciudad y, delante de una cifra, un sembrado de flores bajas. */
 export function ponFrente(m: Elenco, e: Estado, lugar: Lugar, t: number) {
-  for (const k of ["flor", "senda", "franja"]) m.g[k]?.vacia();
-  const { frente: q, tarima: c, delante: d } = e;
+  m.g.senda.vacia();
+  const q = e.barrio ? undefined : e.frente;
   const senda = (x: number, z0: number, z1: number, w: number, color: string) => { const g = m.g.senda; g.pinta(g.cuantos, color, undefined, undefined, undefined, 0); g.pon(g.cuantos, mat(x, 0.07 + g.cuantos * 0.015, (z0 + z1) / 2, 0, [w, 1, Math.abs(z1 - z0)])); };
-  const planta = (x: number, z: number, k: number, color: string) => { const g = m.g.flor; if (g.cuantos >= g.max) return; const a = azar(Math.round(x * 13), Math.round(z * 11)); g.pinta(g.cuantos, color); g.pon(g.cuantos, mat(x + (a - 0.5) * 0.3, 0.04, z, (a - 0.5) * 0.9, k * (0.88 + a * 0.24), Math.sin(t * 1.5 + x * 0.5 + z * 0.3) * 0.045, Math.sin(t * 1.1 + x) * 0.03)); };
+  const planta = (x: number, z: number, k: number, color: string) => { const g = (e.plano.primer === "flores" ? undefined : e.plano.primer === "maiz" ? m.g.mata : m.g.k_trigo) ?? m.g.flor; if (g.cuantos >= g.max) return; const a = azar(Math.round(x * 13), Math.round(z * 11)); g.pinta(g.cuantos, color); g.pon(g.cuantos, mat(x + (a - 0.5) * 0.3, 0.04, z, (a - 0.5) * 0.9, k * (0.88 + a * 0.24), Math.sin(t * 1.5 + x * 0.5 + z * 0.3) * 0.045, Math.sin(t * 1.1 + x) * 0.03)); };
   if (q && lugar === "campo") {
     senda(q.x, q.z0 - 1, q.z1 + 3, 3.4, "#c79a62");
     const z0 = Math.max(q.z0, q.z1 - 44);
@@ -268,17 +267,6 @@ export function ponFrente(m: Elenco, e: Estado, lugar: Lugar, t: number) {
     const largo = q.z1 - q.z0 + 30;
     for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1; const z = q.z0 + 3 + ((((i * 17 + t * 6 * -s) % largo) + largo) % largo); if (z < q.z1 - 2 && z > q.z0 + 4) m.pon("auto", 8340 + i, mat(q.x + s * 2.7, 0.08, z, s > 0 ? Math.PI : 0)); }
     for (let i = 0; i < 10; i++) { const s = i % 2 ? 1 : -1; const z = q.z0 + ((((i * 7.3 + t * 1.2 * (i % 4 < 2 ? 1 : -1)) % largo) + largo) % largo); m.pon("persona", 8240 + i, mat(q.x + s * (6 + azar(i, 65) * 1.6), 0.18, z, i % 4 < 2 ? 0 : Math.PI), { pasos: (t * 1.2) / 0.72 + i }); }
-  } else if (e.toma.gigante && lugar === "campo") {
-    for (let j = 0; j < 34; j++) for (let i = -12; i <= 12; i++) planta(i * 1.25, 11 + j * 1, 0.62, PETALOS[Math.floor(j / 4) % 4]);
-  } else if (d && lugar === "campo") {
-    // Desde arriba: flores por hileras de color o, si lo que se cuenta es enorme, sembrados enteros.
-    const k = d.w / 26;
-    if (k < 1.7) for (let j = 0; j < 22; j++) for (let i = -19; i <= 19; i++) planta(d.x + i * 1.05 * k, d.z + (4 + j * 0.95) * k, 0.62 * k, PETALOS[Math.floor(j / 3) % 4]);
-    else for (const [i, color] of ["#e9bf2c", "#c8503a", "#8a6cc4", "#e9bf2c"].entries()) { const g = m.g.franja; g.pinta(i, color, undefined, undefined, undefined, 0); g.pon(i, mat(d.x, 0.09, d.z + d.w * (0.2 + i * 0.17), 0, [d.w * 1.06, 1, d.w * 0.15])); }
-  } else if (c && !c.poca && lugar === "campo" && c.con !== "cosecha") {
-    const z0 = c.z + c.l / 2;
-    senda(c.x, z0 - 1, z0 + 5.6, 60, "#cdb187");
-    for (let j = 0; j < 30; j++) for (let i = -13; i <= 13; i++) planta(c.x + i * (0.95 + j * 0.01), z0 + 6.3 + j * 0.85, 0.46, PETALOS[Math.floor(j / 3) % 4]);
   }
 }
 export function ponLetrero(m: Elenco, e: Estado, lugar: Lugar) {

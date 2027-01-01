@@ -24,7 +24,7 @@ export type Puesta = {
   caja?: [number, number, number, number];
 };
 /** Un renglón levantado en la escena: el centro de su pie, lo más alto y lo más ancho que puede ser. `color` vacío: el de la cifra. */
-export type Renglon = { texto: string; x: number; y: number; z: number; ry: number; alto: number; ancho: number; color?: string; fila: number };
+export type Renglon = { texto: string; x: number; y: number; z: number; ry: number; alto: number; ancho: number; color?: string; fila: number; rx?: number };
 /** Cuánto se ve la cifra de la fila `i` con el plano en `foco`, `v` cuadros después de llegar a él: en lo que se recorre, la que
  *  ya quedó atrás se guarda, que si no cruzaría por detrás del titular. */
 export const seVe = (q: Puesta, i: number, foco: number, v: number) => (foco >= 0 && (q.tipo === "desfile" ? i < foco : q.tipo === "relieve" && i !== foco) ? 1 - suave(0, 9, v) : 1);
@@ -32,8 +32,10 @@ export const seVe = (q: Puesta, i: number, foco: number, v: number) => (foco >= 
 export type Tabla = { x: number; y: number; z: number; ry: number; w: number; h: number; pata?: number };
 
 const BLANCO = "#ffffff";
+/** Sobre un país claro o sobre el mar, lo que se lee es lo oscuro. */
+const TINTA = "#14161f";
 /** Lo que mide cada puesta, en metros. */
-export const DESFILE = { paso: 9.4, r: 2.05, h: 6.2, pie: 0.55 };
+export const DESFILE = { paso: 12.6, r: 2.3, h: 5, pie: 0.5 };
 export const CAUSA = { paso: 5.4, z: -9, destino: 3.2, alto: 5.4, w: 4.4, h: 4.6 };
 export const MESA = { y: 14, paso: 1.86, r: 0.76, h: 2.15, grueso: 0.045 };
 export const CASA = { w: 9.4, l: 4.4, piso: 0.35, alto: 3.05 };
@@ -85,10 +87,17 @@ export function letrasDe(q: Puesta, foco: number): { renglones: Renglon[]; tabla
       const [x, z] = alSuelo(q).pon(paisDe(q, f.id).c);
       const k = anchoLibre(q, i);
       const suyo = foco === i;
-      const y = cima(f) + 0.08;
-      if (suyo) renglones.push({ texto: f.nombre.toUpperCase(), x, y, z: z + 0.2, ry: 0, alto: 0.72, ancho: 7, color: BLANCO, fila: i });
-      // Una cifra que no se leería espera a que se hable de su país.
-      if (suyo || k * 0.5 > 0.9) renglones.push({ texto: f.dice, x, y: y + (suyo ? 0.95 : 0), z, ry: 0, alto: suyo ? 1.9 : Math.min(1.9, k * 0.5), ancho: suyo ? 7 : k, color: suyo ? undefined : BLANCO, fila: i });
+      const ry = suyo ? (despeja(q, i) * 0.8 * Math.PI) / 180 : 0;
+      // De un país bajito, el letrero va en un mástil por encima de los vecinos que lo taparían.
+      const cerca = q.filas.filter((o) => { const [ox, oz] = alSuelo(q).pon(paisDe(q, o.id).c); return Math.hypot(ox - x, oz - z) < 9; });
+      const arriba = Math.max(...cerca.map(cima));
+      const y = (suyo ? arriba : cima(f)) + 0.08;
+      if (y > cima(f) + 0.6) tablas.push({ x, y: (y + cima(f)) / 2, z: z + 0.1, ry: 0, w: 0.1, h: y - cima(f) });
+      if (suyo) renglones.push({ texto: f.nombre.toUpperCase(), x, y, z: z + 0.2, ry, alto: 0.72, ancho: 7, color: BLANCO, fila: i });
+      // Una cifra que no se leería, o que taparía un vecino más alto, espera a que se hable de su país.
+      const b = paisDe(q, f.id).b;
+      const tapada = (b[2] - b[0]) * alSuelo(q).k < 4 && arriba > cima(f) + 0.6;
+      if (suyo || (k * 0.5 > 0.9 && !tapada)) renglones.push({ texto: f.dice, x, y: y + (suyo ? 0.95 : 0), z, ry, alto: suyo ? 1.9 : Math.min(2.3, k * 0.5), ancho: suyo ? 7 : k, color: suyo ? undefined : TINTA, fila: i, rx: suyo ? 0 : -0.72 });
     }
   });
   return { renglones, tablas };
@@ -97,7 +106,7 @@ export function letrasDe(q: Puesta, foco: number): { renglones: Renglon[]; tabla
 function anchoLibre(q: Puesta, i: number): number {
   const { pon } = alSuelo(q);
   const cs = q.filas.map((f) => pon(paisDe(q, f.id).c));
-  return Math.min(5.2, ...cs.flatMap(([x, z], j) => (j === i || Math.abs(z - cs[i][1]) > 2.6 ? [] : [Math.abs(x - cs[i][0]) * 0.92])));
+  return Math.min(6.4, ...cs.flatMap(([x, z], j) => (j === i || Math.abs(z - cs[i][1]) > 2.6 ? [] : [Math.abs(x - cs[i][0]) * 0.92])));
 }
 
 /** Lo que ocupan unas letras, midan lo que midan: su hueco entero. */
@@ -114,6 +123,25 @@ export function bulto(q: Puesta): V3[] {
   return rincones([0, 0, 0], (x1 - x0) * k + 6, RELIEVE.base + 1, (y1 - y0) * k + 6);
 }
 
+/** Desde qué lado se ve un país sin que otro más alto se ponga delante. */
+function despeja(q: Puesta, i: number): number {
+  const lado = i % 2 ? 1 : -1;
+  const { k, pon } = alSuelo(q);
+  const de = (f: Fila) => { const p = paisDe(q, f.id); return { c: pon(p.c), w: (p.b[2] - p.b[0]) * k }; };
+  const yo = de(q.filas[i]);
+  const tapa = (az: number) => {
+    const [sx, cz] = [Math.sin((az * Math.PI) / 180), Math.cos((az * Math.PI) / 180)];
+    return q.filas.reduce((n, f, j) => {
+      if (j === i) return n;
+      const o = de(f);
+      const [dx, dz] = [o.c[0] - yo.c[0], o.c[1] - yo.c[1]];
+      const t = dx * sx + dz * cz;
+      const l = Math.abs(dx * cz - dz * sx);
+      return n + (t > 0 ? Math.max(0, (yo.w + o.w) * 0.45 - l) * Math.max(0, cima(f) - cima(q.filas[i]) - Math.max(0, t - o.w / 2) * 0.5) : 0);
+    }, 0);
+  };
+  return [-12 * lado, 12 * lado, -34 * lado, 34 * lado, -52 * lado, 52 * lado].reduce((m, az) => (tapa(az) < tapa(m) - 0.5 ? az : m));
+}
 type Mira = { fijos: V3[]; libres: V3[]; az: [number, number]; el?: [number, number]; h?: [number, number]; fov: number; abre?: number; d?: (c: Camara) => number };
 /** Qué se encuadra y desde dónde. Con `h`, la cámara va a esa altura; con `el`, mira desde ese ángulo. */
 function mira(q: Puesta, foco: number, vertical: boolean, lado: 1 | -1): Mira {
@@ -138,7 +166,7 @@ function mira(q: Puesta, foco: number, vertical: boolean, lado: 1 | -1): Mira {
     // De una se habla girando hacia su lado: de más cerca no cabría con su nombre y su cifra.
     const giro = foco * 2 < n - 1 ? -1 : 1;
     const cs = q.filas.map((_, i) => i).flatMap((i) => [...de(i), ...rincones([enFila(q, i, MESA.paso), MESA.y, 0], uno ? 1 : MESA.r * 2, MESA.h, MESA.r)]);
-    return { fijos: cs, libres: [], az: uno ? [27 * giro, 20 * giro] : [-13 * lado, -3 * lado], el: uno ? [15, 18] : [6, 8], fov: vertical ? 40 : 30, abre: 9, d: (c) => Math.hypot(...[0, 1, 2].map((i) => c.pos[i] - [0, MESA.y + 1, 0.7][i])) };
+    return { fijos: cs, libres: [], az: uno ? [27 * giro, 20 * giro] : [-13 * lado, -3 * lado], el: uno ? [17, 20] : [12, 15], fov: vertical ? 40 : 30, abre: 9, d: (c) => Math.hypot(...[0, 1, 2].map((i) => c.pos[i] - [0, MESA.y + 1, 0.7][i])) };
   }
   if (q.tipo === "interior") {
     if (uno) { const c = centroDe(q.filas[foco].cuarto ?? "sala"); return { fijos: rincones([c[0], c[1], 0.4], CASA.w / 2 - 0.3, CASA.alto - 0.2, 2.6), libres: [], az: [-12 * lado, -5 * lado], el: [3, 4], fov }; }
@@ -151,20 +179,25 @@ function mira(q: Puesta, foco: number, vertical: boolean, lado: 1 | -1): Mira {
     const [x, z] = pon(p.c);
     const w = lim((p.b[2] - p.b[0]) * k, 6, 13);
     const suyas = deLetras(renglones.filter((r) => Math.abs(r.x - x) < 0.01 && Math.abs(r.z - z) < 0.3));
-    return { fijos: [...suyas, ...rincones([x, 0, z], w, cima(f), w * 0.5)], libres: [], az: [-16 * lado, -7 * lado], el: [24, 29], fov };
+    return { fijos: [...suyas, ...rincones([x, 0, z], w, cima(f), w * 0.5)], libres: [], az: [despeja(q, foco) * 1.15, despeja(q, foco) * 0.8], el: [24, 29], fov };
   }
   const [x0, y0, x1, y1] = q.caja as [number, number, number, number];
-  return { fijos: [...deLetras(renglones), ...rincones([0, 0, 0], (x1 - x0) * k, 0.4, (y1 - y0) * k)], libres: [], az: [9 * lado, 3 * lado], el: [40, 46], fov: vertical ? 42 : 34 };
+  return { fijos: deLetras(renglones), libres: rincones([0, 0, 0], (x1 - x0) * k, 0.4, (y1 - y0) * k), az: [9 * lado, 3 * lado], el: [40, 46], fov: vertical ? 42 : 34 };
 }
 
 /** La cámara de una puesta, `e` (0 a 1) dentro de su plano. */
 export function camaraDe(q: Puesta, foco: number, zona: Recuadro, aspecto: number, vertical: boolean, lado: 1 | -1, u: number): { cam: Camara; foco?: { d: number; abre: number } } {
   const m = mira(q, foco, vertical, lado);
   const e = suave(0, 1, u);
-  const pide = (el: number) => encuadra({ fijos: m.fijos, zona, libres: m.libres, marco: zona, az: lerp(...m.az, e), el, fov: m.fov, aspecto, holgura: lerp(1.09, 1.005, sale(u)) });
+  // Lo que va suelto puede seguir por debajo de los subtítulos: el mar y la punta de un continente no dicen nada.
+  const marco = { x0: 0.02, x1: 0.98, y0: zona.y0, y1: 0.9 };
+  const pide = (el: number) => encuadra({ fijos: m.fijos, zona, libres: m.libres, marco, az: lerp(...m.az, e), el, fov: m.fov, aspecto, holgura: lerp(1.09, 1.005, sale(u)) });
   let cam = pide(m.el ? lerp(...m.el, e) : 0);
   if (m.h) for (let k = 0; k < 3; k++) cam = pide((Math.asin(lim((lerp(...m.h, e) - cam.mira[1]) / Math.hypot(...[0, 1, 2].map((i) => cam.pos[i] - cam.mira[i])), -0.5, 0.5)) * 180) / Math.PI);
   return { cam, ...(m.abre && m.d ? { foco: { d: m.d(cam), abre: m.abre } } : {}) };
 }
+/** Lo que tarda, en cuadros, y cómo: arranca y frena sin tirón. */
+export const VUELO = 32;
+export const planea = (x: number) => { const t = lim(x); return t * t * t * (t * (t * 6 - 15) + 10); };
 /** Las que se recorren de corrido: la cámara vuela de una fila a la otra en vez de cortar. */
 export const vuela = (q: Puesta) => q.tipo === "desfile" || q.tipo === "relieve";
