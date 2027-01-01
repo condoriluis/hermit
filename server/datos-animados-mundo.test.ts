@@ -11,11 +11,19 @@ import {
   ocupa,
   proyecta,
   type Recuadro,
+  rincones,
   solEn,
   tapaElSol,
   type V3
 } from '../skills/datos-animados/plantilla/src/mundo/encuadre.ts'
-import { type Estado, MEDIDAS, Plan, type Toma } from '../skills/datos-animados/plantilla/src/mundo/plan.ts'
+import {
+  type Estado,
+  GIRA,
+  MEDIDAS,
+  Plan,
+  TALLA,
+  type Toma
+} from '../skills/datos-animados/plantilla/src/mundo/plan.ts'
 import { ESPERA } from '../web/src/navegador-de-prueba.ts'
 import { chromiumDelSistema } from './chromium.ts'
 import { edicionDePrueba, PROYECTOS, SKILL, type Suelto } from './datos-animados/proyecto.ts'
@@ -329,6 +337,35 @@ test('de camino entre lo que se cuenta, el letrero llena el ancho, se lee entero
   assert.ok(calles >= 10, `${calles} planos de calle`)
 })
 
+test('el letrero entra volteándose, sin pasar por encima de ningún texto', () => {
+  let entradas = 0
+  cadaCaso((que, ed) => {
+    const plan = planDe(ed)
+    const aspecto = ed.ancho / ed.alto
+    for (const toma of ed.mundo.tomas as Toma[]) {
+      if (toma.planos[0].tipo !== 'calle' || !toma.f0) continue
+      entradas++
+      for (let f = toma.f0; f < toma.f0 + 18; f++) {
+        const { cam, letrero: q } = plan.en(f)
+        assert.ok(q)
+        const puntas = [-1, 1].flatMap((a) =>
+          [-1, 1].map((b): V3 => {
+            const k = (b * q.h) / 2
+            return [q.x + (a * q.w) / 2, q.y + k * Math.cos(q.rx), q.z + k * Math.sin(q.rx)]
+          })
+        )
+        const c = ocupa(cam, puntas, aspecto)
+        for (const [x, y, w, h] of toma.textos as Caja[])
+          assert.ok(
+            c.x1 * ed.ancho < x || c.x0 * ed.ancho > x + w || c.y1 * ed.alto < y || c.y0 * ed.alto > y + h,
+            `${que}, cuadro ${f}: el letrero pasa por encima de ${[x, y, w, h]}`
+          )
+      }
+    }
+  })
+  assert.ok(entradas >= 2, `${entradas} letreros que entran`)
+})
+
 /** «De cada 10, tantos»: el mismo grupo cuenta a otros, y el letrero cambia con la voz. */
 const CAMBIA = `doc["momentos"][4] = {"palabra": "Y mira quién", "forma": "multitud", "tabla": "viajes", "fila": "bus", "objeto": "auto", "de": 10, "titulo": "De cada diez"}; doc["momentos"].insert(5, {"palabra": "en su auto", "fila": "auto"})`
 
@@ -344,6 +381,10 @@ test('al cambiar de fila cuentan otras, las mismas cosas siguen ahí y el letrer
     assert.deepEqual([antes.llegadas, antes.dice], [3, '3 de 10'])
     assert.deepEqual([luego.llegadas, luego.dice], [5, '5 de 10'])
     assert.equal(luego.cosas.length, 10)
+    assert.ok(
+      ed.golpes.some(([t]: [number]) => Math.abs(t - (cambio.f + 4) / 30) < 0.01),
+      'el letrero suena al voltearse'
+    )
     assert.deepEqual(
       toma.letreros?.map((l) => [l.grande, l.chico]),
       [
@@ -487,6 +528,55 @@ test('la escala se lee en pantalla, con «≈» si no sale justa', () => {
   assert.ok(casi.includes('Cada billete ≈ $90'), casi.join(' | '))
   assert.deepEqual(linea('', 'mundo-puerto'), ['5 personas en cada lancha'])
   assert.ok(linea('doc["idioma"] = "en"; doc.pop("cuentas", 0)', 'mundo-puerto').includes('5 people in each boat'))
+})
+
+test('una tarjeta puede llevar una sola cosa enorme, entera y bajo su texto, y cada escena su hora', () => {
+  for (const f of FORMATOS) {
+    const ed = edicionDePrueba(
+      'mundo-ciudad',
+      f,
+      `doc["momentos"][7] |= {"objeto": "auto", "destaca": "adelante", "hora": "noche"}; doc["momentos"][0]["hora"] = "dia"`
+    )
+    const plan = planDe(ed)
+    const tomas = ed.mundo.tomas as Toma[]
+    const toma = tomas[7]
+    assert.equal(plan.en(toma.f0 + 5).hora, 3)
+    assert.equal(plan.en(5).hora, 0)
+    assert.equal(plan.en(toma.f0 + 5).cosas.length, 0, 'no es algo que se cuente')
+    assert.ok(ed.clips.some((c: Suelto) => c.html.includes('<span class="da-clave">adelante</span>')))
+    for (let g = toma.f0; g < toma.f1; g += 9) {
+      const { cam } = plan.en(g)
+      const k = TALLA('auto')
+      const { w, h, l } = MEDIDAS.auto
+      const c = ocupa(cam, rincones([0, 0, 0], w * k, h * k, l * k, GIRA), ed.ancho / ed.alto)
+      const [x, y, zw, zh] = toma.zona
+      assert.ok(c.x0 * ed.ancho >= x - 4 && c.x1 * ed.ancho <= x + zw + 4, `${f}, cuadro ${g}: se sale de lado`)
+      assert.ok(c.y0 * ed.alto >= y - 4 && c.y1 * ed.alto <= y + zh + 4, `${f}, cuadro ${g}: se monta en el texto`)
+    }
+  }
+})
+
+test('una cosa que vale un millón lo dice en singular', () => {
+  const r = spawnSync(
+    pythonDelSistema(),
+    [
+      '-B',
+      '-X',
+      'utf8',
+      '-c',
+      `import sys; sys.path.insert(0, sys.argv[1]); import escenario as M
+for u in ("millones de personas", "miles de millones de dólares", "miles de autos"):
+    t = {"unidad": u, "antes": "", "despues": "", "decimales": 0}
+    print(M.dice_escala({"bloques": [{"objeto": "auto", "n": 3}], "tabla": t, "objetos": ["auto"], "cada": 1, "justa": True}, "es-419"))`,
+      join(SKILL, 'components')
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), [
+    'Cada auto = 1 millón de personas',
+    'Cada auto = mil millones de dólares',
+    'Cada auto = mil autos'
+  ])
 })
 
 test('los demás aspectos siguen como estaban: con su pie, sus cambios y sin nada de la escena', () => {

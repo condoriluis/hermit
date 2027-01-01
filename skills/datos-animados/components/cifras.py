@@ -88,7 +88,7 @@ def calcula(cuenta: str, tablas: dict) -> float:
 
 
 def errores_de(textos: list[tuple[str, str]], tablas: dict, cuentas: list, idioma: str = "es-419",
-               contadas: set[int] | frozenset[int] = frozenset()) -> list[str]:
+               contadas: set[float] | frozenset[float] = frozenset()) -> list[str]:
     """Las cifras de cada texto (`(dónde, texto)`) que no salen de los datos ni de una cuenta declarada. `contadas`: las cosas
     que se ven en la escena, que ya se comprobaron al contarlas."""
     errores: list[str] = []
