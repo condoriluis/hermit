@@ -429,9 +429,9 @@ export const VISTAS: Vistas<Ascensor> = {
     m.mas("tope", K.clone().multiply(mat(0, 0, 0, 0, 1.35)), "#ffc53a");
     // empuja con todo: se echa sobre la puerta y no pasa nada
     const hace = suave(0.45, 0.9, t);
-    m.gente({ i: 23, ry: -0.12, gesto: "maneja", cara: t > 0.5 ? "preocupa" : "normal", en: P.clone().multiply(mat(0.5, 0, -0.6 - 0.04 * hace, 0, 1, 0.1 + 0.14 * hace)) }, T);
+    m.gente({ i: 26, ry: -0.12, gesto: "maneja", cara: t > 0.5 ? "preocupa" : "normal", en: P.clone().multiply(mat(0.5, 0, -0.6 - 0.04 * hace, 0, 1, 0.1 + 0.14 * hace)) }, T);
     const k = viaje(t / 2.4);
-    const v = mira(mas(en(P, [lerp(4.5, 3.9, k), lerp(1.25, 1.05, k), lerp(0.28, 0.16, k)]), pulso(T, 0.006)), en(P, [0.55, 0.86, 0.02]), 48, { dentro: 1, hora: 0.85, expo: 1.05, sol: [58, 52], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05, foco: [4.1, 3] });
+    const v = mira(mas(en(P, [lerp(4.5, 3.9, k), lerp(1.25, 1.05, k), lerp(0.28, 0.16, k)]), pulso(T, 0.006)), en(P, [0.55, 0.62, 0.02]), 48, { dentro: 1, hora: 0.85, expo: 1.05, sol: [58, 52], r: 6, centro: [0.5, 0.5, 0.5], cerca: 0.05, foco: [4.1, 3] });
     for (let i = 0; i < 2; i++) { const q = (i / 2 + t * 0.9) % 1; m.mas("flecha", P.clone().multiply(mat(1.02, 0.42, lerp(-0.62, -0.16, q), -Math.PI / 2, [0.1, 0.13, 0.1], 0, Math.PI / 2)), FUERZA); }
     if (t > 0.45) m.resplandor(v, en(K, [0, 0.07, 0.04]), 0.8, "#ffb04a", 0.5 + 0.15 * Math.sin(t * 8));
     return v;

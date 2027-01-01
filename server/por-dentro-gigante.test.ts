@@ -153,7 +153,7 @@ const RECHAZA: [string, (dir: string) => void, RegExp][] = [
   [
     'una cifra que no está en los hechos',
     (d) => cambiar(d, 'guion.md', '8,4 metros', '9,7 metros'),
-    /guion\.md: «9\.7» no está en hechos\.json/
+    /guion\.md: «9,7» no está en hechos\.json/
   ],
   [
     'un año de un letrero que no está en los hechos',
