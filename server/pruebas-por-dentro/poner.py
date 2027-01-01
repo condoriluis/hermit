@@ -1,7 +1,7 @@
 """
 Uno de los videos de esta carpeta, puesto en un proyecto recién creado:
 
-    python -B -X utf8 server/pruebas-por-dentro/poner.py <candado|corazon> <proyecto> [--solo-texto]
+    python -B -X utf8 server/pruebas-por-dentro/poner.py <candado|corazon|gigantes/puente|…> <proyecto> [--solo-texto]
 
 Los hechos son de verdad, con su fuente. La voz es un tono con un corte por palabra: nada se descarga ni se pide a un servicio.
 Con `--solo-texto`, ni tono. La transcripción es el propio guion, repartido a 2,7 palabras por segundo.
@@ -66,8 +66,10 @@ def tono(archivo: Path, golpes: list[float], total: float) -> None:
 
 
 def poner(cual: str, proyecto: Path, solo_texto: bool = False) -> None:
+    # Un gigante no lleva objeto.json.
     for f in ("objeto.json", "hechos.json", "momentos.json", "guion.md"):
-        shutil.copyfile(AQUI / cual / f, proyecto / f)
+        if (AQUI / cual / f).exists():
+            shutil.copyfile(AQUI / cual / f, proyecto / f)
     voz(proyecto, (AQUI / cual / "guion.md").read_text(encoding="utf-8"), not solo_texto)
 
 

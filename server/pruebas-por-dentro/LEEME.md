@@ -2,6 +2,8 @@
 
 - `candado/`: corto vertical, aspecto `estudio`, escenario `taller`.
 - `corazon/`: largo horizontal, aspecto `lamina`, escenario `vino`.
+- `gigantes/`: el `puente`, el `ascensor` y el `edificio` del aspecto `gigante`, sin `objeto.json`. Pasan `--revisa` en los dos
+  formatos; `python -B server/pruebas-por-dentro/poner.py gigantes/puente <proyecto>` los pone en un proyecto con una voz de tono.
 - `motor/`: solo su `objeto.json`, para probar una relación de giro.
 
 `cajas.json` son las cajas de las piezas: los tests no tienen Manifold. Si cambias un `objeto.json`, dibuja un cuadro y

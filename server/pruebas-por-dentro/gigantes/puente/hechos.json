@@ -1,0 +1,39 @@
+{
+  "fuentes": {
+    "golden": {
+      "nombre": "Golden Gate Bridge District",
+      "url": "https://www.goldengate.org/exhibits/bridge-deck-deflection/"
+    },
+    "wsdot": { "nombre": "Washington State DOT", "url": "https://wsdot.wa.gov/TNBhistory/suspension-bridges.htm" },
+    "caida": { "nombre": "Washington State DOT, 1940", "url": "https://wsdot.wa.gov/TNBHistory/Collapse.htm" },
+    "despues": {
+      "nombre": "Washington State DOT, 1950",
+      "url": "https://wsdot.wa.gov/TNBHistory/bridges-aftermath.htm"
+    },
+    "juntas": { "nombre": "MoDOT, 751.13", "url": "https://epg.modot.org/index.php/751.13_Expansion_Devices" }
+  },
+  "hechos": [
+    {
+      "id": "lado",
+      "dato": "El camino de un puente colgante grande está diseñado para moverse de lado hasta 8,4 metros con viento muy fuerte",
+      "fuente": "golden",
+      "medida": { "valor": 8.4, "unidad": "m" }
+    },
+    {
+      "id": "cuelga",
+      "dato": "El camino cuelga de tirantes; el peso pasa al cable, a las torres y a los anclajes en la roca",
+      "fuente": "wsdot"
+    },
+    {
+      "id": "torcido",
+      "dato": "En 1940 un puente colgante se torció cada vez más con el viento hasta que se cayó",
+      "fuente": "caida"
+    },
+    { "id": "armadura", "dato": "Los puentes de después llevan armaduras rígidas a la torsión", "fuente": "despues" },
+    {
+      "id": "dientes",
+      "dato": "Las juntas de dientes dejan que el puente se alargue con el calor y se encoja con el frío",
+      "fuente": "juntas"
+    }
+  ]
+}
