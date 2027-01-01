@@ -9,6 +9,7 @@ import type { Elenco } from "./elenco.ts";
 import { ola } from "./escena.ts";
 import * as X from "./modelos.ts";
 import { conDetalle, mat, Pieza, type Grupo } from "./motor.ts";
+import { CRUCE, ORILLA } from "./tramoya.ts";
 import { MUELLE, TRAVESIA, type Claro, type Estado, type Lugar, type Objeto } from "./plan.ts";
 
 export interface Sitio {
@@ -212,9 +213,18 @@ const ciudad: Sitio = {
     const medio = c.vacia ? 11 : Math.max(Math.abs(c.x0), Math.abs(c.x1)) + (plaza ? 5 : 1.5);
     const ancho = medio + (plaza && c.x1 < 80 ? 6 : 0);
     const losa = (x: number, z: number, w: number, l: number, color = "#d9cfbf") => suma(m.g.losa, mat(x, 0, z, 0, [w, 1, l]), color);
+    // Con una tarima, el piso acaba en una calle que cruza por delante; quien mira está en ella.
+    const cruza = e.tarima ? ORILLA(e.tarima) : undefined;
     const fin = Math.max(c.z1, 40) + 60;
     const atras = c.vacia ? -900 : c.z0 - 22;
-    if (plaza) losa(0, (atras + fin) / 2, ancho * 2, fin - atras, "#d6d0c4");
+    if (cruza !== undefined) {
+      losa(0, (atras + cruza) / 2, ancho * 2, cruza - atras, "#d3ccbd");
+      // Las rayas, al ras: la losa mide 18 cm y aquí asoma 3.
+      const RAS = 0.75;
+      for (const u of [1 / 6, 1 / 3, 2 / 3, 5 / 6]) for (let x = -70; x < 70; x += 6) suma(m.g.losa, mat(x, -0.1, cruza + CRUCE * u, 0, [3, RAS, 0.16]), "#f4f2ea");
+      for (const d of [-0.16, 0.16]) suma(m.g.losa, mat(0, -0.1, cruza + CRUCE / 2 + d, 0, [300, RAS, 0.13]), "#f2c230");
+      if (e.tarima?.poca) for (let x = -4.4; x < 4.5; x += 0.98) suma(m.g.losa, mat(x, -0.1, cruza + 2.1, 0, [0.5, RAS, 3.2]), "#f4f2ea");
+    } else if (plaza) losa(0, (atras + fin) / 2, ancho * 2, fin - atras, "#d6d0c4");
     const torre = (x: number, z: number, lejos: number, ry: number) => {
       const a = azar(Math.round(x * 3.1), Math.round(z * 1.7));
       const k = Math.min(TORRES.length - 1, Math.floor((a * 0.8 + lejos * 0.55) * TORRES.length));
@@ -232,6 +242,7 @@ const ciudad: Sitio = {
       suma(m.g[`arbol${k % 2}`], mat(x, 0.1, z, k, s * (0.85 + (k % 7) * 0.05)), VERDES[k % 5]);
     };
     const cuadra = (x: number, z: number, w: number, l: number) => {
+      if (cruza !== undefined && z + l / 2 > cruza) return;
       losa(x, z, w, l);
       const [nx, nz] = [Math.max(1, Math.floor(w / 21)), Math.max(1, Math.floor(l / 20))];
       let hay = 0;
@@ -260,7 +271,7 @@ const ciudad: Sitio = {
     }
     // árboles y faroles a los lados
     const borde = ancho + (plaza ? -2 : 2.6);
-    for (let z = Math.min(fin - 4, c.z1 + 20), i = 0; z > (plaza ? atras + 4 : -420); z -= 9.5, i++) {
+    for (let z = Math.min(fin - 4, cruza !== undefined ? cruza - 2 : c.z1 + 20), i = 0; z > (plaza ? atras + 4 : -420); z -= 9.5, i++) {
       if (!plaza && (((desde - z) % paso) + paso) % paso > FONDO) continue;
       for (const s of [-1, 1]) {
         if (i % 3 === 1) { if (!c.estorba([s * borde, 0, z], 1, 8, 1)) { suma(m.g.luminaria, mat(s * borde, 0.1, z, s > 0 ? Math.PI : 0, 1)); suma(m.g.charco, mat(s * (borde - 2.5), 0.24, z, 0, [19, 1, 19]), "#ffc98a"); } } else arbol(s * borde, z, 0.9);
@@ -272,10 +283,10 @@ const ciudad: Sitio = {
     carriles = [];
     if (!ruedas) {
       const xs = c.vacia ? [-7.4, -3.8, 3.8, 7.4] : [-1, 1].flatMap((s) => [s * (ancho + 4.4), s * (ancho + 8.4)]);
-      for (const x of xs) for (const z1 of [c.vacia ? 48 : 110, 20, c.z0 - 10]) if (c.vacia || libre(x, -260, z1)) { carriles.push({ x, s: x < 0 ? 1 : -1, z0: -330, z1 }); break; }
+      for (const x of xs) for (const z1 of [c.vacia ? 48 : cruza ?? 110, 20, c.z0 - 10]) if (c.vacia || libre(x, -260, z1)) { carriles.push({ x, s: x < 0 ? 1 : -1, z0: -330, z1 }); break; }
     }
     aceras = [];
-    if (!cuenta.has("persona")) for (const s of [-1, 1]) { const x = s * (ancho + (plaza ? CALLE + 2 : 5)); for (const z1 of [60, 20, c.z0 - 6]) if (c.vacia || libre(x, -60, z1)) { aceras.push({ x, z0: -130, z1 }); break; } }
+    if (!cuenta.has("persona") && cruza === undefined) for (const s of [-1, 1]) { const x = s * (ancho + (plaza ? CALLE + 2 : 5)); for (const z1 of [60, 20, c.z0 - 6]) if (c.vacia || libre(x, -60, z1)) { aceras.push({ x, z0: -130, z1 }); break; } }
   },
   mueve(m, e, t) {
     for (let i = 0; i < 54 && carriles.length; i++) {
@@ -331,6 +342,7 @@ const campo: Sitio = {
       const cerca = Math.hypot(x, z) < 170 && z > -140;
       suma(m.g[cerca ? `arbol${k % 2}` : `bosque${k % 3}`], mat(x, lomas(x, z) - 0.3, z, k, [s, s * (0.9 + azar(k, 17) * 0.3), s]), de(VERDES, azar(k, 15)));
     };
+    if (e.tarima && !e.tarima.poca) { m.g.carretera.pinta(0, "#6b4a2a"); m.g.carretera.pon(0, mat(0, 0.06, e.tarima.z + e.tarima.l / 2 + 20, 0, [32, 1, 35])); }
     // las siembras, en cuadros, con árboles y cercas en sus lindes
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) for (let j = 0; j < 9; j++) {
       const [w, l] = [44, 62];

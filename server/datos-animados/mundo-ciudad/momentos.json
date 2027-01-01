@@ -60,6 +60,7 @@
       "forma": "cifra",
       "tabla": "costo",
       "fila": "gasolina",
+      "con": "gasolinera",
       "titulo": "Lo que se va en gasolina"
     },
     {

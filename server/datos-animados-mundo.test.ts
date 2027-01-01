@@ -191,7 +191,7 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
           for (const q of e.cosas.filter((q) => q.contada && q.anda === undefined && !q.v)) {
             const p = proyecta(e.cam, [q.x, q.y + MEDIDAS[q.que].h / 2, q.z], W / H)
             assert.ok(
-              p.lejos > 0 && dentro([p.x * W, p.y * H, 0, 0], zona, 6),
+              p.lejos > 0 && dentro([p.x * W, p.y * H, 0, 0], toma.marco as Caja, 6),
               `${donde}, cuadro ${f}: algo que se cuenta no se ve entero`
             )
           }
@@ -211,6 +211,47 @@ test('lo que se lee no se sale, no se monta y no queda sobre el sol, en los dos 
 })
 /** Un pelo menos por lado: el sol se mide en cinco momentos de cada plano y entre ellos la cámara se mueve. */
 const encoge = (r: Recuadro, d: number): Recuadro => ({ x0: r.x0 + d, y0: r.y0 + d, x1: r.x1 - d, y1: r.y1 - d })
+
+test('lo que se cuenta se ve grande: la gente, de cuerpo entero; los grupos, parejos; la cifra sola, en su lugar', () => {
+  let solas = 0
+  cadaCaso((que, ed) => {
+    const plan = planDe(ed)
+    const [W, H] = [ed.ancho, ed.alto]
+    for (const [k, toma] of (ed.mundo.tomas as Toma[]).entries()) {
+      const donde = `${que}, momento ${k + 1}`
+      for (const p of toma.planos.filter((p) => p.tipo !== 'cerca')) {
+        const f = Math.max(p.f0 + 12, (toma.cuenta?.[1] ?? toma.f0) + 20)
+        if (f >= toma.f1) continue
+        const e = plan.en(f)
+        if (toma.con === 'parada') {
+          const q = e.cosas[0]
+          const [pie, cabeza] = [0, 1.8].map((y) => proyecta(e.cam, [q.x, q.y + y, q.z], W / H).y)
+          assert.ok(pie - cabeza > (H > W ? 0.2 : 0.4), `${donde}: la gente mide ${(pie - cabeza).toFixed(2)} del alto`)
+        }
+        if (toma.forma !== 'cifra') continue
+        const c = cajaDeCifra(e, W / H) as Recuadro
+        assert.ok(c.x1 - c.x0 > (H > W ? 0.6 : 0.4), `${donde}: la cifra no llena su hueco`)
+        if (ed.mundo.lugar === 'puerto') continue
+        solas++
+        assert.ok(
+          e.tarima && e.letras.every((l) => l.y >= (e.tarima?.alto ?? 99)),
+          `${donde}: la cifra va en su tarima`
+        )
+        assert.ok(e.cam.pos[1] < 10, `${donde}: se mira desde ${e.cam.pos[1].toFixed(0)} m: el lugar no se ve`)
+      }
+      if (toma.forma !== 'grupos' && toma.forma !== 'escala') continue
+      const e = plan.en(toma.f1 - 1)
+      const frentes = toma.bloques.map((_, i) =>
+        Math.max(...e.cosas.filter((c) => c.bloque === i).map((c) => c.z + MEDIDAS[c.que].l / 2))
+      )
+      assert.ok(
+        Math.max(...frentes) - Math.min(...frentes) < 1.5,
+        `${donde}: los grupos no empiezan parejos: ${frentes}`
+      )
+    }
+  })
+  assert.ok(solas >= 8)
+})
 
 test('lo de cerca enfoca a alguien, aunque la primera fila no esté llena', () => {
   const corros = edicionDePrueba(
@@ -316,6 +357,18 @@ test('--revisa: lo que no se puede contar con honestidad dice cómo arreglarlo',
       (m) => (m.aspecto = 'noche'),
       /forma «multitud»: es del aspecto mundo/
     ],
+    [
+      'una tarima que no va ahí',
+      'mundo-ciudad',
+      (m) => (m.momentos[6].con = 'cosecha'),
+      /`con` es gasolinera, estacion, mercado, dinero, hogar/
+    ],
+    [
+      'una tarima en la bahía',
+      'mundo-puerto',
+      (m) => (m.momentos[5].con = 'dinero'),
+      /flota en la bahía: no lleva `con`/
+    ],
     ['un lugar en otro aspecto', 'frutas', (m) => (m.lugar = 'campo'), /`lugar` es del aspecto mundo/]
   ]
   for (const [que, proyecto, rompe, dice] of casos) {
@@ -331,7 +384,7 @@ test('la escala se lee en pantalla, con «≈» si no sale justa', () => {
       .clips.filter((c: Suelto) => c.html.includes('da-escala'))
       .map((c: Suelto) => c.html.replace(/<[^>]+>/g, ''))
   assert.deepEqual(linea(''), ['Cada auto = 1,000', 'Cada auto = 1,000'])
-  const pesos = `doc["momentos"][6] = {**doc["momentos"][6], "forma": "multitud", "objeto": "billete", "cada": 200}`
+  const pesos = `doc["momentos"][6] = {**doc["momentos"][6], "forma": "multitud", "objeto": "billete", "cada": 200}; doc["momentos"][6].pop("con")`
   assert.ok(linea(pesos).includes('Cada billete = $200'))
   const casi = linea(pesos.replace('200', '90'))
   assert.ok(casi.includes('Cada billete ≈ $90'), casi.join(' | '))
@@ -345,6 +398,17 @@ test('los demás aspectos siguen como estaban: con su pie, sus cambios y sin nad
     assert.ok(!('mundo' in ed) && !('mundo' in ed.portada))
     assert.ok(ed.pie > 0 && ed.cortes.length > 2)
   }
+})
+
+test('un título que llena su renglón en «vivo» cabe aunque la letra abra sus parejas', () => {
+  const titulos = (aspecto: string): string[] =>
+    edicionDePrueba('bicicletas', 'horizontal', `doc["aspecto"] = "${aspecto}"`).clips.flatMap((c: Suelto) =>
+      c.html.includes('da-titulo') ? [c.html] : []
+    )
+  const ancho = (l: string[], t: string) => Number(/width:(\d+)px/.exec(l.find((h) => h.includes(t)) ?? '')?.[1])
+  // «hizo enorme» mide 499 px letra por letra y 502 como lo dibuja el navegador: en 500 bajaba «enorme» a otro renglón.
+  assert.equal(ancho(titulos('vivo'), 'se hizo enorme'), 504)
+  assert.equal(ancho(titulos('noche'), 'se hizo enorme'), 500)
 })
 
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')

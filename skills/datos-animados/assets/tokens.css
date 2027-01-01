@@ -95,11 +95,11 @@
    mar o una ventana encendida. */
 .da-escena, .da-escena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Una sombra suave donde van los textos: arriba en vertical, a la izquierda en horizontal. */
-.da-escena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(10, 14, 24, .62), rgba(10, 14, 24, .46) 23%, transparent 38%); }
-.da-ancha::after { background: linear-gradient(90deg, rgba(10, 14, 24, .66), rgba(10, 14, 24, .4) 24%, transparent 40%); }
+.da-escena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(8, 26, 60, .34), rgba(8, 26, 60, .2) 20%, transparent 36%); }
+.da-ancha::after { background: linear-gradient(90deg, rgba(9, 20, 42, .46), rgba(9, 20, 42, .28) 24%, transparent 40%); }
 .da-velada canvas { filter: blur(9px) brightness(.62); transform: scale(1.03); }
 .da-velada::after { background: rgba(12, 17, 30, .6); }
-.da-marco[data-aspecto="mundo"] :is(.da-titulo, .da-tarjeta-1, .da-tarjeta-2, .da-unidad, .da-nota, .da-escala, .da-portada) { color: var(--tinta); text-shadow: 0 2px 0 #10131c, 0 0 14px rgba(10, 13, 22, .75), 0 6px 30px rgba(10, 13, 22, .7); }
+.da-marco[data-aspecto="mundo"] :is(.da-titulo, .da-tarjeta-1, .da-tarjeta-2, .da-unidad, .da-nota, .da-escala, .da-portada) { color: var(--tinta); text-shadow: 0 2px 0 #10131c, 0 0 5px rgba(10, 13, 22, .9), 0 0 16px rgba(10, 13, 22, .7), 0 5px 34px rgba(10, 13, 22, .6); }
 .da-marco[data-aspecto="mundo"] .da-unidad { color: var(--tinta2); }
 .da-escala { position: absolute; line-height: 1.2; }
 .da-marco[data-aspecto="mundo"] :is(.da-escala, .da-fuente) { box-sizing: border-box; }
