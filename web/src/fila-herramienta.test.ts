@@ -336,3 +336,10 @@ test('un hilo de 5.000 eventos no baja ningún video hasta que se ve', { skip },
   assert.equal(await p.locator('video[autoplay]').count(), 0)
   await p.context().close()
 })
+
+test('un archivo de datos no sale crudo en la fila: se dice cuál es, no lo que lleva', () => {
+  const campos = camposDe('Write', { file_path: '/p/momentos.json', content: '{\n  "formato": "vertical"' }, '/p')
+  assert.ok(campos.length)
+  assert.doesNotMatch(JSON.stringify(campos.map((c) => c.valor)), /formato/)
+  assert.match(JSON.stringify(camposDe('Write', { content: '[Nota] Hola' })), /Hola/)
+})

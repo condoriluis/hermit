@@ -177,11 +177,11 @@ export const es = {
     noSeGuardo: 'No se guardó · Ver',
     error: 'Error · Reintentar',
     errorAyuda: 'Error al autoguardar · clic para reintentar',
-    guardandoAyuda: 'Guardando recortes.json automáticamente…',
+    guardandoAyuda: 'Guardando tus cambios…',
     pendiente: 'Sin guardar',
     pendienteAyuda: 'Cambios pendientes de autoguardado (clic para guardar ya)',
     listo: 'Guardado',
-    listoAyuda: 'Todos los cambios guardados en recortes.json'
+    listoAyuda: 'Todos los cambios están guardados'
   },
   // guardado.ts. `video` es el nombre de su carpeta o de su archivo
   tambienCambio: 'Esto también cambió mientras editabas',

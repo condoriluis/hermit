@@ -10,6 +10,9 @@ import { Ampliada, imageUrl } from './Images'
 import { useDeEventos, useEscritos } from './eventos'
 import { useIdioma, useTextos } from './idioma'
 import { buildTimeline } from './items'
+import { enteros, leerJson, nombreDeTexto, VECINOS, type Vecinos } from './legible.ts'
+import { Datos } from './DatosLegibles.tsx'
+import { textos } from './textos/index.ts'
 import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
 import './Etapas.css'
@@ -129,6 +132,9 @@ function loEntregado(etapas: Avance['etapas'], i: number, events: AgentEvent[]):
   return sent?.text.match(file)?.[0] ?? ''
 }
 
+/** Un archivo que el agente aún escribe: lo que lleva y su ruta en la carpeta del video. */
+type Borrador = { text: string; ruta: string }
+
 /**
  * Lo que el agente está escribiendo (con `Write` o con un heredoc en la consola), por etapa: va a la que enseña ese
  * archivo, hasta que el archivo de verdad lo alcanza. Una ruta relativa es de la carpeta del video, o de la de su card si
@@ -145,7 +151,7 @@ export function useEscribiendo(sessionId: string, etapas: Avance['etapas'], carp
   ).split('\n')
   const folder = carpeta.replaceAll('\\', '/').toLowerCase() + '/'
   const nombre = folder.split('/').at(-2) + '/'
-  const writing = etapas.map(() => undefined as { text: string; json: boolean } | undefined)
+  const writing = etapas.map(() => undefined as Borrador | undefined)
   for (const d of escritos) {
     const path = d.path.replaceAll('\\', '/')
     const relativa = !/^([a-z]:)?\/|^~/i.test(path)
@@ -155,7 +161,7 @@ export function useEscribiendo(sessionId: string, etapas: Avance['etapas'], carp
     if (!ruta || fallidas.includes(herramienta(d))) continue
     const i = etapas.findIndex((e) => e.muestra && globRegex(e.muestra).test(ruta))
     if (i < 0 || etapas[i].archivos.some((a) => a.ruta === ruta && a.t >= d.at)) continue
-    writing[i] = { text: d.text, json: /\.json$/i.test(ruta) }
+    writing[i] = { text: d.text, ruta }
   }
   return writing
 }
@@ -223,7 +229,7 @@ export function EtapaCuerpo({
   p: Pasos
   i: number
   /** Lo que el agente está escribiendo en ella (`useEscribiendo`). */
-  writing?: { text: string; json: boolean }
+  writing?: Borrador
 }) {
   const t = useTextos('estudio')
   const etapa = p.etapas[i]
@@ -237,7 +243,7 @@ export function EtapaCuerpo({
         </span>
       </div>
       <EtapaEspera sessionId={sessionId} p={p} i={i} />
-      <Muestra sessionId={sessionId} archivos={etapa.archivos} writing={writing} copiar={etapa.copiar} />
+      <Muestra sessionId={sessionId} etapa={etapa} etapas={p.etapas} writing={writing} />
       {!etapa.archivos.length && !etapa.espera && writing === undefined && (
         <div className="muted small">{etapa.hecha ? t.hecha : t.nadaQueVer}</div>
       )}
@@ -408,6 +414,70 @@ function globRegex(glob: string): RegExp {
   return new RegExp(`^${body}$`, 'i')
 }
 
+/** Lo que ya se escribió para leerse. Lo demás son datos (`legible.ts`) o código, que nunca se enseñan tal cual. */
+const ES_PROSA = /\.(md|markdown|txt|srt|vtt)$/i
+const ES_JSON = /\.json$/i
+
+type Archivo = Avance['etapas'][number]['archivos'][number]
+
+/**
+ * Los textos de una etapa. El prompt de la imagen va bajo ella, y de un archivo de datos con su gemelo en `.md`
+ * (`momentos.md`, que sus scripts sacan de `momentos.json` para el agente) basta uno.
+ */
+const GEMELOS = /(^|\/)(momentos|montaje|plan|citas)\.md$/i
+const textosDe = (archivos: Archivo[]) =>
+  archivos.filter(
+    ({ ruta }) =>
+      kind(ruta) === 'texto' &&
+      !ruta.endsWith('imagen-prompt.md') &&
+      !(GEMELOS.test(ruta) && archivos.some((a) => a.ruta === ruta.replace(/md$/i, 'json')))
+  )
+
+/** Cómo se llama cada texto en su pestaña, sin repetir nombre. */
+function nombresDeTextos(archivos: Archivo[]): string[] {
+  const t = textos('legible')
+  const nombres = archivos.map((a, n) => nombreDeTexto(a.ruta) ?? t.texto(n + 1))
+  return nombres.map((x, n) =>
+    nombres.indexOf(x) === n ? x : `${x} ${nombres.slice(0, n + 1).filter((y) => y === x).length}`
+  )
+}
+
+const SIN_VECINOS: Vecinos = {}
+
+/**
+ * Los archivos que dicen cómo se llama cada id y de dónde sale cada hecho (`VECINOS`), de esta etapa o de otra. `null`
+ * mientras se leen por primera vez: así las escenas no salen primero sin sus nombres.
+ */
+function useVecinos(sessionId: string, etapas: Avance['etapas'], ruta: string): Vecinos | null {
+  const rutas = new Map<string, string>()
+  if (ES_JSON.test(ruta))
+    for (const a of etapas.flatMap((e) => e.archivos)) {
+      const base = a.ruta.split('/').pop() ?? ''
+      if (a.ruta !== ruta && VECINOS.includes(base))
+        rutas.set(base, urlSesion(sessionId, a.ruta, { t: Math.round(a.t) }))
+    }
+  const clave = JSON.stringify([...rutas])
+  const [leidos, setLeidos] = useState<{ clave: string; datos: Vecinos } | null>(null)
+  useEffect(() => {
+    const pedidos = JSON.parse(clave) as [string, string][]
+    if (!pedidos.length) return
+    let vivo = true
+    Promise.all(
+      pedidos.map(([base, url]) =>
+        leerTexto(url).then(
+          (texto) => [base, ES_JSON.test(base) ? leerJson(texto) : texto] as const,
+          // Sin él se lee igual, con menos nombres.
+          () => [base, undefined] as const
+        )
+      )
+    ).then((datos) => vivo && setLeidos({ clave, datos: Object.fromEntries(datos) }))
+    return () => {
+      vivo = false
+    }
+  }, [clave])
+  return rutas.size ? (leidos?.datos ?? null) : SIN_VECINOS
+}
+
 /** Los audios que se aceptan como voz: los de un celular o una grabadora. */
 const AUDIO = /\.(wav|m4a|mp3|aac|ogg|oga|opus|flac|wma|amr|3gp)$/i
 
@@ -436,16 +506,18 @@ async function leerTexto(url: string): Promise<string> {
 /** Lo que dejó una etapa, según el tipo de archivo. Lo nuevo entra con un fundido. `writing` es el texto que se está escribiendo. */
 function Muestra({
   sessionId,
-  archivos,
-  writing,
-  copiar
+  etapa,
+  etapas,
+  writing
 }: {
   sessionId: string
-  archivos: Avance['etapas'][number]['archivos']
-  writing?: { text: string; json: boolean }
-  copiar?: boolean
+  etapa: Avance['etapas'][number]
+  etapas: Avance['etapas']
+  writing?: Borrador
 }) {
   const t = useTextos('estudio')
+  const { archivos, copiar } = etapa
+  const nombre = (n: number, de: number) => (de > 1 ? `${rotuloDe(etapa)} ${n + 1}` : rotuloDe(etapa))
   const src = (a: { ruta: string; t: number }) => urlSesion(sessionId, a.ruta, { t: Math.round(a.t) })
   const images = archivos.filter((a) => kind(a.ruta) === 'imagen')
   const videos = archivos.filter((a) => kind(a.ruta) === 'video')
@@ -467,30 +539,35 @@ function Muestra({
       alive = false
     }
   }, [promptUrl])
-  // Los textos de la etapa: el legible (.md) por defecto; si hay más de uno, arriba sale para cambiar (p. ej. el
-  // `articulo.json` del blog, que se ve formateado). Excluimos imagen-prompt.md.
   const [elegido, setElegido] = useState('')
   const [grande, setGrande] = useState('')
-  const textos = archivos.filter((a) => kind(a.ruta) === 'texto' && !a.ruta.endsWith('imagen-prompt.md'))
+  // Por defecto, el que da la etapa por hecha; y antes el que ya es prosa (.md) que el de datos.
+  const leibles = textosDe(archivos)
+  const listos = etapa.listo ? leibles.filter((a) => globRegex(etapa.listo).test(a.ruta)) : []
+  const deFabrica = listos.length ? listos : leibles
   const text =
-    textos.find((a) => a.ruta === elegido) ?? textos.filter((a) => !/\.json$/i.test(a.ruta)).at(-1) ?? textos.at(-1)
+    leibles.find((a) => a.ruta === elegido) ?? deFabrica.filter((a) => !ES_JSON.test(a.ruta)).at(-1) ?? deFabrica.at(-1)
+  const vecinos = useVecinos(sessionId, etapas, writing?.ruta ?? text?.ruta ?? '')
+  // Lo último que se vio escribir sigue en su sitio mientras se lee el archivo de verdad: la pantalla no parpadea.
+  const escrito = useRef<Borrador | undefined>(undefined)
+  if (writing) escrito.current = writing
   return (
     <>
       {writing !== undefined ? (
-        <Escribiendo text={writing.text} esJson={writing.json} />
+        <Escribiendo borrador={writing} sessionId={sessionId} vecinos={vecinos} />
       ) : (
         text && (
           <>
-            {textos.length > 1 && (
+            {leibles.length > 1 && (
               <div className="etapa-textos" role="group" aria-label={t.queTexto}>
-                {textos.map((a) => {
-                  const nombre = a.ruta.split('/').pop() ?? a.ruta
+                {nombresDeTextos(leibles).map((nombre, n) => {
+                  const { ruta } = leibles[n]
                   return (
                     <button
-                      key={a.ruta}
-                      className={text?.ruta === a.ruta ? 'on' : ''}
-                      aria-pressed={text?.ruta === a.ruta}
-                      onClick={() => setElegido(a.ruta)}
+                      key={ruta}
+                      className={text.ruta === ruta ? 'on' : ''}
+                      aria-pressed={text.ruta === ruta}
+                      onClick={() => setElegido(ruta)}
                     >
                       {nombre}
                     </button>
@@ -498,7 +575,15 @@ function Muestra({
                 })}
               </div>
             )}
-            <Texto url={src(text)} esJson={/\.json$/i.test(text.ruta)} copiar={copiar} />
+            <Texto
+              key={text.ruta}
+              url={src(text)}
+              ruta={text.ruta}
+              sessionId={sessionId}
+              vecinos={vecinos}
+              inicial={escrito.current?.ruta === text.ruta ? escrito.current.text : ''}
+              copiar={copiar}
+            />
           </>
         )
       )}
@@ -518,23 +603,42 @@ function Muestra({
       )}
       {videos.length > 0 && (
         <div className={`etapa-rejilla c${Math.min(videos.length, 3)}`}>
-          {videos.map((v) => (
-            <video key={v.ruta} className="etapa-nuevo" src={src(v)} controls preload="metadata" title={v.ruta} />
+          {videos.map((v, n) => (
+            <video
+              key={v.ruta}
+              className="etapa-nuevo"
+              src={src(v)}
+              controls
+              preload="metadata"
+              title={nombre(n, videos.length)}
+            />
           ))}
         </div>
       )}
-      {audios.map((a) => (
-        <audio key={a.ruta} className="etapa-nuevo" src={src(a)} controls preload="metadata" title={a.ruta} />
+      {audios.map((a, n) => (
+        <audio
+          key={a.ruta}
+          className="etapa-nuevo"
+          src={src(a)}
+          controls
+          preload="metadata"
+          title={nombre(n, audios.length)}
+        />
       ))}
       {images.length > 0 && (
         <div className={`etapa-rejilla c${images.length <= 2 ? 1 : images.length <= 10 ? 2 : 3}`}>
-          {images.map((i) => (
+          {images.map((i, n) => (
             // En rejilla va la miniatura: decenas de capturas enteras traban el estudio. El clic la abre en la app.
-            <button key={i.ruta} className="etapa-img" onClick={() => setGrande(i.ruta)} title={i.ruta}>
+            <button
+              key={i.ruta}
+              className="etapa-img"
+              onClick={() => setGrande(i.ruta)}
+              title={nombre(n, images.length)}
+            >
               <img
                 className="etapa-nuevo"
                 src={images.length > 2 ? `${src(i)}&mini` : src(i)}
-                alt={i.ruta}
+                alt={nombre(n, images.length)}
                 loading="lazy"
                 decoding="async"
               />
@@ -552,7 +656,10 @@ function Muestra({
         <Ampliada onCerrar={() => setGrande('')}>
           <img
             src={src({ ruta: grande, t: archivos.find((a) => a.ruta === grande)?.t ?? 0 })}
-            alt={grande}
+            alt={nombre(
+              images.findIndex((i) => i.ruta === grande),
+              images.length
+            )}
             onClick={(e) => e.stopPropagation()}
           />
         </Ampliada>
@@ -565,13 +672,28 @@ function Muestra({
  * Un texto de la etapa. Si se lee en voz alta (`copiar`), «Copiar» nace arriba a la derecha, acompaña la lectura
  * mientras bajas y copia el texto entero. No se parte en el primer `##`: en El Diff, antes va la intro, que también se lee.
  */
-function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?: boolean }) {
+function Texto({
+  url,
+  ruta,
+  sessionId,
+  vecinos,
+  inicial,
+  copiar
+}: {
+  url: string
+  ruta: string
+  sessionId: string
+  vecinos: Vecinos | null
+  /** Lo que se vio escribir, hasta que llega el archivo. */
+  inicial: string
+  copiar?: boolean
+}) {
   const t = useTextos('estudio')
   const base = useTextos('base')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(inicial)
   const [fallo, setFallo] = useState(false)
   const [copied, setCopied] = useState(false)
-  const body = useMemo(() => markdown(text), [text])
+  const body = useMemo(() => (ES_PROSA.test(ruta) ? markdown(text) : ''), [text, ruta])
   useEffect(() => {
     let alive = true
     leerTexto(url).then(
@@ -589,16 +711,8 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
     })
   }
   if (fallo) return <div className="bad small">{t.textoIlegible}</div>
-  // Un JSON se ve formateado, no como Markdown: es datos para la API, y así se revisa de un vistazo.
-  if (esJson) {
-    let bonito = text
-    try {
-      bonito = JSON.stringify(JSON.parse(text), null, 2)
-    } catch {
-      // Si no parsea (se está escribiendo a medias), se muestra tal cual.
-    }
-    return <pre className="etapa-json">{bonito}</pre>
-  }
+  // Los datos se cuentan (`legible.ts`) y el código no se enseña: quien lo mira no programa.
+  if (!ES_PROSA.test(ruta)) return text && vecinos && <Datos {...{ text, ruta, sessionId, vecinos }} />
   if (!copiar || !text) return <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: body }} />
   return (
     <div className="etapa-lectura">
@@ -630,8 +744,19 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
 }
 
 /** Un texto que crece mientras el agente lo escribe. Si lo estabas siguiendo, la fase del estudio baja con él. */
-function Escribiendo({ text, esJson }: { text: string; esJson?: boolean }) {
-  const html = useMemo(() => markdown(text), [text])
+function Escribiendo({
+  borrador: { text, ruta },
+  sessionId,
+  vecinos
+}: {
+  borrador: Borrador
+  sessionId: string
+  vecinos: Vecinos | null
+}) {
+  const prosa = ES_PROSA.test(ruta)
+  // De un archivo de datos solo cuenta lo que ya está entero: la pantalla cambia cuando se completa otra escena.
+  const visto = useMemo(() => (prosa ? text : ES_JSON.test(ruta) ? enteros(text) : ''), [text, ruta, prosa])
+  const html = useMemo(() => (prosa ? markdown(visto) : ''), [visto, prosa])
   const cursor = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const el = cursor.current
@@ -639,20 +764,14 @@ function Escribiendo({ text, esJson }: { text: string; esJson?: boolean }) {
     if (!el || !box) return
     const below = el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom
     if (below > 0 && below < 240) box.scrollTop += below + 24
-  }, [html])
-  // Un JSON en marcha se ve formateado en cuanto parsea; mientras está incompleto, tal cual llega.
-  if (esJson) {
-    let bonito = text
-    try {
-      bonito = JSON.stringify(JSON.parse(text), null, 2)
-    } catch {
-      // A medias: se muestra crudo hasta que cierre.
-    }
-    return <pre className="etapa-json">{bonito}</pre>
-  }
+  }, [visto])
   return (
     <div>
-      <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: html }} />
+      {prosa ? (
+        <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <Datos text={visto} ruta={ruta} sessionId={sessionId} vecinos={vecinos ?? SIN_VECINOS} escribiendo />
+      )}
       <span ref={cursor} className="etapa-cursor" />
     </div>
   )
