@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { urlSesion } from './archivos'
 import { useTextos } from './idioma'
 import {
+  DIBUJOS,
   type Ficha,
   type Fuente,
   leerJson,
@@ -23,12 +24,15 @@ export function Datos({
   ruta,
   sessionId,
   vecinos,
+  dibujados = SIN_DIBUJOS,
   escribiendo
 }: {
   text: string
   ruta: string
   sessionId: string
   vecinos: Vecinos
+  /** Los dibujos que se sabe que hay, por su ruta, con su hora: se ve el último. */
+  dibujados?: Record<string, number>
   escribiendo?: boolean
 }) {
   const t = useTextos('legible')
@@ -52,7 +56,7 @@ export function Datos({
             </header>
           )}
           {leido.secciones.map((s, n) => (
-            <Parte key={n} s={s} sessionId={sessionId} entra={escribiendo} />
+            <Parte key={n} s={s} sessionId={sessionId} dibujados={dibujados} entra={escribiendo} />
           ))}
         </>
       ) : (
@@ -71,7 +75,17 @@ const loQuePrepara = (ruta: string) =>
         ? 'texto'
         : 'escenas'
 
-const Parte = memo(function Parte({ s, sessionId, entra }: { s: Seccion; sessionId: string; entra?: boolean }) {
+const Parte = memo(function Parte({
+  s,
+  sessionId,
+  dibujados,
+  entra
+}: {
+  s: Seccion
+  sessionId: string
+  dibujados: Record<string, number>
+  entra?: boolean
+}) {
   const Lista = s.numeradas ? 'ol' : 'ul'
   const html = useMemo(() => (s.texto ? markdown(s.texto) : ''), [s.texto])
   return (
@@ -82,7 +96,7 @@ const Parte = memo(function Parte({ s, sessionId, entra }: { s: Seccion; session
           {s.fichas.map((f, n) => (
             <li key={n} className={entra ? 'etapa-nuevo' : ''}>
               {s.numeradas && <span className="legible-numero">{n + 1}</span>}
-              <UnaFicha f={f} sessionId={sessionId} />
+              <UnaFicha f={f} sessionId={sessionId} dibujados={dibujados} />
             </li>
           ))}
         </Lista>
@@ -96,7 +110,7 @@ const Parte = memo(function Parte({ s, sessionId, entra }: { s: Seccion; session
   )
 })
 
-function UnaFicha({ f, sessionId }: { f: Ficha; sessionId: string }) {
+function UnaFicha({ f, sessionId, dibujados }: { f: Ficha; sessionId: string; dibujados: Record<string, number> }) {
   const t = useTextos('legible')
   return (
     <div className="legible-ficha">
@@ -126,6 +140,9 @@ function UnaFicha({ f, sessionId }: { f: Ficha; sessionId: string }) {
             <Foto key={ruta} src={`${urlSesion(sessionId, ruta)}&mini`} alt={t.imagenDe(f.titulo ?? f.tipo ?? '')} />
           ))}
         </div>
+      )}
+      {!!f.dibujos?.length && (
+        <LosDibujos nombres={f.dibujos} {...{ sessionId, dibujados }} alt={f.titulo ?? f.tipo ?? ''} />
       )}
     </div>
   )
@@ -163,6 +180,53 @@ function UnaLinea({ l }: { l: Linea }) {
 function Foto({ src, alt }: { src: string; alt: string }) {
   const [falla, setFalla] = useState(false)
   return falla ? null : <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFalla(true)} />
+}
+
+const SIN_DIBUJOS: Record<string, number> = {}
+const EXTENSIONES = ['png', 'jpg', 'jpeg', 'webp']
+/** Cuántos se ven de una escena: más no dicen más. */
+const A_LA_MANO = 4
+
+/**
+ * Los dibujos de una escena, en pequeño. Su archivo puede ser de varias clases: si no se sabe de cuál (`dibujados`), se
+ * prueba cada una. Los que aún no están se dicen juntos, sin dejar una imagen rota.
+ */
+function LosDibujos({
+  nombres,
+  sessionId,
+  dibujados,
+  alt
+}: {
+  nombres: string[]
+  sessionId: string
+  dibujados: Record<string, number>
+  alt: string
+}) {
+  const t = useTextos('legible')
+  const [fallos, setFallos] = useState<Record<string, number>>({})
+  const hay = nombres.flatMap((nombre) => {
+    const rutas = EXTENSIONES.map((ext) => `${DIBUJOS}${nombre}.${ext}`)
+    const sabida = rutas.find((r) => Object.hasOwn(dibujados, r))
+    if (sabida) return [{ nombre, src: urlSesion(sessionId, sabida, { t: dibujados[sabida] }) }]
+    const ruta = rutas[fallos[nombre] ?? 0]
+    return ruta ? [{ nombre, src: urlSesion(sessionId, ruta) }] : []
+  })
+  const faltan = nombres.length - hay.length
+  return (
+    <div className="legible-fotos dibujos">
+      {hay.slice(0, A_LA_MANO).map(({ nombre, src }) => (
+        <img
+          key={nombre}
+          src={`${src}&mini`}
+          alt={t.imagenDe(alt)}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFallos((f) => ({ ...f, [nombre]: (f[nombre] ?? 0) + 1 }))}
+        />
+      ))}
+      {faltan > 0 && <p className="legible-falta">{t.faltaDibujo(faltan)}</p>}
+    </div>
+  )
 }
 
 function Fuentes({ fuentes, enlace }: { fuentes: Fuente[]; enlace?: boolean }) {

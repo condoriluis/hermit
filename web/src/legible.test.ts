@@ -6,7 +6,7 @@ import { ponerIdioma } from '../../shared/idioma.ts'
 import type { Card } from '../../shared/types'
 import type { Pasos } from './Etapas'
 import { enteros, legible, leerJson, nombreDeTexto } from './legible.ts'
-import { claves, EJEMPLOS } from './legible-de-prueba.ts'
+import { claves, DIBUJADA, EJEMPLOS, PEDIDOS } from './legible-de-prueba.ts'
 import { componentes } from './react-de-prueba'
 import { textos } from './textos/index.ts'
 
@@ -308,4 +308,105 @@ test('una tabla de muchos años empieza por unos pocos, del primero al último',
   const anos = v.nodos.filter((n) => n.type === 'th' && n.props.scope === 'col').map((n) => String(n.props.children))
   assert.deepEqual(anos.slice(0, 6), ['Nombre', '2000', '2006', '2012', '2018', '2024'])
   assert.match(v.texto, /Ver todos los años/)
+})
+
+test('el enlace de una fuente llega entero aunque lleve paréntesis', () => {
+  const casos: [string, string, string][] = [
+    [
+      'Wikipedia, Yelcho (1906 tug) — https://x.org/wiki/Yelcho_(1906_tug)',
+      'https://x.org/wiki/Yelcho_(1906_tug)',
+      'Wikipedia, Yelcho (1906 tug)'
+    ],
+    ['[Yelcho](https://x.org/wiki/Yelcho_(1906_tug)).', 'https://x.org/wiki/Yelcho_(1906_tug)', 'Yelcho'],
+    ['Archivo Naval (https://x.org/a/b), 1916', 'https://x.org/a/b', 'Archivo Naval'],
+    ['Diario <https://x.org/a>.', 'https://x.org/a', 'Diario']
+  ]
+  for (const [fuente, url, nombre] of casos) {
+    const v = legible(
+      { momentos: [{ palabra: 'Hola', hecho: 'H1' }] },
+      { 'investigacion.md': `## H1 · x\n- Fuente: ${fuente}\n` }
+    )
+    const [f] = v!.secciones[0].fichas![0].fuentes
+    assert.equal(f.url, url)
+    assert.ok(f.nombre.startsWith(nombre), f.nombre)
+  }
+})
+
+const INVESTIGACION = '## H1 · El faro\n- Fuente: Archivo del faro — https://x.org/Faro_(Galicia)\n'
+const FALTA = (v: { nodos: { props: Record<string, unknown> }[] }) =>
+  v.nodos.filter((n) => n.props.className === 'legible-falta').map((n) => n.props.children)
+
+test('una escena dibujada dice su plano, lo que se lee, la cámara, el aire y el ánimo', () => {
+  const [a, b] = legible(DIBUJADA, { 'investigacion.md': INVESTIGACION })!.secciones[0].fichas!
+  assert.deepEqual([a.tipo, b.tipo], ['Plano general', 'Primer plano'])
+  assert.deepEqual(Object.fromEntries(a.lineas.map((l) => [l.etiqueta, l.valor])), {
+    'En pantalla': [
+      '¡Nadie apagó la luz!',
+      '25 agosto 1916',
+      `De 0 a ${(25000).toLocaleString('es-419')} libras`,
+      'Un reloj: 30 min'
+    ],
+    Cámara: 'Se acerca',
+    'En el aire': ['Lluvia', 'Aves'],
+    Ánimo: 'Nocturno'
+  })
+  assert.deepEqual(a.dibujos, ['1-costa-fondo', 'faro', 'ola-frente'])
+  assert.deepEqual(b.dibujos, ['2-sala-fondo'])
+  assert.equal(a.fuentes[0].url, 'https://x.org/Faro_(Galicia)')
+  ponerIdioma('en')
+  assert.equal(legible(DIBUJADA)!.secciones[0].fichas![0].tipo, 'Wide shot')
+  // Lo mismo con otra escena delante, o con un plano dicho con una frase; una palabra que no se conoce no sale.
+  ponerIdioma('es-419')
+  const de = (m: object) => legible({ momentos: [{ palabra: 'Hola', ...m }] })!.secciones[0].fichas![0]
+  assert.deepEqual(de({ cifra: 3, plano: 'medio' }).lineas, [{ etiqueta: 'Plano', valor: 'Plano medio' }])
+  assert.deepEqual(de({ plano: 'desde lo alto del puente' }).lineas, [
+    { etiqueta: 'Plano', valor: 'desde lo alto del puente' }
+  ])
+  assert.deepEqual(de({ plano: 'zzz', camara: { x: 1 }, clima: 'xyz', fondo: 'azul' }).lineas, [])
+  // Un nombre que se sale de la carpeta no es un dibujo.
+  assert.deepEqual(de({ fondo: '../../clave', capas: [{ dibujo: 'a/b' }, { dibujo: 'https://x.org/a' }] }).dibujos, [])
+})
+
+test('los dibujos de una escena se ven en cuanto están, y los que faltan se dicen sin dejar un hueco roto', async (t) => {
+  const momentos = JSON.stringify(DIBUJADA)
+  const hay = { 'fuentes/dibujos/faro.webp': '', 'fuentes/dibujos/1-costa-fondo.jpg': '' }
+  const v = await abrir(t, { 'momentos.json': momentos, ...hay }, 'momentos.json')
+  const imagenes = v.nodos.filter((n) => n.type === 'img')
+  const rutas = imagenes.map((n) => new URL(String(n.props.src), 'http://h').searchParams.get('ruta'))
+  // De los que están se sabe la extensión; los demás se prueban.
+  assert.deepEqual(rutas.slice(0, 3), [
+    'fuentes/dibujos/1-costa-fondo.jpg',
+    'fuentes/dibujos/faro.webp',
+    'fuentes/dibujos/ola-frente.png'
+  ])
+  assert.match(String(imagenes[0].props.src), /[?&]t=1(&|$)/)
+  assert.doesNotMatch(v.atributos, /faro\.webp|costa-fondo/)
+  assert.deepEqual(FALTA(v), [])
+})
+
+test('un dibujo que no está con ninguna extensión dice «Falta el dibujo»', async (t) => {
+  const { montar, jsx, Datos } = await componentes<{ Datos: unknown }>(`export { Datos } from './DatosLegibles'`, /^$/)
+  const p = montar(jsx(Datos, { text: JSON.stringify(DIBUJADA), ruta: 'momentos.json', sessionId: 's', vecinos: {} }))
+  t.after(p.quitar)
+  let v = await p.ver()
+  for (let i = 0; i < 4; i++) {
+    for (const n of v.nodos) if (n.type === 'img') (n.props.onError as () => void)()
+    v = await p.ver()
+  }
+  assert.equal(v.nodos.filter((n) => n.type === 'img').length, 0)
+  assert.deepEqual(FALTA(v), ['Faltan 3 dibujos', 'Falta el dibujo'])
+})
+
+test('`dibujos.json` dice quién es, cuándo murió y su dibujo, nunca el pedido en inglés', async (t) => {
+  const archivos = { 'dibujos.json': JSON.stringify(PEDIDOS), 'investigacion.md': INVESTIGACION }
+  const v = await abrir(t, archivos, 'dibujos.json')
+  limpio(v, PEDIDOS, 'dibujos.json')
+  assert.match(v.texto, /Farero[\s\S]*Murió en 1935[\s\S]*Archivo del faro[\s\S]*Vecina[\s\S]*Personaje inventado/)
+  assert.match(v.texto, /Fondo[\s\S]*Costa[\s\S]*Por delante[\s\S]*Ola[\s\S]*Faro/)
+  assert.doesNotMatch(v.texto, /sturdy|woman|rocks|wave|lighthouse|rocky|16:9/)
+  assert.ok(v.nodos.some((n) => n.type === 'img' && /2-farero-primer/.test(String(n.props.src))))
+  // A medio escribir, tampoco.
+  const medio = enteros(JSON.stringify(PEDIDOS).slice(0, 120))
+  assert.doesNotMatch(JSON.stringify(legible(leerJson(medio))), /sturdy|rocky/)
+  assert.equal(nombreDeTexto('dibujos.json'), 'Dibujos')
 })

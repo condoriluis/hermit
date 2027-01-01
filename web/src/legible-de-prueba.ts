@@ -9,6 +9,60 @@ const SERVER = join(import.meta.dirname, '..', '..', 'server')
 type Archivos = Record<string, string>
 const json = (x: unknown) => JSON.stringify(x, null, 2)
 
+/** Una historia dibujada: cada escena es un fondo con capas, y los dibujos se piden aparte. */
+export const DIBUJADA = {
+  formato: 'vertical',
+  titulo: 'El faro que nadie apagó',
+  aspecto: 'comic',
+  musica: 'aventura',
+  momentos: [
+    {
+      palabra: 'Aquella noche',
+      hecho: 'H1',
+      plano: 'general',
+      camara: { idea: 'acerca', va: [{ cuando: 'noche', mira: 'faro.luz', acerca: 1.3 }] },
+      fondo: '1-costa-fondo',
+      capas: [
+        { dibujo: 'faro', es: 'objeto', en: [0.5, 0.4], vive: 'quieto' },
+        { dibujo: 'faro#lente', sobre: 'faro.luz' },
+        { dibujo: 'ola-frente' }
+      ],
+      clima: ['lluvia', { tipo: 'aves', en: [0.3, 0.1] }, 'inventado_raro'],
+      animo: { tipo: 'noche', hasta: 'faro', fuerza: 0.9 },
+      entra: { como: 'pagina' },
+      golpes: [{ cuando: 'noche', flash: 'azul' }],
+      letras: [
+        { tipo: 'frase', texto: ['¡Nadie', 'apagó la luz!'], en: [0.5, 0.2] },
+        { tipo: 'fecha', arriba: '25 agosto', texto: '1916' },
+        { tipo: 'cuenta', de: 0, a: 25000, unidad: 'libras', llega: 0.4 },
+        { tipo: 'reloj', minutos: 30 },
+        { tipo: 'aro', en: 'faro.luz' }
+      ]
+    },
+    {
+      palabra: 'El farero',
+      hecho: 'H1',
+      plano: 'primer',
+      camara: 'quieta',
+      fondo: { dibujo: '2-sala-fondo' },
+      capas: []
+    }
+  ]
+}
+export const PEDIDOS = {
+  epoca: '1916',
+  lugar: 'A rocky coast in Galicia',
+  personajes: {
+    farero: { es: 'A sturdy keeper with a thick beard', murio: 1935, hecho: 'H1', referencia: '2-farero-primer' },
+    vecina: { es: 'An anonymous old woman', inventado: true, referencia: '3-vecina' }
+  },
+  dibujos: {
+    '1-costa-fondo': { que: 'Black rocks under heavy teal clouds' },
+    'ola-frente': { que: 'One curling wave' },
+    faro: { que: 'A tall white lighthouse', formato: '16:9', puntos: { luz: [0.5, 0.1] } }
+  }
+}
+
 /** Los textos de un proyecto de prueba de `server/`. */
 function proyecto(...ruta: string[]): Archivos {
   const dir = join(SERVER, ...ruta)
@@ -180,7 +234,11 @@ export const EJEMPLOS: Record<string, Archivos[]> = {
     proyecto('pruebas-crimen', 'larga'),
     { 'escenas.json': json(CRIMEN_ANTIGUO) }
   ],
-  'historia-real': [proyecto('pruebas-historia-real', 'corta'), proyecto('pruebas-historia-real', 'larga')],
+  'historia-real': [
+    proyecto('pruebas-historia-real', 'corta'),
+    proyecto('pruebas-historia-real', 'larga'),
+    { 'momentos.json': json(DIBUJADA), 'dibujos.json': json(PEDIDOS) }
+  ],
   'video-clips': [{ 'cortes.json': json(CLIPS) }],
   'video-politica': [proyecto('pruebas-politica', 'corta'), proyecto('pruebas-politica', 'larga')],
   'video-propio': [proyecto('pruebas-propio', 'valle'), proyecto('pruebas-propio', 'lampara')],
