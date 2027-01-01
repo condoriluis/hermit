@@ -12,7 +12,7 @@ import { LUGARES, lomas, type Sitio } from "./lugares.ts";
 import { montaLetreros, montaTramoya, ponFrente, ponLetrero, ponTramoya, TINTAS } from "./tramoya.ts";
 import * as X from "./modelos.ts";
 import { conDetalle, mat, Pieza, type Nivel } from "./motor.ts";
-import { flotan, LETRA, ruedan, type Cosa, type Estado, type Objeto, type Plan } from "./plan.ts";
+import { flotan, GIRA, LETRA, ruedan, TALLA, type Cosa, type Estado, type Objeto, type Plan } from "./plan.ts";
 
 const AUTOS = ["#1b2fd6", "#c9251f", "#f3eedd", "#ffcb3d", "#26324a", "#3b8df2", "#e6e1d5", "#2f8f6b", "#8d9196", "#e8731c", "#f7f4ea", "#1f2430"];
 const LANCHAS = ["#1b2fd6", "#c9251f", "#ffcb3d", "#e8731c", "#2f8f6b", "#3b8df2", "#f3eedd", "#8a1f7a"];
@@ -235,6 +235,8 @@ export class Elenco extends Mundo {
     this.estelas = [];
     this.pisa(e);
     for (const c of e.cosas) this.pone(c, e, t);
+    const { gigante } = e.toma;
+    if (gigante) this.pon(gigante.objeto, 7700, mat(0, 0.1, 0, gigante.objeto === "foco" ? 0 : GIRA, TALLA(gigante.objeto)), gigante.objeto === "foco" ? { luz: f >= gigante.prende } : {});
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
     ponTramoya(this, e, t);

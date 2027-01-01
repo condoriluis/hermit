@@ -42,7 +42,7 @@ type Doc = {
   /** Desde qué altura empieza el pie, la franja lisa de los subtítulos, y los cuadros en que cambia la gráfica. */
   pie?: number;
   cortes?: number[];
-  portada?: { titulo: string; tam: number; renglones: string[]; tamH: number; renglonesH: string[]; valores: number[]; lider: number; mundo?: Mundo };
+  portada?: { titulo: string; tam: number; renglones: string[]; tamH: number; renglonesH: string[]; clave?: string; valores: number[]; lider: number; mundo?: Mundo };
   /** El lugar en 3D del aspecto `mundo`: lo demás no lo lleva, ni carga lo que lo dibuja. */
   mundo?: Mundo;
 };

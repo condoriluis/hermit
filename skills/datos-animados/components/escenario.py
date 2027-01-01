@@ -39,7 +39,7 @@ FORMAS = ("paisaje", "multitud", "grupos", "escala")
 CAMPOS = {
     "paisaje": set(),
     "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de", "con", "letrero"},
-    "grupos": {"tabla", "filas", "periodo", "objeto", "cada", "de"},
+    "grupos": {"tabla", "filas", "periodo", "objeto", "cada", "de", "enfoca"},
     "escala": {"tabla", "filas", "periodo", "objeto", "cada"},
 }
 # Lo que dibuja el lugar por sí mismo: las demás formas van sobre él, quieto y oscuro.
@@ -304,6 +304,11 @@ def error_de_cifra(texto: str) -> str | None:
     return f"la cifra «{texto}» lleva letras que no se pueden levantar en la escena: {' '.join(raras)}" if raras else None
 
 
+# «Cada persona = 1 millón de personas», no «1 millones».
+UNO = ((r"^miles de millones", "mil millones"), (r"^millones", "1 millón"), (r"^miles( de)?", "mil"),
+       (r"^billions( of)?", "1 billion"), (r"^millions( of)?", "1 million"), (r"^thousands( of)?", "1 thousand"))
+
+
 def dice_escala(g: dict, idioma: str) -> str:
     """La línea que dice cuánto vale cada cosa; vacía si cada una es una."""
     txt = TEXTOS[idioma]
@@ -323,6 +328,8 @@ def dice_escala(g: dict, idioma: str) -> str:
     cada = T.escribe(g["cada"], {**t, "decimales": T._decimales(g["cada"])})
     nombre = OBJETOS[b["objeto"]][1 if idioma == "en" else 0] if len(set(g["objetos"])) == 1 else ("thing" if idioma == "en" else "cosa")
     solo = t["antes"] or t["despues"] or (llano(nombre) in llano(t["unidad"]) and not en_millones)
+    if g["cada"] == 1 and (uno := next((re.sub(x, v, t["unidad"], flags=re.I) for x, v in UNO if re.match(x, t["unidad"], re.I)), "")):
+        cada, solo = uno, True
     return txt["cada"].format(o=nombre, s="=" if g["justa"] else "≈", v=cada if solo else f"{cada} {t['unidad']}")
 
 
@@ -410,11 +417,16 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
                 fuera.append({"f0": a, "tipo": "cerca", "lado": lado})
                 a += breve
             tipo = giros[i % len(giros)] if una or i < len(giros) else giros[-2 + i % 2]
+            # Una lista que se dice de corrido se ve en el letrero, sin cortar a otra cosa a la mitad.
+            if una and any(a < x < b for x in entradas):
+                tipo = "calle"
             fuera.append({"f0": a, "tipo": tipo, "lado": lado, **({"grupo": i} if tipo == "calle" and not una else {})})
             lado = -lado
         return fuera
     tipos = ["general", "bajo", "alto"] if una or forma == "cifra" else ["general", "alto"]
     r.shuffle(tipos)
+    if g.get("gigante"):
+        tipos = ["bajo", "alto", "general"]
     lado = r.choice((1, -1))
     fuera = []
     for i, (a, b) in enumerate(zip(cortes, [*cortes[1:], f1])):
@@ -430,8 +442,9 @@ def planos(g: dict, entradas: list[int], f1: int, semilla: int, focos: list[str 
 
 def cabe_calle(g: dict) -> bool:
     """Si se puede estar en medio de lo que se cuenta: varias filas de lo mismo. A escala, cada cosa se ve mejor entera."""
-    return g["forma"] in ("multitud", "grupos") and not g.get("con") and min(b.get("de") or b["n"] for b in g["bloques"]) >= 6 and "persona" not in g["objetos"] or \
-        g["forma"] == "multitud" and not g.get("con") and g["objetos"][0] == "persona" and (g["bloques"][0].get("de") or g["bloques"][0]["n"]) >= 30
+    if g["forma"] not in ("multitud", "grupos") or g.get("con"):
+        return False
+    return min(b.get("de") or b["n"] for b in g["bloques"]) >= (30 if "persona" in g["objetos"] else 6)
 
 
 def _letreros(g: dict, tramo: list[dict], entradas: list[int], ps: list[dict]) -> list[dict]:
@@ -476,7 +489,12 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
     caja = [zona[c] for c in "xywh"]
     t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla, [(mo.get("enfoca") or [None])[0] for mo in tramo or []]),
          "bloques": [{**b, "color": colores.get(b["id"], i)} for i, b in enumerate(g.get("bloques") or [])],
-         "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {})}
+         "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {}), **({"hora": g["hora"]} if "hora" in g else {})}
+    if g.get("gigante"):
+        # Lo que abre el video se enciende al empezar.
+        # Llega más abajo que una cifra: el subtítulo puede pasarle por delante.
+        t["zona"] = [caja[0], caja[1], caja[2], (1640 if vertical else 1010) - caja[1]]
+        return t | {"gigante": {"objeto": g["gigante"], "prende": 12 if f0 == 0 else f0}}
     if forma not in EN_ESCENA:
         return t | {"velo": forma != "tarjeta"}
     if forma in ("cifra", "multitud"):
@@ -505,6 +523,8 @@ def golpes(t: dict) -> list[tuple[int, str, float]]:
         a, b = t["cuenta"]
         n = min(12, max(1, (b - a) // 6), sum(q.get("de") or q["n"] for q in t["bloques"]) or 12)
         fuera += [(round(a + (b - a) * (i / n) ** 1.15), "tick_1", 0.05) for i in range(n)] + [(b, "click_1", 0.1)]
+    if t.get("gigante") and not t["f0"]:
+        fuera.append((t["gigante"]["prende"], "click_1", 0.14))
     vistos = set()
     for p in t["planos"]:
         if p["tipo"] == "calle" and p.get("grupo") not in vistos:
@@ -516,11 +536,14 @@ def golpes(t: dict) -> list[tuple[int, str, float]]:
 
 def de_portada(doc: dict, tomas: list[dict], vertical: bool) -> dict:
     """La escena de la portada: lo primero que se cuenta en el video, con todo en su sitio, bajo el título."""
-    mejor = next((t for f in ("multitud", "cifra", "escala", "grupos", "paisaje") for t in tomas if t["forma"] == f and not t.get("velo")), tomas[0])
+    mejor = next((t for t in tomas if t.get("gigante")), None) or next((t for f in ("multitud", "cifra", "escala", "grupos", "paisaje") for t in tomas if t["forma"] == f and not t.get("velo")), tomas[0])
     # Sin subtítulo ni fuente, la escena llega más abajo y a los lados que en el video.
     zona = [100, 880, 860, 620] if vertical else [640, 40, 610, 640]
     marco = [40, 880, 1000, 660] if vertical else [620, 40, 650, 660]
     titulo = [120, 310, 740, 550] if vertical else [60, 60, 560, 600]
+    if mejor.get("gigante"):
+        mejor = {**mejor, "gigante": {**mejor["gigante"], "prende": 0}}
+        zona = marco = [120, 800, 840, 860] if vertical else zona
     t = {c: v for c, v in mejor.items() if c not in ("cuenta", "letreros", "cambios", "velo", "rotulo", "rotulos")}
     return {**doc, "hora": [doc["hora"][0]] * 2, "tomas": [{**t, "f0": 0, "f1": 2, "zona": zona, "marco": marco, "textos": [titulo],
-            "planos": [{"f0": 0, "tipo": "general", "lado": 1}]}]}
+            "planos": [{"f0": 0, "tipo": "bajo" if mejor.get("gigante") else "general", "lado": 1}]}]}

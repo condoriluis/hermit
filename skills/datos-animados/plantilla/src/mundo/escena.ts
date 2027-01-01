@@ -40,9 +40,9 @@ vec3 cielo(vec3 d, float disco){
 
 type Paleta = { cenit: string; medio: string; horiz: string; solC: string; luz: number; amb: number; nubeL: string; nubeS: string; nubes: number; niebla: string; densa: number; hondo: string; bajo: string; expo: number; noche: number; k: number };
 const HORAS: Paleta[] = [
-  { cenit: "#1f74d2", medio: "#6cb7ee", horiz: "#d6eefb", solC: "#fff0d6", luz: 4.6, amb: 1.02, nubeL: "#ffffff", nubeS: "#bcd0e4", nubes: 0.5, niebla: "#a9cfea", densa: 0.0007, hondo: "#0a5f80", bajo: "#27b3ac", expo: 1, noche: 0, k: 1.16 },
+  { cenit: "#1f74d2", medio: "#6cb7ee", horiz: "#d6eefb", solC: "#fff0d6", luz: 4.6, amb: 1.02, nubeL: "#ffffff", nubeS: "#d3e1ef", nubes: 0.5, niebla: "#a9cfea", densa: 0.0007, hondo: "#0a5f80", bajo: "#27b3ac", expo: 1, noche: 0, k: 1.16 },
   { cenit: "#4a86c8", medio: "#f0c08a", horiz: "#ffc868", solC: "#ffb25c", luz: 5.4, amb: 1.05, nubeL: "#ffdcae", nubeS: "#a08c9c", nubes: 0.49, niebla: "#ffcf96", densa: 0.00072, hondo: "#0a6c8a", bajo: "#35a39c", expo: 1.12, noche: 0.2, k: 1.2 },
-  { cenit: "#2f5490", medio: "#b3ac9f", horiz: "#ffc07a", solC: "#ffcd98", luz: 2.7, amb: 1.25, nubeL: "#ff9e6a", nubeS: "#6d5a70", nubes: 0.49, niebla: "#c9a07e", densa: 0.0008, hondo: "#12466b", bajo: "#2c7f92", expo: 1.16, noche: 1, k: 1.08 },
+  { cenit: "#3f78c8", medio: "#e0ae98", horiz: "#ffb968", solC: "#ffcd98", luz: 3.5, amb: 1.25, nubeL: "#ff9e6a", nubeS: "#6d5a70", nubes: 0.49, niebla: "#c8a8a4", densa: 0.0008, hondo: "#12466b", bajo: "#2c7f92", expo: 1.24, noche: 1, k: 1.08 },
   { cenit: "#0a1230", medio: "#1c2c58", horiz: "#4a4f78", solC: "#bccfff", luz: 2.5, amb: 2.1, nubeL: "#3a4670", nubeS: "#1b2444", nubes: 0.55, niebla: "#2b3557", densa: 0.0009, hondo: "#071733", bajo: "#123a52", expo: 1.28, noche: 1, k: 1.06 },
 ];
 function paleta(h: number): Paleta {

@@ -371,7 +371,7 @@ const campo: Sitio = {
   },
   mueve(m, e, t, cuenta) {
     const ruedas = ["auto", "bus", "camion"].some((o) => cuenta.has(o as Objeto));
-    if (!ruedas && e.toma.forma === "paisaje") for (let i = 0; i < 9; i++) {
+    if (!ruedas && e.toma.forma === "paisaje" && !e.toma.gigante) for (let i = 0; i < 9; i++) {
       const s = i % 2 ? 1 : -1;
       const z = -300 + ((((i * 47 + t * 15 * s) % 360) + 360) % 360);
       m.pon(i % 4 === 3 ? "camion" : "auto", 7000 + i, mat(s * -2, 0.1, z, s > 0 ? 0 : Math.PI));

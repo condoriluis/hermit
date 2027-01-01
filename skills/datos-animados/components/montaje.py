@@ -13,6 +13,7 @@ AQUI = Path(__file__).resolve().parent
 BASE = AQUI.parent.parent / "video-base"
 sys.path.append(str(BASE / "scripts"))  # al final: hacer.py importa este
 sys.path.append(str(AQUI))
+import cifras  # noqa: E402
 import director  # noqa: E402
 import letras  # noqa: E402
 import escenario as M  # noqa: E402
@@ -29,7 +30,7 @@ CAMPOS = {
     "duelo": {"lados", "rondas", "ronda"},
     "partes": {"tabla", "periodo", "resalta", "enfoca"},
     "cifra": {"tabla", "fila", "periodo", "texto", "con"},
-    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "destaca"},
+    "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta", "destaca", "objeto"},
     **M.CAMPOS,
 }
 # Lo que un momento sin `forma` puede cambiar de la gráfica que sigue en pantalla.
@@ -262,7 +263,7 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
             mal(f"forma «{forma}»: " + ("es del aspecto mundo" if forma in M.FORMAS else f"va {', '.join(formas)}"))
             continue
         la = forma or tramos[-1][0]["g"]["forma"]
-        permite = CAMPOS[la] | {"forma"} if forma else SIGUE[la]
+        permite = CAMPOS[la] | {"forma"} | ({"hora"} if aspecto == "mundo" else set()) if forma else SIGUE[la]
         for campo in crudo:
             if campo not in SIEMPRE | permite:
                 mal(f"`{campo}` no es de {'la forma ' + la if forma else 'un momento que sigue en ' + la}: "
@@ -274,6 +275,16 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
             else:
                 abierto = _abre(crudo, forma, tablas, paises, mal)
             mo["g"] = abierto or {"forma": forma, "malo": True}
+            if aspecto == "mundo" and "hora" in crudo:
+                if isinstance(crudo["hora"], str) and crudo["hora"] in M.HORAS:
+                    mo["g"]["hora"] = M.HORAS[crudo["hora"]]
+                else:
+                    mal(f"la `hora` de un momento es {', '.join(M.HORAS)}")
+            if forma == "tarjeta" and crudo.get("objeto") is not None:
+                if aspecto != "mundo" or doc.get("lugar") == "puerto":
+                    mal("el `objeto` enorme de una tarjeta es del aspecto mundo, en la ciudad o en el campo")
+                elif M._objeto(crudo["objeto"], str(doc.get("lugar")), mal):
+                    mo["g"]["gigante"] = crudo["objeto"]
             if forma == "tarjeta":
                 mo["texto"], mo["sub"] = (" ".join(str(crudo.get(c) or "").split()) for c in ("texto", "sub"))
                 if not mo["texto"]:
@@ -401,9 +412,11 @@ def _se_ven(tramo: list[dict], g: dict) -> None:
             tramo[0]["mal"](f"«{x}» nunca entra entre las {g['cuantas']} que se ven: quítala de `resalta` o elige las `filas`")
 
 
-def contadas(tramos: list[list[dict]]) -> set[int]:
-    """Cuántas cosas se ven en la escena cuando se dice «de tantas»: las que cuentan, las demás y todas."""
-    return {n for tr in tramos for mo in tr for g in (mo["g"], (mo.get("cambio") or {}).get("g")) if g
+def contadas(tramos: list[list[dict]]) -> set[float]:
+    """Las cifras de lo que se cuenta en la escena: cuánto vale cada cosa y, cuando se dice «de tantas», las que cuentan, las
+    demás y todas."""
+    valen = {g["cada"] * cifras.escala_de(g["tabla"]["unidad"]) for tr in tramos if (g := tr[0]["g"]).get("cada")}
+    return valen | {n for tr in tramos for mo in tr for g in (mo["g"], (mo.get("cambio") or {}).get("g")) if g
             for b in g.get("bloques") or [] if b.get("de") for n in (b["n"], b["de"] - b["n"], b["de"])}
 
 

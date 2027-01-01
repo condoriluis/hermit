@@ -664,6 +664,9 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
     _subtitulos(sale, subs, m, aspecto, pie)
     sale["portada"] = _portada(doc, tramos, titular)
     if en_mundo:
+        clave = next((tr[0]["destaca"] for tr in tramos if tr[0].get("destaca")), "")
+        if clave and clave in sale["portada"]["titulo"]:
+            sale["portada"]["clave"] = clave
         sale["portada"]["mundo"] = M.de_portada(sale["mundo"], sale["mundo"]["tomas"], m.v)
     return sale, sorted(golpes)
 
