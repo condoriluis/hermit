@@ -581,6 +581,9 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             # Con aire: nada de la escena toca un texto.
             zona |= {"y": zona["y"] + 14, "h": zona["h"] - 34}
         en_escena = en_mundo and forma in M.EN_ESCENA
+        if en_escena and not m.v:
+            # La fuente va en la columna de la izquierda: la escena baja hasta el subtítulo.
+            zona = {"x": 656, "y": 64, "w": 1200, "h": m.y_subtitulo - 100}
         if forma == "cifra" and not en_escena:
             sola = tramo[0]["texto"] or _sola(g)
             y_cifra = zona["y"] if m.v else 130
@@ -627,6 +630,8 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             html, _ = _bloque(tramo[0]["texto"], "da-tarjeta-1", m.x, hueco, titular, entra("sube 0 14"), y=y_1)
             if en_mundo:
                 html = _firme(html, tramo[0]["texto"], hueco, titular, letras.MINIMA)
+            else:
+                html = html.replace(f"width:{hueco[0]}px", f"width:{letras.holgado(tramo[0]['texto'], hueco, titular, letras.MINIMA)}px", 1)
             if tramo[0]["sub"]:
                 # En la que cierra, lo que se le dice a quien mira llega cuando la silueta ya creció.
                 tarda = min(60, (f1 - f0) // 3) if f1 >= fin - 1 else 8
@@ -636,6 +641,8 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             html, _ = _bloque(texto, "da-titulo", m.x, titulo, titular, "sube 0 14" if a else "", y=m.arriba, minima=minima_titulo)
             if en_mundo:
                 html = _firme(html, texto, titulo, titular, minima_titulo)
+            else:
+                html = html.replace(f"width:{titulo[0]}px", f"width:{letras.holgado(texto, titulo, titular, minima_titulo)}px", 1)
             _capa(sale, a, titulos[i + 1][1] if i + 1 < len(titulos) else f1, html, "titular", 20)
         for mo, (a, b) in zip(tramo, momentos):
             if mo["nota"]:

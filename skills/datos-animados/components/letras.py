@@ -3,6 +3,7 @@
 De aquí salen las medidas de cada hueco del estilo (el del título, el de la nota…), que usan la comprobación
 (`montaje.py`) y el director: lo que `--revisa` deja pasar cabe en pantalla.
 """
+import math
 import sys
 from pathlib import Path
 
@@ -17,6 +18,11 @@ ARCHIVO = {"archivo-var": "Archivo-Bold.ttf", "newsreader": "Newsreader-Bold.ttf
            "inter-700": "Inter-SemiBold.ttf"}
 # Los titulares van con las letras algo más juntas (`letter-spacing` de tokens.css; aquí, el menor de los suyos).
 JUNTAS = {f: -0.01 for f in TITULAR.values()}
+# Las parejas que Archivo Black separa (su `kern`, en em): `anchos.json` mide letra por letra y no las ve.
+ABRE = {"archivo": {**{f"r{c}": x for x, cs in ((0.017, "aceo"), (0.025, "dgqs"), (0.034, "kluü"), (0.042, "jpr:"), (0.05, "mnt"), (0.059, "vy"))
+                       for c in cs}, "eg": 0.025, "ff": 0.025, "f?": 0.083, "f!": 0.083, "gr": 0.018, "gy": 0.017, "ly": 0.017, "ky": 0.017, "oz": 0.017,
+                    "ag": 0.016, **dict.fromkeys(("ab", "ap", "bb", "dd", "dw", "gg", "gl", "fk"), 0.01), "Th": 0.027, "Tl": 0.019, "Vi": 0.016,
+                    "Ap": 0.017, "AW": 0.008, "Fl": 0.008, "QA": 0.017}}
 # Lo más chico de la pantalla (la unidad, la nota, la fuente) no baja de su letra: en un teléfono dejaría de leerse. Lo que no
 # cabe así, `--revisa` lo dice. Los mismos mínimos, en las gráficas: `CHICA` de `graficas.ts`.
 FIJA = 1.0
@@ -52,6 +58,14 @@ def firme(texto: str, hueco: tuple[int, int, int], fuente: str, minima: float) -
     junta = JUNTAS.get(fuente, 0)
     menor = next((w for w in range(ancho, 0, -2) if len(medidas.parte(texto, w - 2, tam, fuente, junta)) > len(lineas)), ancho)
     return max(menor + 12, (menor + ancho) // 2)
+
+
+def holgado(texto: str, hueco: tuple[int, int, int], fuente: str, minima: float) -> int:
+    """El ancho del hueco, con los píxeles de más que pide un renglón que lo llena si la letra abre alguna de sus parejas: sin
+    ellos, el navegador baja una palabra y el título pisa lo de debajo. Si todo cabe, el hueco de siempre."""
+    tam, lineas, _ = cabe(texto, hueco[0], hueco[1], fuente, hueco[2], minima)
+    abre = lambda r: sum(ABRE.get(fuente, {}).get(r[i:i + 2], 0) for i in range(len(r)))
+    return max(hueco[0], *(math.ceil(medidas.mide(r, tam, fuente, JUNTAS.get(fuente, 0)) + abre(r) * tam) + 1 for r in lineas if abre(r)), 0)
 
 
 # Los huecos: (ancho, letra, renglones). En vertical la columna es de 840 px: a la derecha van los botones de las redes.

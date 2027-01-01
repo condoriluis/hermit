@@ -6,6 +6,7 @@ en pantalla; si no sale justa, la escala dice «≈» y lo que falta o sobra nun
 """
 import math
 import random
+import re
 import sys
 import zlib
 from pathlib import Path
@@ -37,12 +38,16 @@ OBJETOS = {
 FORMAS = ("paisaje", "multitud", "grupos", "escala")
 CAMPOS = {
     "paisaje": set(),
-    "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de"},
+    "multitud": {"tabla", "fila", "periodo", "objeto", "cada", "por", "de", "con"},
     "grupos": {"tabla", "filas", "periodo", "objeto", "cada"},
     "escala": {"tabla", "filas", "periodo", "objeto", "cada"},
 }
 # Lo que dibuja el lugar por sí mismo: las demás formas van sobre él, quieto y oscuro.
 EN_ESCENA = {*FORMAS, "cifra"}
+# Lo que sostiene una cifra sola y lo que pasa a su alrededor. En el puerto flota en la bahía.
+CON = {"ciudad": ("gasolinera", "estacion", "mercado", "dinero", "hogar"), "campo": ("cosecha", "hogar", "mercado", "dinero", "gasolinera"), "puerto": ()}
+# Hasta esta gente se ve de cuerpo entero, con la cifra detrás.
+FOTO = 12
 HOLGURA = 0.025
 CIFRA_MAX = 12
 POR_LANCHA = 5
@@ -123,6 +128,32 @@ def _objeto(o, lugar: str, mal, campo: str = "`objeto`") -> str | None:
         mal(f"{campo} {o} no va en {lugar}: va en {' o '.join(donde)}. Ahí van {', '.join(k for k, q in OBJETOS.items() if lugar in q[2])}")
         return None
     return o
+
+
+def con_de(mo: dict, g: dict, lugar: str, mal) -> str | None:
+    """Lo que rodea la cifra de un momento: lo que pide `con` o, si no lo dice, lo que va con su tabla."""
+    caben = CON.get(lugar, ())
+    pide = mo.get("con")
+    if pide is not None:
+        if g["forma"] != "cifra":
+            mal("`con`, lo que rodea la cifra, va en `cifra`")
+        elif pide not in caben:
+            mal(f"`con` es {', '.join(caben)}" if caben else "en el puerto la cifra flota en la bahía: no lleva `con`")
+        return pide if pide in caben else None
+    if not caben:
+        return None
+    if g["forma"] == "multitud":
+        b = g["bloques"][0]
+        return ("parada" if lugar == "ciudad" else "cosecha") if b["objeto"] == "persona" and not b.get("por") and (b.get("de") or b["n"]) <= FOTO else None
+    if lugar == "campo":
+        return "cosecha"
+    t = g["tabla"]
+    dice = llano(f"{t['titulo']} {t['unidad']} {mo.get('titulo') or ''}")
+    for con, suyas in (("gasolinera", ("gasolina", "combustible", "diesel", "litro", "gasoline", "fuel")), ("mercado", ("canasta", "comida", "mercado", "alimento", "despensa", "food", "grocer")),
+                       ("hogar", ("alquiler", "renta", "vivienda", "casa", "hogar", "rent", "house", "home"))):
+        if any(re.search(rf"\b{x}", dice) for x in suyas):
+            return con
+    return "dinero" if t["antes"] or any(x in dice for x in ("peso", "dolar", "sol ", "soles", "euro", "dollar", "real", "quetzal", "boliviano")) else "estacion"
 
 
 def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal) -> dict | None:
@@ -213,7 +244,8 @@ def abre(mo: dict, forma: str, tablas: dict, lugar: str, periodo, mal) -> dict |
         for q, n in zip(bloques, r[0]):
             q["n"] = n
         g |= {"cada": cada or 1, "justa": r[1]}
-    return g | {"filas": filas, "bloques": bloques, "objetos": objetos, **({"fila": ids[0]} if una else {})}
+    g |= {"filas": filas, "bloques": bloques, "objetos": objetos, **({"fila": ids[0]} if una else {})}
+    return g | ({"con": con_de(mo, g, lugar, mal)} if una else {})
 
 
 def cifra_de(g: dict, texto: str, idioma: str) -> tuple[str, dict | None]:
@@ -342,6 +374,11 @@ def anchos_de(texto: str) -> dict[str, float]:
     return {c: round(anchos.get("+" if c == "−" else c, otro), 4) for c in {*texto, *"0123456789,."}}
 
 
+def ancha(caja: list[int], vertical: bool) -> list[int]:
+    """El hueco de las cosas: el de la cifra y, en vertical, casi todo el ancho; a la derecha no hay nada que leer."""
+    return [36, caja[1], 1008, caja[3]] if vertical else caja
+
+
 def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: dict, textos: list[list[int]], vertical: bool,
          semilla: int, colores: dict[str, int], rotulos: str = "") -> dict:
     """Una toma de la escena: lo que se ve, desde dónde, y los huecos que le dejan los textos."""
@@ -349,7 +386,7 @@ def toma(g: dict, texto: str, idioma: str, entradas: list[int], f1: int, zona: d
     caja = [zona[c] for c in "xywh"]
     t = {"f0": f0, "f1": f1, "forma": forma if forma in EN_ESCENA else "paisaje", "planos": planos(g, entradas, f1, semilla),
          "bloques": [{**b, "color": colores.get(b["id"], i)} for i, b in enumerate(g.get("bloques") or [])],
-         "zona": caja, "marco": caja, "textos": textos}
+         "zona": caja, "marco": ancha(caja, vertical), "textos": textos, **({"con": g["con"]} if g.get("con") else {})}
     if forma not in EN_ESCENA:
         return t | {"velo": forma != "tarjeta"}
     if forma in ("cifra", "multitud"):

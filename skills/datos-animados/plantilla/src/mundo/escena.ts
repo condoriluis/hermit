@@ -40,9 +40,9 @@ vec3 cielo(vec3 d, float disco){
 
 type Paleta = { cenit: string; medio: string; horiz: string; solC: string; luz: number; amb: number; nubeL: string; nubeS: string; nubes: number; niebla: string; densa: number; hondo: string; bajo: string; expo: number; noche: number; k: number };
 const HORAS: Paleta[] = [
-  { cenit: "#2e74c4", medio: "#7db6e2", horiz: "#cfe6f0", solC: "#fff0d6", luz: 4.4, amb: 0.95, nubeL: "#ffffff", nubeS: "#a9bdd2", nubes: 0.5, niebla: "#b7d3e4", densa: 0.00105, hondo: "#0a5f80", bajo: "#27b3ac", expo: 0.92, noche: 0, k: 1.1 },
+  { cenit: "#2e74c4", medio: "#7db6e2", horiz: "#cfe6f0", solC: "#fff0d6", luz: 4.4, amb: 0.95, nubeL: "#ffffff", nubeS: "#a9bdd2", nubes: 0.5, niebla: "#a9cfea", densa: 0.0007, hondo: "#0a5f80", bajo: "#27b3ac", expo: 0.92, noche: 0, k: 1.1 },
   { cenit: "#4a86c8", medio: "#f0c08a", horiz: "#ffc868", solC: "#ffb25c", luz: 5.4, amb: 1.05, nubeL: "#ffdcae", nubeS: "#a08c9c", nubes: 0.49, niebla: "#ffcf96", densa: 0.00072, hondo: "#0a6c8a", bajo: "#35a39c", expo: 1.12, noche: 0.2, k: 1.2 },
-  { cenit: "#2f5490", medio: "#a3a3ac", horiz: "#ffbc7c", solC: "#ffcd98", luz: 2.7, amb: 1.25, nubeL: "#ff9e6a", nubeS: "#5d3f6d", nubes: 0.47, niebla: "#b58a93", densa: 0.00085, hondo: "#0b2447", bajo: "#1f5a76", expo: 1.12, noche: 1, k: 1.08 },
+  { cenit: "#2f5490", medio: "#b3ac9f", horiz: "#ffc07a", solC: "#ffcd98", luz: 2.7, amb: 1.25, nubeL: "#ff9e6a", nubeS: "#6d5a70", nubes: 0.49, niebla: "#c9a07e", densa: 0.0008, hondo: "#12466b", bajo: "#2c7f92", expo: 1.16, noche: 1, k: 1.08 },
   { cenit: "#0a1230", medio: "#1c2c58", horiz: "#4a4f78", solC: "#bccfff", luz: 2.5, amb: 2.1, nubeL: "#3a4670", nubeS: "#1b2444", nubes: 0.55, niebla: "#2b3557", densa: 0.0009, hondo: "#071733", bajo: "#123a52", expo: 1.28, noche: 1, k: 1.06 },
 ];
 function paleta(h: number): Paleta {
@@ -236,7 +236,10 @@ void main(){ vec3 c = texture2D(tC, vUv).rgb + texture2D(tB, vUv).rgb*0.42; vec2
     const clave = paso * 1000 + Math.round(e.sol[0]);
     u.uSol.value.copy(sol);
     if (clave !== this.ambiente) {
-      cielo(paleta(paso / 30));
+      // Al caer el sol, la sombra es gris cálida: con el azul del cenit y el naranja del horizonte, el suelo salía morado.
+      const q = paleta(paso / 30);
+      const tibio = Math.max(0, 1 - Math.abs(paso / 30 - 1.9) / 1.1);
+      cielo({ ...q, cenit: `#${new THREE.Color(q.cenit).lerp(new THREE.Color("#a39d8c"), 0.75 * tibio).getHexString()}` });
       COMUN.uT.value = 0;
       this.esc.environment?.dispose();
       this.esc.environment = this.pmrem.fromScene(this.escA, 0.03, 0.1, 100, { size: 128 }).texture;

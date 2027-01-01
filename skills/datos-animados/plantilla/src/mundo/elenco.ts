@@ -9,6 +9,7 @@ import * as C from "./cosas.ts";
 import { azar } from "./cuentas.ts";
 import { inclina, Mundo, ola } from "./escena.ts";
 import { LUGARES, type Sitio } from "./lugares.ts";
+import { montaTramoya, ponTramoya } from "./tramoya.ts";
 import * as X from "./modelos.ts";
 import { conDetalle, mat, Pieza, type Nivel } from "./motor.ts";
 import { flotan, LETRA, ruedan, type Cosa, type Estado, type Objeto, type Plan } from "./plan.ts";
@@ -82,6 +83,7 @@ export class Elenco extends Mundo {
     this.sitio = LUGARES[plan.doc.lugar];
     this.cielo = this.sitio.cielo ?? 1;
     this.sitio.monta(this);
+    montaTramoya(this, plan.tarimas());
     this.letras(letra, new Set(plan.doc.tomas.flatMap((t) => [...(t.cifra?.texto ?? ""), ...(t.cifra?.valor === undefined ? "" : "0123456789,.")])));
     const raya = (w: number, l: number) => new Pieza().pon(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), { c: "#ffffff", z: 1, r: 0.9 }).junta();
     this.grupo("raya", raya(0.16, 3.2), 1400, { sombra: false, orden: 2 });
@@ -114,20 +116,20 @@ export class Elenco extends Mundo {
         const saca = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => new THREE.Float32BufferAttribute(l.flatMap((i) => [a.getX(i), a.getY(i), a.getZ(i)]), 3);
         q.setAttribute("position", saca(po));
         q.setAttribute("normal", saca(no));
-        p.pon(q, k ? { c: "#ffffff", z: 2, r: 0.4, emi: 10.3 } : { c: "#ffffff", z: 1, r: 0.42, emi: 10.66 });
+        p.pon(q, k ? { c: "#ffffff", z: 2, r: 0.4, emi: 10.3 } : { c: "#ffffff", z: 1, r: 0.85, emi: 10.52 });
       });
       this.grupo(`letra_${ch}`, p.junta(), 8);
     }
   }
 
   /** Una cosa más en el cuadro. `i`, su número: de él salen su modelo y sus colores. */
-  pon(que: Objeto | "sentada", i: number, m: THREE.Matrix4, { grupo, pasos, brazos }: { grupo?: string; pasos?: number; brazos?: boolean } = {}) {
+  pon(que: Objeto | "sentada", i: number, m: THREE.Matrix4, { grupo, pasos, brazos, junta }: { grupo?: string; pasos?: number; brazos?: boolean; junta?: boolean } = {}) {
     const vs = MODELOS[que];
-    const cual = que === "persona" && pasos !== undefined && brazos !== false ? [0, 1, 0, 1, 2][Math.floor(azar(i, 38) * 5)] : Math.floor(azar(i, 38) * vs.length);
+    const cual = que === "persona" && pasos !== undefined && brazos !== false ? [0, 1, 0, 1, 2][Math.floor(azar(i, 38) * 5)] : junta ? i % 4 : Math.floor(azar(i, 38) * vs.length);
     const id = `e_${que}${cual}`;
     if (!this.hay.has(id)) {
       const tope = Math.max(0, ...this.plan.doc.tomas.map((t) => t.bloques.reduce((s, b) => s + (b.objeto === que ? (b.de ?? b.n) : que === "sentada" ? b.n * (b.lleva ?? 0) : 0), 0)));
-      this.grupo(id, vs[cual].niveles(), tope + DE_MAS, { sombra: vs[cual].sombra?.() ?? true, clase: que === "persona" ? "gente" : "pieza" });
+      this.grupo(id, vs[cual].niveles(), tope + (que === "moneda" || que === "billete" ? 110 : DE_MAS), { sombra: vs[cual].sombra?.() ?? true, clase: que === "persona" ? "gente" : "pieza" });
       this.hay.add(id);
     }
     const g = this.g[id];
@@ -159,7 +161,7 @@ export class Elenco extends Mundo {
       // Quien espera respira y cambia el peso de un pie al otro.
       const quieta = anda ? 0 : 1;
       const m = mat(c.x, c.y + (anda ? 0.025 * Math.abs(Math.cos((c.anda ?? 0) * Math.PI)) : 0), c.z, c.ry + quieta * Math.sin(t * 0.9 + c.i) * 0.06, [c.s, c.s * (1 + 0.004 * quieta * Math.sin(t * 2.2 + c.i)), c.s], anda ? 0.04 : 0, quieta * Math.sin(t * 0.8 + c.i * 1.7) * 0.014);
-      this.pon("persona", c.i, m, { grupo, pasos: c.anda, brazos: false });
+      this.pon("persona", c.i, m, { grupo, pasos: c.anda, brazos: false, junta: c.junta });
       return;
     }
     const salta = ruedan(c.que) && c.v ? Math.sin(t * 9 + c.i) * 0.006 * c.v : 0;
@@ -169,6 +171,8 @@ export class Elenco extends Mundo {
   private numera(e: Estado, t: number) {
     const { color } = this.plan.doc;
     const lado = `#${new THREE.Color(color).multiplyScalar(0.2).lerp(new THREE.Color("#1b2fd6"), 0.45).getHexString()}`;
+    const q = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 });
+    const viva = `#${new THREE.Color().setHSL(q.h, 1, q.l * 0.86).getHexString()}`;
     for (const l of e.letras) {
       const g = this.g[`letra_${l.c}`];
       let m = mat(l.x, l.y, l.z, l.ry, l.k, l.rx);
@@ -179,7 +183,8 @@ export class Elenco extends Mundo {
         const w = 0.66 * l.k;
         this.estelas.push({ x: l.x + (Math.cos(l.ry) * w) / 2, z: l.z - (Math.sin(l.ry) * w) / 2, ry: l.ry + Math.PI / 2, L: w, B: LETRA.hondo * l.k * 1.4, v: 0, aro: 0.6 });
       }
-      g.pinta(g.cuantos, color, lado);
+      // Sobre una tarima el sol no le da de frente: más viva, para que no se lave.
+      g.pinta(g.cuantos, e.tarima ? viva : color, lado);
       g.pon(g.cuantos, m);
     }
   }
@@ -213,6 +218,7 @@ export class Elenco extends Mundo {
     for (const c of e.cosas) this.pone(c, e, t);
     this.numera(e, t);
     this.sitio.mueve(this, e, t, cuenta);
+    ponTramoya(this, e, t);
     this.dibuja(e, t);
     return e;
   }

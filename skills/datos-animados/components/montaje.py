@@ -28,7 +28,7 @@ CAMPOS = {
     "mapa": {"tabla", "periodo", "resalta", "enfoca"},
     "duelo": {"lados", "rondas", "ronda"},
     "partes": {"tabla", "periodo", "resalta", "enfoca"},
-    "cifra": {"tabla", "fila", "periodo", "texto"},
+    "cifra": {"tabla", "fila", "periodo", "texto", "con"},
     "tarjeta": {"texto", "sub", "tabla", "periodo", "resalta"},
     **M.CAMPOS,
 }
@@ -320,6 +320,11 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
             else:
                 mo["ventana"] = ps
         _textos(mo, la, aspecto, vertical, mal)
+        if forma == "cifra" and g.get("fila"):
+            if aspecto == "mundo":
+                g["con"] = M.con_de(crudo, g, str(doc.get("lugar")), mal)
+            elif "con" in crudo:
+                mal("`con` es del aspecto mundo")
         if aspecto == "mundo" and forma in ("cifra", "multitud"):
             larga = M.error_de_cifra(M.cifra_de(g, mo.get("texto") or "", "en" if doc.get("idioma") == "en" else "es-419")[0])
             if larga:
