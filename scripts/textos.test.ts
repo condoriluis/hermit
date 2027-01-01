@@ -257,6 +257,10 @@ const OTRO_INGLES: Record<string, string> = {
   'web/voz.motor': 'la empresa que hace la voz («Provider»), no el programa que renderiza («Engine»)',
   'web/editor.direcciones': 'hacia dónde se mueve («Up», «Down»), no dónde está («Top», «Bottom»)',
   'web/linea.activarAudio': 'hace pareja con «Mute audio»; el del Editor, con «Mute»',
+  'web/editor.fuente': 'el tipo de letra («Font»), no de dónde sale un dato («Source»)',
+  'web/legible.valores': 'las cosas que se ven dibujadas en una escena («Desk», un mueble), no las partes de la app',
+  'web/linea.pistaPiezas':
+    'los trozos del video en la línea de tiempo («Pieces»), no las partes de un objeto («Parts»)',
   'server/exportar.sonidos': 'el nombre de cada efecto de sonido, como se conoce en inglés («Riser», «Bass», «Hit»)',
   'web/youtube.ver': 'el rótulo de un filtro («Show: All»), no un botón que abre algo («View»)',
   'web/opciones.apoyo.termino': 'se venció el apoyo («Ended»), no es un trabajo que acabó («Finished»)',

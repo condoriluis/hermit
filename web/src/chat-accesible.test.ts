@@ -252,7 +252,7 @@ test('cada control del chat tiene nombre, aunque el globo de ayuda se lleve su t
   assert.equal(await chat.getByRole('button', { name: 'Modelo: Claude' }).count(), 1)
   assert.equal(await chat.getByRole('button', { name: 'Esfuerzo: high' }).count(), 1)
   // Una fila que falló lo dice con palabras, no solo con el color de su punto.
-  assert.equal(await chat.getByRole('button', { name: /foto\.png.*Falló/ }).count(), 1)
+  assert.equal(await chat.getByRole('button', { name: /una imagen.*Falló/ }).count(), 1)
   await cerrar(p)
 })
 

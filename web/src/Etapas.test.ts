@@ -83,19 +83,19 @@ test('tras un error, el archivo rehecho se vuelve a leer', async (t) => {
   const servidor = { 'datos.json': MALAS['un 500'] }
   const { ver, poner } = etapa(t, [{ ruta: 'datos.json', t: 1 }], servidor)
   assert.match((await ver()).texto, /No se pudo leer/)
-  servidor['datos.json'] = () => Response.json({ a: 1 })
+  servidor['datos.json'] = () => Response.json({ titulo: 'El vagón 4' })
   poner([{ ruta: 'datos.json', t: 2 }])
   const { texto } = await ver()
-  assert.match(texto, /"a": 1/)
+  assert.match(texto, /El vagón 4/)
   assert.doesNotMatch(texto, /No se pudo leer/)
 })
 
 test('la respuesta tardía del archivo anterior no tapa la del actual, ni si es un error', async (t) => {
-  for (const tardia of [Response.json({ de: 'viejo' }), MALAS['un 500']()]) {
+  for (const tardia of [Response.json({ titulo: 'viejo' }), MALAS['un 500']()]) {
     let soltar = (_: Response) => {}
     const { ver, poner } = etapa(t, [{ ruta: 'viejo.json', t: 1 }], {
       'viejo.json': () => new Promise<Response>((r) => (soltar = r)),
-      'nuevo.json': () => Response.json({ de: 'nuevo' })
+      'nuevo.json': () => Response.json({ titulo: 'nuevo' })
     })
     await ver()
     poner([{ ruta: 'nuevo.json', t: 1 }])

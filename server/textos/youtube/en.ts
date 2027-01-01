@@ -62,7 +62,8 @@ export const en: Textos<typeof es> = {
   repetido: 'A video appears twice in the selection.',
   trabajaAgente: 'an agent is working in its folder',
   esperaPapelera: 'Wait for the videos to finish moving to the trash.',
-  archivoRoto: 'Couldn’t read data/youtube.json. Recover it before uploading, so no video is uploaded twice.',
+  archivoRoto:
+    'Couldn’t read your list of YouTube uploads. Ask Hermit in a chat to recover it before uploading, so no video is uploaded twice.',
   soloHermit: 'The request has to come from Hermit.',
   noExiste: 'This YouTube feature doesn’t exist.',
   peticionFallida: 'Couldn’t complete the YouTube request.',

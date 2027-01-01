@@ -116,8 +116,7 @@ export function Estudio({
   // Mientras la etapa actual espera tu voz o tu grabación y el hilo está quieto, el compositor no deja abrir un turno:
   // la etapa es la salida. Con el agente trabajando sí se puede escribir (le llega en mitad del turno, como en el servidor).
   const enEspera = !trabaja && p.current >= 0 && p.espera(p.current) ? p.etapas[p.current] : undefined
-  const bloqueo =
-    enEspera && (/\.wav$/i.test(enEspera.listo) ? t.faltaVoz : t.falta)(rotuloDe(enEspera), enEspera.listo)
+  const bloqueo = enEspera && (/\.wav$/i.test(enEspera.listo) ? t.faltaVoz : t.falta)(rotuloDe(enEspera))
   // Todas las etapas de un estilo de video dicen su fase.
   const deFase = p.etapas.map((e) => e.fase ?? 'idea')
   // Los videos terminados: con ellos, la fase Entrega deja bajarlos, guardarlos en otra carpeta y pedir un cambio.

@@ -43,7 +43,7 @@ export const es = {
     sueltos: {
       nombre: 'Archivos sueltos en la carpeta del estilo',
       detalle:
-        'Lo que quedó en la raíz del estilo en vez de dentro de su episodio: scripts de un solo uso, capturas, restos de agentes. `marca.json` no se toca; revísalos antes de borrar.'
+        'Lo que quedó en la raíz del estilo en vez de dentro de su episodio: scripts de un solo uso, capturas, restos de agentes. La marca de tu estilo no se toca; revísalos antes de borrar.'
     }
   },
   ocupado: 'Ya se está liberando espacio. Espera a que termine.',

@@ -6,7 +6,7 @@ export const es = {
   sinEsaCarpeta: (carpeta: string, donde: string) => `No hay una carpeta «${carpeta}» en ${donde}`,
   sinCarpetaPropia: 'Este hilo no tiene una carpeta de video propia',
   agenteSigue: 'El agente sigue con este video: espera a que termine.',
-  edicionMala: 'edicion.json no tiene la forma esperada',
+  edicionMala: 'Ese cambio del video no se puede guardar: le falta algo o tiene un valor que no vale.',
   sinRenderizar: 'Este video no se puede renderizar desde aquí',
   yaRenderiza: 'Ya hay un render en curso.',
   renderAlDia: 'El video ya está renderizado con lo último: edita algo para que cambie.',

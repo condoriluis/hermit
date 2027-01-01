@@ -1,8 +1,8 @@
 /* ==========================================================================
    DATOS ANIMADOS — tokens y piezas del estilo
-   Tres aspectos, elegidos por el tema (SKILL.md): `noche` (ciencia, tecnología,
-   espacio), `papel` (historia, sociedad, economía) y `vivo` (deporte, comida,
-   vida diaria). Los tres colores de los protagonistas (--c0, --c1, --c2) se
+   Cuatro aspectos, elegidos por el tema (SKILL.md): `noche` (ciencia, tecnología,
+   espacio), `papel` (historia, sociedad, economía), `vivo` (deporte, comida, vida
+   diaria) y `mundo` (ciudades, dinero, casa: un lugar en 3D, `src/mundo/`). Los tres colores de los protagonistas (--c0, --c1, --c2) se
    distinguen entre sí y del fondo también con daltonismo: si cambias uno, vuelve
    a comprobar los tres juntos. Lo demás va en el neutro.
    Las fuentes las copia nuevo.py de video-base a public/assets/datos/fonts. Las
@@ -45,6 +45,17 @@
   --titular: "Datos Archivo Black", sans-serif; --peso: 400;
 }
 
+.da-marco[data-aspecto="mundo"] {
+  --fondo: #101623; --tinta: #fffaf0; --tinta2: #dfe4ec;
+  --c0: #ffc21f; --c1: #3b9bff; --c2: #ff6a4d;
+  --neutro: #8c98ad; --neutro2: #66728a;
+  --raya: #3a465c; --eje: #b3bfd1; --tierra: #33405a;
+  --clase0: #6b5a2a; --clase1: #94792a; --clase2: #c39a26; --clase3: #ffc21f; --clase4: #ffe7a3;
+  --div0: #3b9bff; --div1: #3a6fae; --div2: #8792a6; --div3: #b9604c; --div4: #ff6a4d;
+  --pie: #10131c; --pie-tinta: #fffaf0; --dicha: #ffc21f;
+  --titular: "Datos Archivo Black", sans-serif; --peso: 400;
+}
+
 .da-marco { background: var(--fondo); color: var(--tinta); }
 .da-cuadro { position: relative; overflow: hidden; font-family: "Datos Inter", sans-serif; font-weight: 600; }
 .da-fondo { position: absolute; inset: 0; background: var(--fondo); }
@@ -78,3 +89,30 @@
 .da-avance { position: absolute; left: 0; top: 0; height: 10px; background: var(--c0); }
 
 .da-portada { position: absolute; display: flex; align-items: center; line-height: 0.98; letter-spacing: -0.02em; white-space: nowrap; }
+
+/* ---------- El mundo ----------
+   El lugar llena el cuadro y los textos van encima. Cada uno trae su propio fondo oscuro: se lee igual sobre una nube, el
+   mar o una ventana encendida. */
+.da-escena, .da-escena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Casi nada: el cielo se queda limpio y cada letra trae su propia sombra. */
+.da-escena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(8, 40, 90, .16), transparent 34%); }
+.da-ancha::after { background: linear-gradient(90deg, rgba(8, 40, 90, .2), transparent 38%); }
+.da-velada canvas { filter: blur(9px) brightness(.62); transform: scale(1.03); }
+.da-velada::after { background: rgba(12, 17, 30, .6); }
+/* Un titular va en renglones con su propio fondo, que entran corriendo desde la izquierda; la clave se pinta del color del
+   video un momento después (`--k`, de 0 a 1, lo pone `mover` de Datos.tsx). */
+.da-marco[data-aspecto="mundo"] :is(.da-titulo, .da-tarjeta-1) { line-height: 1.17; color: var(--tinta); overflow: visible; }
+.da-r { padding: .035em .16em .045em; margin-left: -.02em; background: #10131c; box-decoration-break: clone; -webkit-box-decoration-break: clone; box-shadow: -.09em 0 0 var(--dicha); }
+.da-clave { color: #10131c; background: linear-gradient(var(--dicha), var(--dicha)) no-repeat 0 0 / calc(var(--k, 1) * 100%) 100%; padding: .035em .1em .045em; margin: 0 -.06em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.da-clave.falta { color: var(--dicha); }
+.da-marco[data-aspecto="mundo"] :is(.da-tarjeta-2, .da-nota) { color: var(--tinta); text-shadow: 0 2px 0 #10131c, 2px 0 0 #10131c, -2px 0 0 #10131c, 0 0 9px rgba(10, 13, 22, .9); }
+.da-escala { position: absolute; line-height: 1.2; }
+.da-marco[data-aspecto="mundo"] :is(.da-escala, .da-fuente, .da-unidad) { box-sizing: border-box; padding: 3px 14px; margin: -3px 0 0 -7px; color: #f3f5f9; background: rgba(16, 19, 28, .86); }
+.da-marco[data-aspecto="mundo"] .da-fuente { color: #c9d1de; }
+.da-marco[data-aspecto="mundo"] .da-escala { color: var(--dicha); }
+.da-marco[data-aspecto="mundo"] .da-karaoke { background: none; }
+.da-marco[data-aspecto="mundo"] .da-karaoke .w { background: var(--pie); box-shadow: 0 0 0 14px var(--pie); }
+.da-marco[data-aspecto="mundo"] .da-portada { color: var(--tinta); line-height: 1.17; }
+.da-rotulo { position: absolute; transform: translateX(-50%); box-sizing: border-box; padding: 8px 12px 0; text-align: center; white-space: nowrap; background: var(--pie); color: var(--pie-tinta); border-top: 8px solid; }
+.da-rotulo-nombre { font-size: 36px; line-height: 1.2; }
+.da-rotulo-cifra { font: 400 44px/1.15 "Datos Archivo Black", sans-serif; font-variant-numeric: tabular-nums; }

@@ -1,7 +1,7 @@
 export const es = {
   // server/redes/index.ts
-  redesRoto: (causa: string) =>
-    `data/redes/redes.json está dañado (${causa}). Arréglalo o bórralo y reinicia; mientras, no se programa nada, para no repetir lo que ya estaba.`,
+  redesRoto: (_causa: string) =>
+    `Tus redes guardadas están dañadas y no se pueden leer. Pídele a Hermit en un chat que las repare o empiece de cero, y reinicia; mientras, no se programa nada, para no repetir lo que ya estaba.`,
   seCorto: 'Se cortó a la mitad: revisa en la red si quedó antes de reintentar.',
   videoCambio: 'El video cambió (o ya no está) después de ponerlo en la cola: no se subió.',
   subiendo: (destino: string) => `Se está subiendo un video a ${destino}. Espera a que termine.`,
@@ -87,8 +87,8 @@ export const es = {
   tiktokSinConfirmar: 'Al confirmar: TikTok no confirmó la programación.',
   tiktokNoSale: (cuando: string) => `Al confirmar: En la lista de TikTok no sale programado para el ${cuando}.`,
   // server/redes/youtube.ts
-  youtubeRoto: (causa: string) =>
-    `data/redes/youtube.json está dañado (${causa}). Arréglalo o bórralo y reinicia; las subidas de Shorts no se repiten solas.`,
+  youtubeRoto: (_causa: string) =>
+    `Tus subidas de YouTube guardadas están dañadas y no se pueden leer. Pídele a Hermit en un chat que las repare o empiece de cero, y reinicia; las subidas de Shorts no se repiten solas.`,
   datosInvalidos: 'Datos inválidos',
   youtubeSinSesion: 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.',
   youtubeFaltaAutorizar: 'Falta autorizar la programación del canal: en «YouTube», abajo, «Autorizar programación».',

@@ -222,7 +222,8 @@ export function redes(
     delete datos.cuentas.tiktok
   } catch (e) {
     roto = dicho('redes', 'redesRoto', primeraLinea(e))
-    console.error(roto.texto)
+    // La pantalla lo dice en llano; cuál es y por qué, en la consola.
+    console.error(roto.texto, archivo, primeraLinea(e))
   }
   // Una subida que se cortó al reiniciar pudo quedar programada o no: no se repite sola, para no duplicarla.
   for (const p of datos.publicaciones)

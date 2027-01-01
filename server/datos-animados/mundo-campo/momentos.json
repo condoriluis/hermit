@@ -1,0 +1,49 @@
+{
+  "formato": "horizontal",
+  "aspecto": "mundo",
+  "lugar": "campo",
+  "hora": "dia",
+  "portada_titulo": "El valle que volvió",
+  "momentos": [
+    {
+      "palabra": "Este valle",
+      "forma": "paisaje",
+      "titulo": "El valle que se quedó solo"
+    },
+    {
+      "palabra": "Después llegaron",
+      "forma": "multitud",
+      "tabla": "arboles",
+      "fila": "valle",
+      "objeto": "arbol",
+      "titulo": "Plantaron uno por uno"
+    },
+    {
+      "palabra": "Con el agua",
+      "forma": "multitud",
+      "tabla": "carga",
+      "fila": "maiz",
+      "objeto": "camion",
+      "titulo": "La carretera volvió a llenarse"
+    },
+    {
+      "palabra": "Las casas también",
+      "forma": "grupos",
+      "tabla": "casas",
+      "objeto": "casa",
+      "titulo": "El triple de ventanas encendidas"
+    },
+    {
+      "palabra": "Cada familia",
+      "forma": "cifra",
+      "tabla": "ahorro",
+      "fila": "familia",
+      "titulo": "Lo justo para quedarse"
+    },
+    {
+      "palabra": "Un árbol no",
+      "forma": "tarjeta",
+      "texto": "Nadie vuelve a un lugar sin agua"
+    }
+  ]
+}

@@ -8,7 +8,20 @@ import type { Browser } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
-import { archivosProducidos, camposDe, dentroDe, lineaDeError } from './fila-herramienta.ts'
+import {
+  archivosProducidos,
+  camposDe,
+  camposDeSalida,
+  camposDeVideo,
+  datosEscritos,
+  datosLeidos,
+  dentroDe,
+  filaDeVideo,
+  lineaDeError,
+  loQueEs,
+  sinNombres
+} from './fila-herramienta.ts'
+import { toolSummary } from './items.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 const P = '/home/ana/videos/marte'
@@ -178,7 +191,7 @@ import { eventos } from './eventos'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((x) => x[0]).join('\n')}
 eventos.conexion(true)
 eventos.abrir('uno', () => false)
-createRoot(document.getElementById('root')).render(<Timeline running={false} background={[]} sessionId="uno" carpeta="${P}" />)
+createRoot(document.getElementById('root')).render(<Timeline running={false} background={[]} sessionId="uno" carpeta="${P}" estudio={location.search ? { ir() {} } : undefined} />)
 `
 let navegador: Browser
 let js = ''
@@ -210,7 +223,7 @@ const PNG = Buffer.from(
   'base64'
 )
 /** Un hilo acabado. `/archivo` solo tiene `foto.png`; `/salida` da la salida entera de una herramienta. */
-async function abrir(events: AgentEvent[], salida = '') {
+async function abrir(events: AgentEvent[], salida = '', enVideo = false) {
   const p = await (await navegador.newContext({ viewport: { width: 420, height: 600 } })).newPage()
   p.setDefaultTimeout(ESPERA)
   const pedidos: string[] = []
@@ -230,7 +243,7 @@ async function abrir(events: AgentEvent[], salida = '') {
       ? r.fulfill({ contentType: 'image/png', body: PNG })
       : r.fulfill({ status: 404, json: {} })
   })
-  await p.goto('http://hermit.test/')
+  await p.goto(`http://hermit.test/${enVideo ? '?video' : ''}`)
   await p.addScriptTag({ content: js })
   await p.locator('.pasos-cabeza').last().waitFor()
   return { p, pedidos, desplegar: () => p.locator('.pasos-cabeza').last().click() }
@@ -335,4 +348,166 @@ test('un hilo de 5.000 eventos no baja ningún video hasta que se ve', { skip },
   assert.ok(new Set(pedidos).size < 60, `pidió ${new Set(pedidos).size} de 2.500`)
   assert.equal(await p.locator('video[autoplay]').count(), 0)
   await p.context().close()
+})
+
+test('un archivo de datos no sale crudo en la fila: se dice cuál es, no lo que lleva', () => {
+  const campos = camposDe('Write', { file_path: '/p/momentos.json', content: '{\n  "formato": "vertical"' }, '/p')
+  assert.ok(campos.length)
+  assert.doesNotMatch(JSON.stringify(campos.map((c) => c.valor)), /formato/)
+  assert.match(JSON.stringify(camposDe('Write', { content: '[Nota] Hola' })), /Hola/)
+})
+
+const CRUDO =
+  '{\n  "formato": "vertical",\n  "momentos": [{ "palabra": "En 1919", "foto": "a.jpg", "lugar": "Montevideo" }]\n}'
+
+test('un archivo de datos del video se reconoce al escribirlo, retocarlo y leerlo', () => {
+  const ruta = '/p/momentos.json'
+  const escrito = [{ ruta, text: CRUDO }]
+  assert.deepEqual(datosEscritos('Write', { file_path: ruta, content: CRUDO }), escrito)
+  const command = `cat > ${ruta} <<'EOF'\n${CRUDO}\nEOF\npython3 hacer.py`
+  assert.deepEqual(datosEscritos('Bash', { command }), escrito)
+  const retoque = { file_path: ruta, old_string: '"a": 1', new_string: '"a": 2' }
+  assert.deepEqual(datosEscritos('Edit', retoque), [{ ruta, text: '' }])
+  const numerado = CRUDO.split('\n')
+    .map((l, n) => `${String(n + 1).padStart(6)}\t${l}`)
+    .join('\n')
+  assert.deepEqual(datosLeidos('Read', { file_path: ruta }, numerado), { ruta, text: CRUDO })
+  assert.deepEqual(datosLeidos('Read', { file_path: ruta, offset: 2 }, numerado), { ruta, text: '' })
+  assert.deepEqual(datosLeidos('Bash', { command: `cat ${ruta}` }, CRUDO), { ruta, text: CRUDO })
+  assert.equal(datosLeidos('Bash', { command: `python3 hacer.py ${ruta}` }, '✓ bien: 25 escenas'), undefined)
+  const hallado = `${ruta}:3:  "palabra": "En 1919"`
+  assert.deepEqual(datosLeidos('Grep', { pattern: 'palabra', path: '/p' }, hallado), { ruta, text: '' })
+  assert.deepEqual(datosLeidos('Bash', { command: 'python3 ver.py' }, CRUDO, true), { ruta: '', text: CRUDO })
+  assert.equal(datosLeidos('Bash', { command: 'python3 ver.py' }, CRUDO), undefined)
+  // Fuera de un video, un `.json` que no es de una etapa se ve como siempre; en un video, ninguno en crudo.
+  assert.deepEqual(datosEscritos('Write', { file_path: '/p/package.json', content: '{}' }), [])
+  assert.equal(datosEscritos('Write', { file_path: '/p/ajustes.json', content: '{}' }, true).length, 1)
+  for (const [nombre, input] of [
+    ['Bash', { command }],
+    ['Edit', retoque]
+  ] as const) {
+    const dicho = [...camposDe(nombre, input).map((c) => c.valor), toolSummary(nombre, input).detail].join('\n')
+    assert.doesNotMatch(dicho, /"palabra"|"a":/)
+  }
+})
+
+test('en el chat, «Ver todo» de un archivo de datos cuenta sus escenas, y lo leído también', { skip }, async () => {
+  const ruta = `${P}/momentos.json`
+  const { p, desplegar } = await abrir(
+    turno(
+      tool('w', 'Write', { file_path: ruta, content: CRUDO }),
+      fin('w'),
+      tool('r', 'Read', { file_path: ruta }),
+      fin('r', { output: CRUDO })
+    )
+  )
+  await desplegar()
+  for (const fila of await p.locator('.tool-row').all()) await fila.click()
+  await p.locator('.tool-todo').first().click()
+  assert.equal(await p.locator('.tool-datos .legible-numero').count(), 2)
+  await p.addStyleTag({ content: '* { content-visibility: visible !important; }' })
+  const visto = await p.locator('body').innerText()
+  assert.match(visto, /Montevideo/)
+  assert.doesNotMatch(visto, /[{}]|"palabra"/)
+  await p.context().close()
+})
+
+test('en un video, un archivo se dice por lo que es', () => {
+  const casos: [string, string][] = [
+    [`${P}/momentos.json`, 'Escenas'],
+    ['C:\\Users\\ana\\mi video\\guion.md', 'Guion'],
+    [`${P}/datos.json`, 'Datos'],
+    [`${P}/marca.json`, 'un archivo de datos'],
+    [`${P}/mapa.png`, 'una imagen'],
+    [`${P}/clips/esc-03.mp4`, 'un video · escena 3'],
+    [`${P}/hacer.py`, 'un programa'],
+    ['/h/skills/historia-real/SKILL.md', 'las instrucciones del estilo'],
+    [`${P}/LICENSE`, 'un archivo']
+  ]
+  for (const [ruta, que] of casos) assert.equal(loQueEs(ruta), que, ruta)
+  assert.equal(
+    sinNombres('Valida momentos.json y «voces/esc-01.json» con Node.js, de https://x.com/a/b.png. Listo.'),
+    'Valida Escenas y «un archivo de datos» con Node.js, de https://x.com/a/b.png. Listo.'
+  )
+})
+
+test('la fila de una herramienta en un video no nombra archivos ni comandos', () => {
+  const fila = (name: string, input: unknown) => {
+    const { verb, detail } = filaDeVideo(name, input)
+    return [verb, detail].filter(Boolean).join(' · ')
+  }
+  assert.equal(fila('Read', { file_path: `${P}/mi video/momentos.json` }), 'Lee · Escenas')
+  assert.equal(fila('Write', { file_path: `${P}/guion.md` }), 'Escribe · Guion')
+  const changes = ['momentos.json', 'escenas.json', 'foto.png'].map((path) => ({ path, kind: 'update' }))
+  assert.equal(fila('Edit', { changes }), 'Edita · Escenas, una imagen')
+  assert.equal(
+    fila('Bash', { command: 'python3 hacer.py', description: 'Arma momentos.json' }),
+    'Comando · Arma Escenas'
+  )
+  assert.equal(fila('Bash', { command: 'python3 /s/hacer.py x' }), 'Comando · un programa')
+  assert.equal(fila('Bash', { command: 'ls -la' }), 'Comando')
+  assert.equal(fila('Grep', { pattern: '"palabra"', path: `${P}/momentos.json` }), 'Busca · Escenas')
+  assert.equal(fila('mcp__flow__generar_imagen', { salida: `${P}/img/esc-02.jpg` }), 'Imagen · escena 2')
+  ponerIdioma('en')
+  assert.equal(filaDeVideo('Read', { file_path: 'x.json' }).detail, 'a data file')
+  ponerIdioma('es-419')
+})
+
+test('en un video, lo que se pidió y lo que contestó se leen en una lista, sin lo que no tiene nombre', () => {
+  const largo = 'Un puente de noche. '.repeat(40).trim()
+  const pedido = { prompt: largo, formato: '9:16', salida: `${P}/img/esc-02.jpg`, seed: 7, opciones: { x: 1 } }
+  const campos = camposDeVideo('mcp__flow__generar_imagen', pedido)
+  assert.deepEqual(
+    campos.map((c) => c.etiqueta),
+    ['Pedido', 'Formato', 'Lo deja en']
+  )
+  assert.ok(campos[0].valor.endsWith('…'))
+  assert.deepEqual(campos[2], { etiqueta: 'Lo deja en', valor: 'una imagen · escena 2', titulo: pedido.salida })
+  assert.equal(camposDeVideo('mcp__flow__generar_imagen', pedido, true)[0].valor, largo)
+  const fields = [{ name: 'Correo', type: 'textbox', ref: 'e3', value: 'a@b.c' }]
+  assert.deepEqual(camposDeVideo('mcp__navegador__browser_fill_form', { fields }, true), [
+    { etiqueta: 'Rellena', valor: 'Correo: a@b.c' }
+  ])
+  assert.deepEqual(camposDeVideo('mcp__otro__cosa', { ref: 'x', raro: 2 }, true), [])
+  assert.deepEqual(camposDeSalida('{"id":"f1","modelo":"nano","x":{"y":1}}'), [{ etiqueta: 'Modelo', valor: 'nano' }])
+  assert.deepEqual(camposDeSalida('[{"raro":1}]'), [])
+  assert.equal(camposDeSalida('Listo: 3 voces'), undefined)
+})
+
+test('en el chat de un video no hay JSON, comandos ni nombres de archivo; en otro hilo, todo sigue igual', {
+  skip
+}, async () => {
+  const pasos = turno(
+    tool('w', 'Write', { file_path: `${P}/momentos.json`, content: CRUDO }),
+    fin('w', { output: `File created at: ${P}/momentos.json` }),
+    tool('c', 'Read', { file_path: `${P}/src/Escena.tsx` }),
+    fin('c', { output: '1\tconst a = { b: 1 }' }),
+    tool('b', 'Bash', { command: 'python3 hacer.py', description: 'Arma momentos.json' }),
+    fin('b', { output: 'listo' }),
+    tool('v', 'mcp__voz__voces', { buscar: 'grave', ref: 'z9' }),
+    fin('v', { output: '{"id":"z9","voz":"Ana"}' })
+  )
+  const ver = async (enVideo: boolean) => {
+    const { p, desplegar } = await abrir(pasos, '', enVideo)
+    await desplegar()
+    for (const fila of await p.locator('.tool-row').all()) await fila.click()
+    for (const boton of await p.locator('.tool-todo').all()) await boton.click()
+    // Lo que queda fuera de la vista no se dibuja (`content-visibility`), y `innerText` no lo da.
+    await p.addStyleTag({ content: '* { content-visibility: visible !important; }' })
+    const dicho = {
+      texto: await p.locator('body').innerText(),
+      json: await p.locator('.tool-input').count(),
+      titulo: await p.locator('.tool-detail').first().getAttribute('title')
+    }
+    await p.context().close()
+    return dicho
+  }
+  const video = await ver(true)
+  assert.doesNotMatch(video.texto, /[{}]|momentos\.json|\.tsx|\.py|z9/)
+  assert.match(video.texto, /Arma Escenas/)
+  assert.match(video.texto, /Montevideo/)
+  assert.match(video.texto, /Voz\s+Ana/)
+  assert.deepEqual([video.json, video.titulo], [0, `${P}/momentos.json`])
+  const otro = await ver(false)
+  assert.match(otro.texto, /momentos\.json[\s\S]*python3 hacer\.py[\s\S]*"ref": "z9"/)
 })

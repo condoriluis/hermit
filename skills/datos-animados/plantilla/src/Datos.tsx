@@ -8,12 +8,13 @@
  * (`public/edicion.json` → `capas`, `conCapas`); la entrada, el karaoke y la cifra que corre van contados desde el
  * inicio de su capa, así que una capa movida los lleva con ella. Las rutas son de `public/`.
  */
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
+import { Suspense, lazy, memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
 import json from "./edicion.json";
 import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion, type EntradaFx } from "./edicion";
 import { Grafica, type Textos } from "./Trazos";
 import { llega, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
+import type { Doc as Mundo } from "./mundo/plan.ts";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean };
 /** Las pistas del monitor en vivo y de la línea de tiempo. El video final no las usa: su audio es la mezcla de ffmpeg. */
@@ -22,7 +23,7 @@ type Sonido = {
   voz?: { src: string; desde: number; hasta: number; volumen: number };
   sfx?: { src: string; desde: number; hasta: number; volumen: number }[];
 };
-export type Aspecto = "noche" | "papel" | "vivo";
+export type Aspecto = "noche" | "papel" | "vivo" | "mundo";
 type Doc = {
   titulo: string;
   fps: number;
@@ -41,7 +42,9 @@ type Doc = {
   /** Desde qué altura empieza el pie, la franja lisa de los subtítulos, y los cuadros en que cambia la gráfica. */
   pie?: number;
   cortes?: number[];
-  portada?: { titulo: string; tam: number; renglones: string[]; tamH: number; renglonesH: string[]; valores: number[]; lider: number };
+  portada?: { titulo: string; tam: number; renglones: string[]; tamH: number; renglonesH: string[]; clave?: string; valores: number[]; lider: number; mundo?: Mundo };
+  /** El lugar en 3D del aspecto `mundo`: lo demás no lo lleva, ni carga lo que lo dibuja. */
+  mundo?: Mundo;
 };
 
 export const datos = json as unknown as Doc;
@@ -107,6 +110,15 @@ const Capas = memo(({ clips }: { clips: Clip[] }) => (
   </>
 ));
 
+/** El lugar en 3D. Su código solo se carga si el video lo lleva. */
+export const Escena = datos.mundo ? lazy(() => import("./mundo/Lienzo").then((m) => ({ default: m.Escena }))) : null;
+/** El cuadro espera a que el código de la escena haya llegado. */
+export const Espera: FC = () => {
+  const [espera] = useState(() => delayRender("El código de la escena en 3D"));
+  useLayoutEffect(() => () => continueRender(espera), [espera]);
+  return null;
+};
+
 const numeros = (v: string | undefined) => (v ?? "").split(" ").map(Number);
 
 /** Lo que cambia con el cuadro dentro de una capa que lleva `d` cuadros puesta y a la que le quedan `quedan`. `conBorde`: la
@@ -115,6 +127,12 @@ function mover(el: HTMLElement, d: number, quedan: number, conBorde: boolean) {
   for (const x of el.querySelectorAll<HTMLElement>("[data-entra]")) {
     const [tipo, retraso, dura] = (x.dataset.entra ?? "").split(" ");
     const k = conBorde && !Number(retraso) ? 1 : entradaDe(d, Number(retraso) || 0, Number(dura) || 12);
+    if (tipo === "corre" || tipo === "pinta") {
+      // Los renglones de un titular se destapan de izquierda a derecha; su clave se pinta después.
+      if (tipo === "corre") x.style.clipPath = k >= 1 ? "" : `inset(-10% ${((1 - (0.12 + 0.88 * k)) * 100).toFixed(1)}% -10% -10%)`;
+      else { x.style.setProperty("--k", String(k)); x.classList.toggle("falta", k < 0.55); }
+      continue;
+    }
     // Lo que entra ya se ve en su primer cuadro: el de antes acaba de irse y la pantalla no se queda vacía.
     x.style.opacity = String(Math.min(d < (Number(retraso) || 0) ? 0 : 0.5 + 0.5 * k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
     x.style.transform = k >= 1 || tipo === "aparece" ? "" : tipo === "crece" ? `scale(${0.86 + 0.14 * k})` : `translateY(${(1 - k) * 12}px)`;
@@ -137,9 +155,11 @@ function mover(el: HTMLElement, d: number, quedan: number, conBorde: boolean) {
 }
 
 /** Los cuadros en que una escena descubre a la de antes, y el grueso de la banda que va en el borde, en px. */
-const CAMBIA = { noche: 12, papel: 16, vivo: 14 }[datos.aspecto];
-const BANDA = { noche: 8, papel: 14, vivo: 72 }[datos.aspecto];
+const CAMBIA = { noche: 12, papel: 16, vivo: 14, mundo: 0 }[datos.aspecto];
+const BANDA = { noche: 8, papel: 14, vivo: 72, mundo: 0 }[datos.aspecto];
 const CORTES = datos.cortes ?? [];
+/** En el mundo, la palabra que se dice lleva el color de la cifra. */
+export const tinte = datos.mundo ? ({ "--dicha": datos.mundo.color } as CSSProperties) : {};
 
 /** El cambio que pasa en el cuadro `f`: en cuál empezó y por dónde va su borde, de 0 a 1. */
 const cambioEn = (f: number) => {
@@ -203,6 +223,10 @@ export const Datos: FC = () => {
     const c = rotulos.get(g.rotulos);
     return c && frame >= c.f0 && (frame < c.f1 || c.f1 >= g.f1) ? (c.t[k] ?? "") : "";
   };
+  const deEscena = (capa: string, k: string) => {
+    const c = rotulos.get(capa);
+    return c && frame >= c.f0 && frame < c.f1 ? (c.t[k] ?? "") : "";
+  };
 
   const hastaSub = useMemo(() => finales(vista?.clips ?? []), [vista]);
   const cambio = cambioEn(frame);
@@ -221,17 +245,22 @@ export const Datos: FC = () => {
 
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
-    <AbsoluteFill className="da-marco" data-aspecto={datos.aspecto} style={{ filter: desenfoque(entrada) }}>
+    <AbsoluteFill className="da-marco" data-aspecto={datos.aspecto} style={{ filter: desenfoque(entrada), ...tinte }}>
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="da-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
           <div className="da-fondo" />
+          {Escena && datos.mundo && vista ? (
+            <Suspense fallback={<Espera />}>
+              <Escena doc={datos.mundo} ancho={datos.ancho} alto={datos.alto} duracion={datos.duracion} fps={datos.fps} f={frame} rotulo={deEscena} />
+            </Suspense>
+          ) : null}
           {vista
             ? datos.graficos
                 .filter((g) => (frame >= g.f0 && frame < g.f1) || cambio?.f0 === g.f1)
                 .map((g) => (
                   <div key={g.id} className={`da-hoja da-${g.forma}`} style={cambio && (cambio.f0 === g.f0 || cambio.f0 === g.f1) ? { clipPath: recorte(cambio.k, cambio.f0 === g.f1) } : {}}>
-                    <Grafica g={g} f={Math.min(frame, g.f1 - 1)} l={datos.letra} rotulo={deGrafica(g)} textos={datos.textos} paises={datos.paises} recto={datos.aspecto !== "noche"} ancho={datos.ancho} alto={datos.alto} />
+                    <Grafica g={g} f={Math.min(frame, g.f1 - 1)} l={datos.letra} rotulo={deGrafica(g)} textos={datos.textos} paises={datos.paises} recto={datos.aspecto === "papel" || datos.aspecto === "vivo"} ancho={datos.ancho} alto={datos.alto} />
                   </div>
                 ))
             : null}

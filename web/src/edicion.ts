@@ -159,7 +159,7 @@ function porQueNo(ed: Edicion, e: ErrorApi): Motivo {
   if (frases.length > 500) return () => textos('linea').muchasLineas(frases.length)
   if (larga > 60) return () => textos('linea').lineaLarga(larga)
   if (frases.some((f) => !f.palabras.length)) return () => textos('linea').lineaVacia
-  return () => (/edicion\.json/.test(e.message) ? textos('linea').valorNoVale : textoDe(e))
+  return () => (e.clave === 'estudio.edicionMala' ? textos('linea').valorNoVale : textoDe(e))
 }
 
 /**

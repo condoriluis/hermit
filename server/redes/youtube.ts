@@ -89,7 +89,8 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
     }
   } catch (e) {
     roto = dicho('redes', 'youtubeRoto', mensaje(e))
-    console.error(roto.texto)
+    // La pantalla lo dice en llano; cuál es y por qué, en la consola.
+    console.error(roto.texto, archivo, mensaje(e))
   }
   function guardarDatos() {
     mkdirSync(dirname(archivo), { recursive: true })

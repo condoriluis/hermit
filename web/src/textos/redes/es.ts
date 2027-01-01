@@ -151,7 +151,7 @@ export const es = {
       `${n} siguen en la cola: salen solos cuando entren en el calendario de su red, o al volver a conectarla.`
     ),
   // Redes.tsx: los avisos de la barra lateral
-  enPausa: 'Redes en pausa: redes.json dañado',
+  enPausa: 'Redes en pausa: tus redes guardadas están dañadas',
   sesionCerrada: (red: string) => `${red}: se cerró la sesión`,
   sesionCerradaAyuda: 'Conéctala otra vez en Opciones → Redes. Lo que espera en su cola sigue solo.',
   fallaron: (n: number, estilo: string) => `${n} ${plural(n, 'falló', 'fallaron')} en redes · ${estilo}`,
