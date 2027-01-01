@@ -381,6 +381,7 @@ body > .solo-lector { top: 0; left: 0; }
 .tool.error .tool-verb { color: var(--bad); }
 .tool-body { margin: 2px 0 8px 34px; display: flex; flex-direction: column; gap: 6px; }
 .tool-body pre { margin: 0; font-family: var(--mono); font-size: var(--texto-12); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.tool-datos { color: var(--text); max-height: 480px; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .tool-output { color: var(--text-2); }
 .tool-campos { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--texto-13); }
 .tool-campos > div { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 0 12px; }

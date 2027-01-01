@@ -35,8 +35,13 @@
 .legible-tabla { display: flex; flex-direction: column; gap: 6px; }
 .legible-tabla + .legible-tabla { margin-top: 18px; }
 .legible-rueda { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radio); overflow-wrap: normal; }
+.legible-marco { position: relative; }
+/* Hay más a la derecha: el borde se funde en vez de partir un número. */
+.legible-marco::after { content: ''; position: absolute; inset: 1px 1px 1px auto; width: 56px; border-radius: 0 var(--radio) var(--radio) 0; background: linear-gradient(to right, transparent, var(--bg) 85%); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.legible-marco.sigue::after { opacity: 1; }
+.legible-mas { align-self: flex-start; }
 .legible-rueda:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.legible-rueda table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.legible-rueda table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .legible-rueda th, .legible-rueda td { padding: 7px 12px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
 .legible-rueda thead th { border-top: 0; color: var(--muted); font-size: var(--texto-12); font-weight: 500; }
 /* El nombre de la fila no se va al deslizar los años. */
@@ -47,5 +52,6 @@
   .legible-numero { width: 18px; }
   .legible-ficha { flex-direction: column; gap: 8px; }
   .legible-fotos { width: 100%; }
-  .legible-rueda th:first-child { max-width: 130px; }
+  .legible-rueda th, .legible-rueda td { padding-inline: 7px; }
+  .legible-rueda th:first-child { min-width: 92px; max-width: 120px; padding-left: 10px; }
 }

@@ -231,7 +231,7 @@ test('con redes.json dañado, todo lo de Facebook es 500 y el archivo queda como
   for (const [metodo, ruta] of [...RUTAS, ['GET', 'facebook/lo-que-sea']]) {
     const r = await f.pedir(metodo, `/api/redes/${ruta}`, metodo === 'POST' ? '{"a":' : undefined)
     assert.equal(r.status, 500, `${metodo} ${ruta}`)
-    assert.match(JSON.parse(r.texto).error, /^data\/redes\/redes\.json está dañado/)
+    assert.match(JSON.parse(r.texto).error, /^Tus redes guardadas están dañadas/)
   }
   assert.deepEqual(f.pedidos, [])
   assert.deepEqual(readdirSync(f.carpeta), ['redes.json'])

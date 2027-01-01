@@ -1,3 +1,4 @@
+import { sinDatos } from '../../shared/heredocs.ts'
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { partirOpciones } from '../../shared/opciones'
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
@@ -678,11 +679,12 @@ export function toolSummary(
   switch (name) {
     case 'Bash':
     case 'PowerShell': {
+      const comando = typeof i.command === 'string' ? sinDatos(i.command) : i.command
       // Un agente que no describe sus comandos repite el comando donde iría.
       const que = i.description && i.description !== i.command ? String(i.description) : ''
       return con(
         [name === 'Bash' ? t.comando[0] : 'PowerShell', t.comando[1]],
-        que ? `${que} · ${i.command}` : i.command,
+        que ? `${que} · ${comando}` : comando,
         que || programa(i.command)
       )
     }

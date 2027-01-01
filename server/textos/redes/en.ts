@@ -2,8 +2,8 @@ import type { Textos } from '../../../shared/textos/diccionarios.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
-  redesRoto: (causa) =>
-    `data/redes/redes.json is damaged (${causa}). Fix it or delete it, then restart. Until then, nothing gets scheduled, so nothing is posted twice.`,
+  redesRoto: (_causa) =>
+    `Your saved social media is damaged and can’t be read. Ask Hermit in a chat to repair it or start over, then restart. Until then, nothing gets scheduled, so nothing is posted twice.`,
   seCorto: 'The upload was cut off halfway. Check the site to see whether it went through before you retry.',
   videoCambio: 'The video changed (or is gone) after it was added to the queue, so it wasn’t uploaded.',
   subiendo: (destino) => `A video is uploading to ${destino}. Wait for it to finish.`,
@@ -80,8 +80,8 @@ export const en: Textos<typeof es> = {
   tiktokHoraMal: (puesto) => `While setting the time: the time didn’t stick (${puesto}).`,
   tiktokSinConfirmar: 'While confirming: TikTok didn’t confirm that the video was scheduled.',
   tiktokNoSale: (cuando) => `While confirming: TikTok’s list doesn’t show it scheduled for ${cuando}.`,
-  youtubeRoto: (causa) =>
-    `data/redes/youtube.json is damaged (${causa}). Fix it or delete it, then restart. Shorts uploads aren’t repeated automatically.`,
+  youtubeRoto: (_causa) =>
+    `Your saved YouTube uploads are damaged and can’t be read. Ask Hermit in a chat to repair them or start over, then restart. Shorts uploads aren’t repeated automatically.`,
   datosInvalidos: 'Invalid data',
   youtubeSinSesion: 'You were signed out of YouTube. Connect the channel again in Settings → YouTube.',
   youtubeFaltaAutorizar:
