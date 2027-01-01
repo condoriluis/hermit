@@ -1154,6 +1154,39 @@ function refri({ M, T }: Lienzos, c: Cosa) {
     caja(M, [-w, y - 0.03, zf - 0.13], [w, y + 0.07, zf - 0.07], { t: 15, c: col('#cfd6da'), brillo: 0.8 }, 0.02)
   }
   caja(M, [-0.75, y1 - 0.1, -0.5], [0.75, y1 - 0.02, 0.05], { t: 23, c: col('#f4fbff'), luz: 1.4 }, 0.02)
+  // Lo de la casa, atrás: un refrigerador vacío no es de nadie.
+  const bote = (x: number, y: number, z: number, k: number, r: number, tono: string, cuello = 0.5) =>
+    M.tubo(
+      Array.from({ length: 16 }, (_, i): V => [x, y + (k * i) / 15, z]),
+      (v) => r * (v < 0.05 ? 0.9 : v < 0.66 ? 1 : v < 0.84 ? mez(1, cuello, paso(0.66, 0.84, v)) : cuello),
+      22,
+      { t: 14, c: col(tono), brillo: 0.6 }
+    )
+  const bola = (x: number, y: number, z: number, r: number, tono: string) =>
+    M.bulto(
+      [x, y + r * 0.95, z],
+      [
+        [r, 0, 0],
+        [0, r * 0.95, 0],
+        [0, 0, r]
+      ],
+      { t: 22, c: col(tono), brillo: 0.35 },
+      14,
+      20
+    )
+  bote(1.12, 0, -1.25, 1.35, 0.23, '#f4efe2', 0.55)
+  bote(-1.2, 0, -1.3, 0.78, 0.22, '#c9523a', 0.9)
+  bote(-0.98, 0, -1.05, 0.56, 0.17, '#d9a441', 0.9)
+  for (const [x, y, z] of [
+    [0.5, 0, -1.35],
+    [0.78, 0, -1.2],
+    [0.64, 0.3, -1.3]
+  ])
+    bola(x, y, z, 0.17, '#ef8f2c')
+  bote(-0.9, 2.45, -1.1, 0.62, 0.26, '#6f9a58', 0.92)
+  bote(0.95, 2.45, -1.15, 0.5, 0.3, '#e8d9b0', 0.96)
+  for (let i = 0; i < 4; i++) bola(-1.1 + i * 0.37, -1.45, -1.15 + 0.12 * (i % 2), 0.18, i % 2 ? '#d8402c' : '#e2573a')
+  bote(1.05, -1.45, -1.1, 0.85, 0.24, '#7fa39a', 0.6)
   const an = mez(0.02, 1.95, c.abre)
   const P = (x: number, y: number, z: number): V => [
     w + e + x * -Math.cos(an) + z * Math.sin(an),

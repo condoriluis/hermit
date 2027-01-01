@@ -103,7 +103,8 @@ def final_larga(raiz: Path) -> None:
 def final(raiz: Path) -> None:
     if (raiz / "src" / "Truco.tsx").exists():
         # El aspecto «truco» (TRUCO.md): su composición y la mezcla que dejó hacer.py.
-        rematar(raiz, "Truco", "", por_partes=True, calidad=("--navegadores=auto",))
+        from truco import CALIDAD
+        rematar(raiz, "Truco", "", por_partes=True, calidad=CALIDAD)
         return
     if larga(raiz):
         return final_larga(raiz)

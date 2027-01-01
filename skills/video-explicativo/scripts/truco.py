@@ -44,7 +44,8 @@ RESPIRO = 1.5
 BANDA = {"vertical": (0.06, 0.1, 0.94, 0.255), "horizontal": (0.2, 0.05, 0.8, 0.27)}
 LETRA = {"vertical": 112, "horizontal": 92}
 FUENTE = "LilitaOne-Regular.ttf"
-CALIDAD = ("--navegadores=auto",)
+# El grano de la tierra y las hojas pesa: con 21 no se nota y el archivo queda a la mitad.
+CALIDAD = ("--navegadores=auto", "--crf=21")
 # Lo que lee la voz, como en hacer.py.
 POR_SEGUNDO = 3.4
 # Los pasos que dicen cómo funciona algo: cada uno lleva el hecho que lo sostiene.

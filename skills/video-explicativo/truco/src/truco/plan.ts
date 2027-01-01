@@ -724,7 +724,7 @@ export class Plan {
           con.desde = Math.min(con.desde, a - 0.1)
           con.vuelca.a(a + 0.2, t0, es === 'regadera' ? -0.62 : v).a(z - 0.35, z - 0.05, 0)
           con.lleno.a(t0, z - 0.3, 0.3)
-          this.lleva(con.id, z - 0.2, z + 0.5, { off: mas(o, [-5.5, 1.5, 0]) }, 0)
+          this.lleva(con.id, z - 0.2, z + 0.5, { off: mas(o, [-5.5, 8, 0]) }, 0)
           de = (t) => {
             const w = con.vuelca.en(t)
             const b = this.enSuLugar(con, t)
@@ -812,7 +812,7 @@ export class Plan {
           con.desde = Math.min(con.desde, a)
           con.giro.a(a - 0.02, a, ramo ? 1.5 : 0.25)
           this.lleva(con.id, t1 - 0.13, t1, { off: mas(c, [0, -0.38, 0]) }, 0, true)
-          this.lleva(con.id, t1 + 0.25, z + 0.3, { off: mas(c, [4, 3, 0]) }, 0)
+          this.lleva(con.id, t1 + 0.25, z + 0.3, { off: mas(c, [3, 9, 0]) }, 0)
         }
         s.corta.a(t1 - 0.01, t1 + (ramo ? 0.5 : 0.03), 1)
         cu(t1, 'corta', 0.6)
@@ -850,7 +850,7 @@ export class Plan {
             0
           )
         // Acabado, vuelve a su sitio o se va por donde vino.
-        this.lleva(con.id, z - 0.2, z + 0.4, { off: de ? mas(o, [4, 3, 0]) : casa }, 0.5)
+        this.lleva(con.id, z - 0.2, z + 0.4, { off: de ? mas(o, [3, 9, 0]) : casa }, 0.5)
         s.corta.a(a + 0.4, z - 0.25, 1)
         cu(a + 0.36, 'talla', 0.5)
         cu(z - 0.2, 'campanita', 0.4)
