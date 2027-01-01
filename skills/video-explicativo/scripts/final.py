@@ -37,6 +37,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import candado  # noqa: E402
 from remate import rematar  # noqa: E402
 
