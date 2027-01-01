@@ -21,6 +21,6 @@ const SIN_FUERA = new Set(["roca", "fondo", "choque", "puerta", "llegada", "duda
 /** Pone la vista de `p` a los `t` segundos de empezar y devuelve desde dónde se mira. `T`: los del video. */
 export function pon(m: Gigante, cual: Cual, p: Plano, t: number, T: number, ancho: number, alto: number): Vistazo {
   m.vacia(SIN_FUERA.has(p.vista));
-  const v = vistasDe(cual)[p.vista]({ m, t, T, valor: p.valor ?? 1 });
+  const v = vistasDe(cual)[p.vista]({ m, t, T, valor: p.valor ?? 1, estados: p.estados ?? {} });
   return { ...v, cam: encuadra(v.cam, p, ancho, alto, v.ancha, v.gira), hora: p.hora ?? v.hora, clima: p.clima ?? v.clima };
 }

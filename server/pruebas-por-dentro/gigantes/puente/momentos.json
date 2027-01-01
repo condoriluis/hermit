@@ -50,8 +50,7 @@
       "letrero": ["Esto", "lo controla"],
       "pasos": [
         { "palabra": "y ese golpe", "vista": "junta" },
-        { "palabra": "dientes de", "vista": "dientes", "letrero": ["Calor", "y frío"] },
-        { "palabra": "con frío", "vista": "junta" }
+        { "palabra": "dientes de", "vista": "dientes", "letrero": ["Calor", "y frío"] }
       ]
     },
     {

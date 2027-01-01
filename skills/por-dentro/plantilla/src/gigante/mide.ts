@@ -6,6 +6,7 @@ const suave = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Lo que se va de lado el centro de un puente. */
 export const ladea = (t: number, valor: number) => valor * suave(0.3, 1.5, t);
@@ -40,4 +41,16 @@ export function tabla(valor: number, alto: number, ancho: (x: string) => number,
   const numeros = dice.map((d, i) => ({ dice: d, x: i * cada }));
   const sobra = Math.max(...numeros.map(({ dice: d, x }) => Math.max(-x, x - valor) + (ancho(d) * k) / 2), 0) + 0.025 * valor;
   return { cada, numeros, k, sobra };
+}
+
+/** Los dientes de la junta a los `t` segundos: lo que les falta para tocarse y cuánto frío hace. Empiezan abiertos; cada estado
+ *  entra en el segundo en que la voz lo dice, en el orden en que lo dice. */
+export function peines(t: number, estados: Record<string, number>): { abre: number; frio: number } {
+  const va = { abre: 0.4, frio: 0 };
+  for (const [cual, dicho] of Object.entries(estados).sort((a, b) => a[1] - b[1])) {
+    const hiela = cual === "frio";
+    va.frio = lerp(va.frio, hiela ? 1 : 0, suave(dicho - 0.05, dicho + 0.3, t));
+    va.abre = lerp(va.abre, hiela ? 0.4 : 0.045, suave(dicho, dicho + 0.85, t));
+  }
+  return va;
 }
