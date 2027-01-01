@@ -5,7 +5,10 @@
       "url": "https://www.constructionequipmentguide.com/quake-overhaul-of-utah-capitol-moves-to-final-vulnerable-stage/7771"
     },
     "pcad": { "nombre": "University of Washington, PCAD", "url": "https://pcad.lib.washington.edu/link/1220/" },
-    "torre": { "nombre": "Guinness World Records", "url": "https://www.guinnessworldrecords.com/world-records/774616-largest-tuned-mass-damper" }
+    "torre": {
+      "nombre": "Guinness World Records",
+      "url": "https://www.guinnessworldrecords.com/world-records/774616-largest-tuned-mass-damper"
+    }
   },
   "hechos": [
     {
