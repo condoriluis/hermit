@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import test from 'node:test'
 
 /** La guía de lo nuevo (`Novedades.tsx`): la de la versión que se publica existe, en los dos idiomas y con los mismos pasos. */
@@ -29,4 +29,15 @@ test('la guía de esta versión está en español y en inglés, con los mismos p
   })
   assert.ok(paginas[0].length > 2, 'no se encontró ningún paso')
   assert.deepEqual(paginas[1], paginas[0])
+})
+
+test('cada imagen de la guía está a su lado, y la app que se vende la sirve como imagen', () => {
+  const servidor = leer('server', 'estaticos.ts')
+  for (const pagina of [`${VERSION}.html`, `${VERSION}.en.html`]) {
+    const html = readFileSync(ruta(pagina), 'utf8')
+    for (const [, imagen] of html.matchAll(/<image href="([^"]+)"/g)) {
+      assert.ok(existsSync(ruta(imagen)), `${pagina}: falta ${imagen}`)
+      assert.ok(servidor.includes(`'${extname(imagen)}': 'image/`), `${imagen}: server/estaticos.ts no sabe su tipo`)
+    }
+  }
 })
