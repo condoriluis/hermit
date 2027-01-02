@@ -25,6 +25,8 @@ import {
 import { alto, azar, brinca, col, entre, lim, mas, men, mez, paso, ponLlano, sale, uni, type V } from './util.ts'
 
 export const MOTAS = 1100
+/** Quien acompaña el video, para medirlo con `solo`. */
+export const MASCOTA = '@mascota'
 /** Lo que cambia en los sombreadores del suelo y de la luz. */
 export type Mundo = {
   hoyos: [number, number, number, number, number][]
@@ -111,6 +113,7 @@ export class Arma {
       this.siembra(s, t, w)
     }
     for (const s of todos) if (!s.planta) this.objeto(s, t, a, w)
+    if (solo?.includes(MASCOTA)) this.mascota(t, a)
     if (solo) return w
     this.chorros(t)
     this.adentros(t, w)
