@@ -1,7 +1,7 @@
 # Traspaso
 
 Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en una página como máximo. Se lee con
-`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-31.
+`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2027-01-02.
 
 ## Hecho
 
@@ -58,7 +58,12 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - El color al exportar en Windows (#816), el pico de sonido tras el AAC (#352) y los últimos detalles de la interfaz, con la
   onda de un video en mono, que salía a la mitad (#825, PR #826).
 - La 0.8.0 está publicada (31 de diciembre): `main` en `a068edde` (PR #821) y `venta`, creada desde ahí, con los cuatro
-  instaladores. La tiene primero quien apoya; los demás siguen con la 0.7.8 hasta el 7 de enero.
+  instaladores. Ya la tienen todos.
+- La 0.8.1 está publicada (#830, PR #831): en Windows, la 0.8.0 se quedaba medio minuto en «no responde» la primera vez que
+  se abría. `main` y `venta` están en `d3f755c0` (PR #832), con la etiqueta `v0.8.1`.
+- Cuatro aspectos nuevos, ya en `desarrollo`: «mundo» en Datos animados (#837), «cómic» en Historia real (#836), «gigante»
+  en Por dentro (#841) y «truco» en Video explicativo (#842, PR #844).
+- Los videos ya no llevan avisos en pantalla (#833), y las etapas se leen como escenas, tablas y fichas (#835).
 - El Worker `hermit-licencias` lleva el código de la 0.8.0 y su migración `0015_idioma.sql`. `hermit-redes` no se despliega
   a mano: en la cuenta del dueño también lo sube la propia app (`server/redes/cloudflare.ts`).
 - La etiqueta `v0.8.0` está sobre `a068edde`.
@@ -66,9 +71,9 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 
 ## En marcha
 
-La 0.8.1 (#830, PR #831): en Windows, la 0.8.0 se quedaba medio minuto en «no responde» la primera vez que se abría. El
-dueño aprobó publicarla. Al salir, los 7 días de quien apoya cuentan desde ella, y los demás pasan de la 0.7.8 a la 0.8.1.
-Falta medir en su computadora cuánto tarda ahora ese primer arranque. De las specs solo queda la 16 (#17), aplazada.
+La 0.9.0: la versión, los cambios y la guía de «Novedades» están hechos en `version/0.9.0`, que sale de la rama del pico de
+sonido (#845, PR #846). Falta fusionarla, llevarla a `main` y publicarla, con el permiso del dueño. También falta medir en
+su computadora cuánto tarda ahora el primer arranque. De las specs solo queda la 16 (#17), aplazada.
 
 ## El inglés es de la app
 
@@ -92,9 +97,9 @@ Lo que había preparado para una pieza en inglés sigue en el código (#632, #63
 
 ## Sigue
 
-1. El 7 de enero, cuando la 0.8.1 sea de todos: comprobar `/version` sin llave en los cuatro sistemas, y fusionar la página
-   de venta en su repo (PR #1, en borrador), con la fecha de `TERMINOS` de ese día.
-2. La etiqueta `v0.8.1`, que crea el dueño sobre `main`.
+1. Publicar la 0.9.0 (`docs/agents/publicacion.md`), comprobar `/version` sin llave en los cuatro sistemas, y fusionar la
+   página de venta en su repo (PR #1, en borrador), con la fecha de `TERMINOS` de ese día.
+2. La etiqueta `v0.9.0`, que crea el dueño sobre `main`.
 3. El plan de las voces opcionales, cuando el dueño diga cuáles le suenan profesionales.
 
 El secreto `HERMIT_TUYO` no se usa, por decisión del dueño: `compilar` solo avisa. Antes de cancelar una comprobación
