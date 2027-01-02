@@ -598,6 +598,46 @@ test('un título que llena su renglón en «vivo» cabe aunque la letra abra sus
   assert.equal(ancho(titulos('noche'), 'se hizo enorme'), 500)
 })
 
+/** Lo que cada sistema lee del alto de una letra en su archivo: Windows, `usWin…`; los demás, `hhea`. En em. */
+function altos(ttf: Buffer) {
+  const tabla = (que: string) => {
+    for (let i = 12; i < 12 + 16 * ttf.readUInt16BE(4); i += 16)
+      if (ttf.toString('latin1', i, i + 4) === que) return ttf.readUInt32BE(i + 8)
+    throw new Error(`sin ${que}`)
+  }
+  const em = ttf.readUInt16BE(tabla('head') + 18)
+  const [hhea, os2] = [tabla('hhea'), tabla('OS/2')]
+  return {
+    windows: { sube: ttf.readUInt16BE(os2 + 74) / em, baja: ttf.readUInt16BE(os2 + 76) / em },
+    resto: { sube: ttf.readInt16BE(hhea + 4) / em, baja: -ttf.readInt16BE(hhea + 6) / em }
+  }
+}
+
+test('el fondo de un renglón no llega a las letras del de arriba, en ningún sistema', () => {
+  // En Windows, Archivo Black mide 1.35 em: el fondo del segundo renglón cortaba «¿Qué» y «llega» (#847).
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  const cara = css.match(/@font-face \{ font-family: "Datos Archivo Black";[^}]*\}/)?.[0] ?? ''
+  const dicho = (que: string) => Number(cara.match(new RegExp(`${que}-override: ([\\d.]+)%`))?.[1] ?? Number.NaN) / 100
+  const renglon = Number(css.match(/\.da-portada \{ color: var\(--tinta\); line-height: ([\d.]+)/)?.[1])
+  const ttf = readFileSync(join(SKILL, '..', 'video-base', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf'))
+  // Lo que bajan «g», «j» o «ç» de su renglón; lo que sube «É».
+  const [BAJA, SUBE] = [0.211, 0.885]
+  for (const clase of ['da-r', 'da-clave']) {
+    const regla = css.match(new RegExp(`\\.${clase} \\{[^}]*padding: ([\\d.]+)em [\\d.]+em ([\\d.]+)em`))
+    const [arriba, abajo] = [Number(regla?.[1]), Number(regla?.[2])]
+    for (const [sistema, lee] of Object.entries(altos(ttf))) {
+      const sube = dicho('ascent') || lee.sube
+      const baja = dicho('descent') || lee.baja
+      assert.ok(renglon - sube - arriba > BAJA, `${sistema}: el fondo de .${clase} corta lo que baja del de arriba`)
+      assert.ok(sube + arriba > SUBE, `${sistema}: el fondo de .${clase} cubre sus tildes`)
+      assert.ok(sube + baja + arriba + abajo >= renglon, `${sistema}: entre dos fondos de .${clase} no queda raya`)
+    }
+  }
+  // Donde ya se veía bien, se ve igual.
+  const { resto } = altos(ttf)
+  assert.deepEqual([dicho('ascent'), dicho('descent')], [resto.sube, resto.baja])
+})
+
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
 const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDelSistema(true)].find(
   (r) => r && existsSync(r)

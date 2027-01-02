@@ -11,7 +11,9 @@
 
 @font-face { font-family: "Datos Archivo"; src: url("fonts/Archivo-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
 @font-face { font-family: "Datos Newsreader"; src: url("fonts/Newsreader-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
-@font-face { font-family: "Datos Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+/* El alto de Archivo Black, dicho aquí: Windows lee otro en el archivo (1.35 em en vez de 1.09) y el fondo de cada renglón
+   del aspecto `mundo` tapaba las letras del de arriba. */
+@font-face { font-family: "Datos Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; ascent-override: 87.8%; descent-override: 21%; line-gap-override: 0%; }
 @font-face { font-family: "Datos Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: block; }
 
 .da-marco[data-aspecto="noche"] {
@@ -102,8 +104,8 @@
 /* Un titular va en renglones con su propio fondo, que entran corriendo desde la izquierda; la clave se pinta del color del
    video un momento después (`--k`, de 0 a 1, lo pone `mover` de Datos.tsx). */
 .da-marco[data-aspecto="mundo"] :is(.da-titulo, .da-tarjeta-1) { line-height: 1.17; color: var(--tinta); overflow: visible; }
-.da-r { padding: .035em .16em .045em; margin-left: -.02em; background: #10131c; box-decoration-break: clone; -webkit-box-decoration-break: clone; box-shadow: -.09em 0 0 var(--dicha); }
-.da-clave { color: #10131c; background: linear-gradient(var(--dicha), var(--dicha)) no-repeat 0 0 / calc(var(--k, 1) * 100%) 100%; padding: .035em .1em .045em; margin: 0 -.06em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.da-r { padding: .035em .16em .055em; margin-left: -.02em; background: #10131c; box-decoration-break: clone; -webkit-box-decoration-break: clone; box-shadow: -.09em 0 0 var(--dicha); }
+.da-clave { color: #10131c; background: linear-gradient(var(--dicha), var(--dicha)) no-repeat 0 0 / calc(var(--k, 1) * 100%) 100%; padding: .035em .1em .055em; margin: 0 -.06em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .da-clave.falta { color: var(--dicha); }
 .da-marco[data-aspecto="mundo"] :is(.da-tarjeta-2, .da-nota) { color: var(--tinta); text-shadow: 0 2px 0 #10131c, 2px 0 0 #10131c, -2px 0 0 #10131c, 0 0 9px rgba(10, 13, 22, .9); }
 .da-escala { position: absolute; line-height: 1.2; }
