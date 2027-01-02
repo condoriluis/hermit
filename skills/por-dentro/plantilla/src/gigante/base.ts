@@ -61,8 +61,6 @@ const FIJO = /^(tierra|casa\d|torreon|bosque|arbol\d|faro|capas|cuadra|calle)/;
 export class Gigante extends Mundo {
   /** El color del gigante, el que dice `momentos.json`. */
   color = "#dd4327";
-  /** Lo que separa los decimales en la regla: el punto, si el video va en inglés. */
-  decimal = ",";
   constructor(lienzo: HTMLCanvasElement, w: number, h: number, letra: Font, mar?: (x: number, z: number) => number) {
     super(lienzo, w, h, mar);
     this.montaComun();
@@ -191,7 +189,7 @@ export class Gigante extends Mundo {
    *  sobra un poco por las dos puntas, como en una de verdad. */
   regla(M: THREE.Matrix4, valor: number, alto: number) {
     const pon = (id: string, q: THREE.Matrix4, c: string) => this.mas(id, M.clone().multiply(q), c);
-    const { cada, numeros, k, sobra } = tabla(valor, alto, (x) => this.ancho(x), this.decimal);
+    const { cada, numeros, k, sobra } = tabla(valor, alto, (x) => this.ancho(x));
     pon("losa", mat(valor / 2, 0, -0.03 * alto, 0, [valor + 2 * sobra, alto, 0.06 * alto]), "#ffcb3d");
     const fina = cada / 10;
     for (let i = 0; i * fina <= valor + 1e-6; i++) {

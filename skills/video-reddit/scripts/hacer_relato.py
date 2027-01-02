@@ -38,6 +38,7 @@ from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, parar, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from partes import dibujar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
@@ -85,7 +86,7 @@ def leer(de_siempre, proyecto: Path, formato_pedido: str | None) -> tuple[dict, 
     if not archivo.exists():
         return {}, "vertical", None, [*errores, f"falta escenas.json: quién sale (`mundo`) y qué se ve en cada parte. Así:\n{EJEMPLO}"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, "vertical", None, [*errores, f"escenas.json no es JSON: {e}"]
     if not isinstance(datos, dict):

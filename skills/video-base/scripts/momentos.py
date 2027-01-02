@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 import cancelar  # noqa: E402
 from disco import guardar_json  # noqa: E402
-from numeros import unidades  # noqa: E402
+from numeros import con_punto, unidades  # noqa: E402
 
 
 def normal(s: str) -> str:
@@ -150,12 +150,13 @@ def anclar(momentos: list[dict], dichas: list[str], donde: str) -> tuple[list[in
 
 
 def leer(raiz: Path, nombre: str = "momentos.json") -> dict:
-    """momentos.json de la raíz del proyecto; si no está o no es JSON, para diciendo qué pasa."""
+    """momentos.json de la raíz del proyecto; si no está o no es JSON, para diciendo qué pasa. Sus decimales, con punto:
+    es lo que se ve en la pantalla."""
     archivo = raiz / nombre
     if not archivo.exists():
         sys.exit(f"✗ Falta {nombre} en la raíz del proyecto ({raiz}).")
     try:
-        return json.loads(archivo.read_text(encoding="utf-8"))
+        return con_punto(json.loads(archivo.read_text(encoding="utf-8")))
     except json.JSONDecodeError as e:
         sys.exit(f"✗ {nombre} no es JSON: {e}")
 

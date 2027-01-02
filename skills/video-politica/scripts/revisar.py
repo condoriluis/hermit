@@ -25,6 +25,7 @@ from bancos import revisar_item  # noqa: E402
 from capitulos import VOZ, capitulos_mal, guion_mal, rango, version_de, voz_mal  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, errores_mojibake, palabras_de, roto  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 IDIOMAS = ("es", "en")
@@ -593,7 +594,7 @@ def leer_montaje(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta montaje.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         return {}, [f"montaje.json no es JSON en UTF-8: {e}"]
     if not isinstance(datos, dict):

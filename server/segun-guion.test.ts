@@ -93,6 +93,41 @@ test('`corrige` sigue valiendo, también sin guion', { skip }, () => {
   assert.equal(dice(corregir(voz, '', { alvor: 'Albor' })), 'la marca Albor cerró')
 })
 
+test('los decimales van con punto en toda la pantalla, y lo que no es un decimal no cambia', { skip }, () => {
+  const voz = [{ start: 0, end: 3, text: 'miden apenas 1.3 centímetros, y pesan 2,5 kilos' }]
+  assert.equal(
+    dice(corregir(voz, 'Miden apenas 1,3 centímetros, o menos.')),
+    'Miden apenas 1.3 centímetros, y pesan 2.5 kilos'
+  )
+  const textos = {
+    a: '1,3 cm',
+    b: '$9,99',
+    c: '12,500 pesos',
+    d: '3.4.2026',
+    e: '1,2,3',
+    f: 'fotos/1,3.jpg',
+    g: 'foto-1,3.jpg',
+    h: [{ t: '−2,5 °C' }]
+  }
+  assert.deepEqual(py('from numeros import con_punto\nprint(json.dumps(con_punto(entra)))', textos), {
+    ...textos,
+    a: '1.3 cm',
+    b: '$9.99',
+    h: [{ t: '−2.5 °C' }]
+  })
+})
+
+test('la regla del gigante escribe sus decimales como los subtítulos', { skip }, async () => {
+  const { marcas } = await import('../skills/por-dentro/plantilla/src/gigante/mide.ts')
+  assert.deepEqual(marcas(0.013).dice, ['0', '0.5', '1'])
+  const componentes = JSON.stringify(join(SKILLS, 'por-dentro', 'components'))
+  const mide = py(
+    `sys.path.insert(0, ${componentes})\nfrom gigante import de_medida\nprint(json.dumps([de_medida(0.013, i) for i in entra]))`,
+    ['es-419', 'en']
+  )
+  assert.deepEqual(mide, ['1.3 CENTÍMETROS', '1.3 CENTIMETERS'])
+})
+
 test('todo estilo que transcribe su voz la pasa por el guion', () => {
   const sin: string[] = []
   // video-propio no tiene guion: su voz la trae el usuario ya hecha.
