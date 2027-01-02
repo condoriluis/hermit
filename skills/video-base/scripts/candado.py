@@ -27,6 +27,8 @@ from pathlib import Path
 # Un render puede tardar una hora larga; pasadas estas horas el pid pudo reciclarse y el
 # candado se da por muerto aunque el número siga vivo.
 MAX_HORAS = 12
+# Las carpetas de esta corrida: si se cancela, `cancelar.py` borra sus temporales.
+tomados: set[Path] = set()
 
 
 def _lock(carpeta: Path) -> Path:
@@ -67,6 +69,7 @@ def _leer(lock: Path) -> dict:
 def tomar(carpeta) -> None:
     """Toma el candado del episodio. Si otro render vivo lo tiene, SystemExit con el motivo."""
     raiz = Path(carpeta)
+    tomados.add(raiz.resolve())
     (raiz / "out").mkdir(exist_ok=True)
     lock = _lock(raiz)
     datos = {"pid": os.getpid(), "ts": time.time(), "comando": " ".join(sys.argv)}
@@ -102,6 +105,12 @@ def tomar(carpeta) -> None:
             json.dump(datos, f)
         return
     raise SystemExit("candado: no se pudo tomar el candado (demasiados intentos).")
+
+
+def de_otro(carpeta) -> bool:
+    """Si otro proceso vivo tiene el candado del episodio."""
+    pid = int(_leer(_lock(Path(carpeta))).get("pid") or 0)
+    return pid != os.getpid() and _vivo(pid)
 
 
 def soltar(carpeta) -> None:

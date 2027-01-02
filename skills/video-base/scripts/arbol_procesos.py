@@ -25,6 +25,7 @@ class _Proceso(NamedTuple):
     padre: int
     nacio: str
     cpu: float  # segundos de procesador, sumados sus hilos
+    acabo: bool = False  # solo espera a que su padre lo recoja
 
 
 def _segundos(dice: str) -> float:
@@ -38,14 +39,21 @@ def _segundos(dice: str) -> float:
 def _de_ps() -> dict[int, _Proceso]:
     # Un -o por columna: lo que sigue a `pid=` puede leerse como su título. En inglés: `ps` escribe la hora y los decimales
     # en el idioma del sistema, y en español son «0:01,50».
-    columnas = [x for c in ("pid", "ppid", "lstart", "time") for x in ("-o", f"{c}=")]
-    dice = subprocess.run(["ps", "-A", *columnas], capture_output=True, text=True, errors="replace", timeout=30,
-                          env={**os.environ, "LC_ALL": "C"}).stdout
+    columnas = [x for c in ("pid", "ppid", "stat", "lstart", "time") for x in ("-o", f"{c}=")]
+    ps = subprocess.Popen(["ps", "-A", *columnas], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                          errors="replace", env={**os.environ, "LC_ALL": "C"})
+    try:
+        dice = ps.communicate(timeout=30)[0]
+    except subprocess.TimeoutExpired:
+        ps.kill()
+        raise
     tabla = {}
     for renglon in dice.splitlines():
         campos = renglon.split()  # lstart son varias palabras: «Mon Dec 28 18:30:02 2026»
         with suppress(ValueError, IndexError):
-            tabla[int(campos[0])] = _Proceso(int(campos[1]), " ".join(campos[2:-1]), _segundos(campos[-1]))
+            tabla[int(campos[0])] = _Proceso(int(campos[1]), " ".join(campos[3:-1]), _segundos(campos[-1]),
+                                             campos[2].startswith("Z"))
+    tabla.pop(ps.pid, None)  # se ve a sí mismo
     return tabla
 
 
@@ -57,7 +65,7 @@ def _de_proc() -> dict[int, _Proceso]:
             with suppress(OSError, ValueError, IndexError):  # acabó mientras se miraba
                 # Tras el nombre, que va entre paréntesis y puede llevar de todo.
                 campos = Path(f"/proc/{carpeta}/stat").read_text(errors="replace").rsplit(")", 1)[1].split()
-                tabla[int(carpeta)] = _Proceso(int(campos[1]), campos[19], (int(campos[11]) + int(campos[12])) / tics)
+                tabla[int(carpeta)] = _Proceso(int(campos[1]), campos[19], (int(campos[11]) + int(campos[12])) / tics, campos[0] == "Z")
     return tabla
 
 
@@ -70,6 +78,8 @@ def _tabla() -> dict[int, _Proceso]:
 
 
 class _ArbolPosix:
+    aparte: set[int] = set()  # los que no cuentan, ni lo que lancen
+
     def __init__(self, p: subprocess.Popen):
         self.p = p
         self.suyos: dict[int, str] = {}  # los que viven: su número y cuándo nació
@@ -84,6 +94,13 @@ class _ArbolPosix:
         # Mientras `p` no haya acabado para Python, su número no puede ser de otro.
         if not self.gasto and self.p.pid in tabla and self.p.poll() is None:
             self.suyos[self.p.pid] = tabla[self.p.pid].nacio
+        self._crecer(tabla)
+        for pid, nacio in self.suyos.items():
+            self.gasto[pid, nacio] = max(self.gasto.get((pid, nacio), 0.0), tabla[pid].cpu)
+        return tabla
+
+    def _crecer(self, tabla: dict[int, _Proceso]) -> None:
+        """Quita de `suyos` los que acabaron y pone los que lanzaron los demás."""
         self.suyos = {pid: nacio for pid, nacio in self.suyos.items() if pid in tabla and tabla[pid].nacio == nacio}
         hijos: dict[int, list[int]] = {}
         for pid, uno in tabla.items():
@@ -91,12 +108,9 @@ class _ArbolPosix:
         por_ver = [*self.suyos]
         for pid in por_ver:
             for hijo in hijos.get(pid, ()):
-                if hijo not in self.suyos:
+                if hijo not in self.suyos and hijo not in self.aparte:
                     self.suyos[hijo] = tabla[hijo].nacio
                     por_ver.append(hijo)
-        for pid, nacio in self.suyos.items():
-            self.gasto[pid, nacio] = max(self.gasto.get((pid, nacio), 0.0), tabla[pid].cpu)
-        return tabla
 
     def cpu(self) -> float | None:
         tabla = self._mirar()
@@ -122,6 +136,30 @@ class _ArbolPosix:
 
     def soltar(self) -> None:
         pass
+
+
+class Descendencia(_ArbolPosix):
+    """Los que lanzó este mismo proceso, y los que lanzaron esos, menos los `aparte` y los suyos. Solo en Linux y Mac."""
+
+    def __init__(self, aparte: set[int]):
+        self.aparte, self.yo = aparte, os.getpid()
+        self.suyos = {}
+
+    def vivos(self, solo_hijos: bool = False) -> list[int]:
+        tabla = _tabla()
+        if not self.suyos and self.yo in tabla:
+            self.suyos[self.yo] = tabla[self.yo].nacio
+        self._crecer(tabla)
+        return [pid for pid in self.suyos if pid != self.yo and not tabla[pid].acabo and (not solo_hijos or tabla[pid].padre == self.yo)]
+
+    def avisar(self) -> None:
+        """Un Ctrl+C a los que lanzó él: cada uno cierra a los suyos."""
+        for pid in self.vivos(solo_hijos=True):
+            _mandar(pid, signal.SIGINT)
+
+    def matar(self) -> None:
+        for pid in self.vivos():
+            _mandar(pid, signal.SIGKILL)
 
 
 def _mandar(pid: int, senal: int) -> None:

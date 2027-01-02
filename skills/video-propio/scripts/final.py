@@ -19,6 +19,9 @@ import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — con Ctrl+C, un renglón y nada a medias
+
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 
 
