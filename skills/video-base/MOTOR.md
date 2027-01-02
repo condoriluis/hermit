@@ -11,8 +11,9 @@ este contrato; lo que cambia de un estilo a otro es su director y su material, n
    se va a generar (el explicativo) o nada si ya está dicha (el documental parte de la grabación). Nunca código de la
    plantilla: lo que el video necesite y no quepa en `momentos.json` falta en el director, y se dice.
 2. **Cada momento se ancla a lo dicho** con `palabra` (de una a tres palabras seguidas, tal como se dicen) y `vez` si se
-   repite (sin ella, la primera vez después del momento anterior), en el orden en que se dicen. Lo demás del momento
-   (qué se ve y cómo) es de cada estilo.
+   repite (sin ella, la primera vez después del momento anterior), en el orden en que se dicen. Una cifra vale con letras
+   o con números: «Setenta y cuatro» se encuentra aunque la transcripción diga «74», y al revés. Lo demás del momento (qué
+   se ve y cómo) es de cada estilo.
 3. **`<skill>/scripts/hacer.py --revisa`** lo comprueba en un segundo, sin fondo, y dice **todo lo que falla de una
    vez**: cada ✗ suelto le cuesta al agente una vuelta. Lo que un script puede comprobar no se deja como regla en el
    SKILL.md.

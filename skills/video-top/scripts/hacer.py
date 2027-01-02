@@ -59,6 +59,7 @@ from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
 import hechos  # noqa: E402
@@ -339,7 +340,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
 
     # 3. Las escenas en la voz: en qué segundo entra cada puesto
     reloj.paso("escenas…")

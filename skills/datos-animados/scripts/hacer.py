@@ -327,7 +327,7 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
                        idioma=doc.get("idioma", "es-419"))
     total = duracion(voz) + RESPIRO
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), doc.get("corrige"), texto_guion(raiz), doc.get("idioma", "es-419"))
 
     reloj.paso("montaje…")
     momentos = [mo for tr in tramos for mo in tr]

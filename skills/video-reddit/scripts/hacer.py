@@ -43,6 +43,7 @@ from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, errores_mojibake, hoja, palabras_de, parar, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -344,7 +345,7 @@ def main_de_antes() -> None:
 
     # 3. Transcripción
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir), None, texto_guion(PROYECTO))
 
     # 4. Audio profesional con cues y masterización
     reloj.paso("audio…")
@@ -691,7 +692,7 @@ def main() -> None:
     total = duracion(voz)
     reloj.nota("voz", f"{total:.1f} s")
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
     reloj.paso("escenas…")
     lista = datos["escenas"]
     escenas = de_escenas.con_tiempos(lista, tiempos_de_escenas(de_escenas.anclas(lista), segmentos, total), total)

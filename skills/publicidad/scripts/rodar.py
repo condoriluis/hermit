@@ -35,7 +35,7 @@ from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from mezcla import ganancia, mezclar, volumen_de_musica  # noqa: E402
-from momentos import Reloj, hoja, segmentos_de  # noqa: E402
+from momentos import Reloj, hoja, segmentos_de, texto_guion  # noqa: E402
 from narracion import MUSICA, corregir, la_voz  # noqa: E402
 from partes import dibujar  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
@@ -187,7 +187,7 @@ def rodar(proyecto: Path, datos: dict, marca: dict, formato: str | None = None, 
         voz = la_voz(proyecto)
         monetizar.comprobar(proyecto, datos, formato == "vertical", voz=voz, respiro=anuncio.COLA)
         reloj.paso("transcripción…")
-        segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+        segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), texto_guion(proyecto), datos.get("idioma", "es-419"))
         total = (segmentos[-1]["end"] if segmentos else duracion(voz)) + anuncio.COLA
 
     reloj.paso("planos…")
