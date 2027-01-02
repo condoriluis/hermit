@@ -1,7 +1,7 @@
-"""pico_audio.py — que el sonido de un video no pase de −1 dBTP ya comprimido, sin recodificar la imagen.
+"""pico_audio.py — que el sonido de un video quede por debajo de −1 dBTP ya comprimido, sin recodificar la imagen.
 
 El AAC mueve el pico: en una mezcla normal, unas décimas; en una de golpes secos, hasta 4 dB (#352). Aquí se mide el AAC y,
-solo si se pasa, se masteriza más bajo y se comprime otra vez. Lo que ya cumple sale como siempre, byte a byte.
+solo si pasa de −1,1, se masteriza más bajo y se comprime otra vez. Lo que ya cumple sale como siempre, byte a byte.
 
     pegar(mudo, sonido, final)     el sonido de un estilo a su video dibujado (`entrega.con_sonido`, `remate.py`…)
     revisar(video)                 uno que ya salió con su sonido (el render de Remotion)
@@ -23,11 +23,16 @@ from hermit import ffmpeg  # noqa: E402
 # que no se puede medir (una foto sola, la fila en silencio), con su volumen; el 4, lo muy dinámico, en lo más cercano a
 # −14 LUFS sin pasar del pico. El export sigue con él; con cualquier otro código, se para.
 AVISOS_MASTER = {3: "Audio sin masterizar", 4: "Audio por debajo del nivel"}
-# El techo del audio terminado (dBTP) y lo que se le perdona son los de `masterizar.mjs`. Si se pasa, se masteriza más
-# bajo, estas veces.
+# El techo del audio terminado (dBTP), el de `masterizar.mjs`, y lo que queda siempre por debajo: cada red mide con lo suyo,
+# y uno en −1,0 justo puede pasarse en otro medidor (#847). Si no lo respeta, se masteriza más bajo, estas veces.
 TECHO_PICO = -1.0
-HOLGURA_PICO = 0.05
+MARGEN_PICO = 0.1
 VUELTAS_PICO = 5
+
+
+def alto(pico: float | None) -> bool:
+    """Si ese pico no deja el margen. FFmpeg lo dice con un decimal: vale de −1,1 para abajo."""
+    return pico is not None and round(pico, 1) > round(TECHO_PICO - MARGEN_PICO, 1)
 
 
 def _correr(orden: list[str], _salida: Path, **opciones) -> subprocess.CompletedProcess:
@@ -55,7 +60,7 @@ def correr_master(crudo: Path, sonido: Path, *opciones: str,
 def bajar_pico(crudo: Path, sonido: Path, destino: Path, comprimir: Callable[[Path, Path], None], techo: float = TECHO_PICO,
                medir: Callable[[Path], float | None] = pico_de,
                master: Callable[..., tuple[int, list[str], str]] = correr_master) -> list[str]:
-    """Si el AAC de `destino` pasa de −1 dBTP, masteriza `crudo` en `sonido` con un techo más bajo (`techo` es el que
+    """Si el AAC de `destino` no queda bajo −1 dBTP con su margen, masteriza `crudo` en `sonido` con un techo más bajo (`techo` es el que
     tuvo) y lo comprime otra vez (`comprimir(sonido, otro)`), hasta que lo respete o `VUELTAS_PICO` veces, y deja en
     `destino` el de menos pico. Devuelve lo que va al registro, vacío si no hubo que tocarlo. Si una vuelta falla, queda lo
     que había."""
@@ -63,9 +68,9 @@ def bajar_pico(crudo: Path, sonido: Path, destino: Path, comprimir: Callable[[Pa
     dicho: list[str] = []
     otro = destino.with_name(f"_otro{destino.name}")
     for _ in range(VUELTAS_PICO):
-        if pico is None or pico <= TECHO_PICO + HOLGURA_PICO:
+        if not alto(pico):
             break
-        techo -= pico - TECHO_PICO + 0.1
+        techo -= pico - (TECHO_PICO - MARGEN_PICO) + 0.1
         sonido.unlink(missing_ok=True)
         codigo, dice, errores = master(crudo, sonido, "--pico", f"{techo:.2f}")
         # También vale un WAV que no llegó a ese techo (sale con el código 1): cuenta el pico de su AAC.
@@ -103,15 +108,15 @@ def _juntar(mudo: Path, sonido: Path, salida: Path, tasa: str, mas: tuple[str, .
 
 
 def pegar(mudo: Path, sonido: Path, salida: Path, tasa: str = "192k", *mas: str, crudo: Path | None = None) -> None:
-    """La imagen de `mudo`, copiada, con `sonido` (ya masterizado) en AAC a `tasa` y sin pasar de −1 dBTP. `crudo`: la mezcla
+    """La imagen de `mudo`, copiada, con `sonido` (ya masterizado) en AAC a `tasa` y por debajo de −1 dBTP. `crudo`: la mezcla
     de antes del master, si se tiene; si no, lo que haya que bajar sale del propio `sonido`, que no se toca. `mas`: otras
     opciones de FFmpeg para la salida."""
     _juntar(mudo, sonido, salida, tasa, mas)
     pico = pico_de(salida)
-    if pico is not None and pico > TECHO_PICO + HOLGURA_PICO:
+    if alto(pico):
         _arreglar(mudo, crudo or sonido, salida, tasa, mas, min(TECHO_PICO, pico_de(sonido) or TECHO_PICO))
 
 
 def revisar(video: Path, tasa: str = "192k") -> None:
-    """Un video terminado que ya lleva su sonido: si pasa de −1 dBTP, se baja en su sitio."""
+    """Un video terminado que ya lleva su sonido: si no queda bajo −1 dBTP, se baja en su sitio."""
     _arreglar(video, video, video, tasa, (), TECHO_PICO)
