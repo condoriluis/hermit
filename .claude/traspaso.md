@@ -75,8 +75,8 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 ## En marcha
 
 La 0.9.0: los cuatro aspectos y sus arreglos están en `desarrollo`; la versión, los cambios y la guía de «Novedades», en
-`version/0.9.0`. Falta rehacer los cuatro videos en la computadora del dueño con los arreglos, fusionar la versión, llevarla
-a `main` y publicarla, cada paso con su permiso; primero, 7 días para quien apoya. Con la 0.9.0 instalada, los videos con voz
+`version/0.9.0`. Los cuatro videos, rehechos en la computadora del dueño con los arreglos, le gustaron (2 de enero). Falta fusionar la
+versión, llevarla a `main` y publicarla, cada paso con su permiso; primero, 7 días para quien apoya. Con la 0.9.0 instalada, los videos con voz
 real se copian a su Hermit, cada uno con su hilo (`/api/recortes/hilo`): lo pidió el dueño. También falta medir allí cuánto
 tarda el primer arranque de la 0.8.1. De las specs solo queda la 16 (#17), aplazada.
 
