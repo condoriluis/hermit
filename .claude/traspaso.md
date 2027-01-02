@@ -64,6 +64,8 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   El dueño la liberó: ya la tienen todos.
 - Cuatro aspectos nuevos, ya en `desarrollo`: «mundo» en Datos animados (#837), «cómic» en Historia real (#836), «gigante»
   en Por dentro (#841) y «truco» en Video explicativo (#842, PR #844).
+- Los cuatro se probaron con una voz real en la computadora del dueño, que vio los videos y los dio por buenos. Los ocho
+  fallos que salieron están corregidos (#847, PR #848).
 - Los videos ya no llevan avisos en pantalla (#833), y las etapas se leen como escenas, tablas y fichas (#835).
 - El Worker `hermit-licencias` lleva el código de la 0.8.0 y su migración `0015_idioma.sql`. `hermit-redes` no se despliega
   a mano: en la cuenta del dueño también lo sube la propia app (`server/redes/cloudflare.ts`).
@@ -72,10 +74,11 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 
 ## En marcha
 
-La 0.9.0: los cuatro aspectos y el arreglo del pico de sonido (#845, PR #846) están en `desarrollo`; la versión, los cambios
-y la guía de «Novedades», en `version/0.9.0`. Falta probar los cuatro aspectos en la computadora del dueño con una voz real,
-fusionar la versión, llevarla a `main` y publicarla, cada paso con su permiso. También falta medir allí cuánto tarda el
-primer arranque de la 0.8.1. De las specs solo queda la 16 (#17), aplazada.
+La 0.9.0: los cuatro aspectos y sus arreglos están en `desarrollo`; la versión, los cambios y la guía de «Novedades», en
+`version/0.9.0`. Falta rehacer los cuatro videos en la computadora del dueño con los arreglos, fusionar la versión, llevarla
+a `main` y publicarla, cada paso con su permiso; primero, 7 días para quien apoya. Con la 0.9.0 instalada, los videos con voz
+real se copian a su Hermit, cada uno con su hilo (`/api/recortes/hilo`): lo pidió el dueño. También falta medir allí cuánto
+tarda el primer arranque de la 0.8.1. De las specs solo queda la 16 (#17), aplazada.
 
 ## El inglés es de la app
 
