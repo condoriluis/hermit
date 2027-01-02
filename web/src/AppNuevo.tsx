@@ -31,7 +31,6 @@ import {
 import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible } from '../../shared/flow'
 import { useSoltar } from './Soltar'
-import { BAJA } from './ventana'
 import { usePublicar } from './Redes' // redes
 import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, Modelos, type Avanzado } from './Modelos'
 import { elegidoAMano, enlacesDe, formatoReal, lastChoice, useStored } from './AppBase'
@@ -326,9 +325,29 @@ export function NewSession(props: {
   const [deIdeas, setDeIdeas] = useStored<Record<string, string>>('duracion-idea', {})
   const { idea, escrita: duracionIdea } = duracionDeIdea(props.draft?.text)
   const duracion = (duracionIdea && (deIdeas[`${card.id} ${idea}`] ?? duracionIdea)) ?? duraciones[card.id] ?? ''
-  // La ficha del estilo (qué hace y sus avisos) se pliega a su nombre; el compositor, con sus opciones, nunca. En ventanas
-  // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
-  const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
+  // La ficha del estilo (qué hace): se abre desde su nombre, en la barra, y se cierra sola al elegir otro, con Escape o al
+  // tocar fuera.
+  const [detalle, setDetalle] = useState(false)
+  const ficha = useRef<HTMLDivElement>(null)
+  const nombre = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!detalle) return
+    const fuera = (e: PointerEvent) => {
+      const en = e.target as Node
+      if (!ficha.current?.contains(en) && !nombre.current?.contains(en)) setDetalle(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      setDetalle(false)
+      nombre.current?.focus()
+    }
+    document.addEventListener('pointerdown', fuera)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', fuera)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [detalle])
   // Lo que depende de un servicio (`Encargo.tsx`), como lo recuerda la card. No se cambia solo: si el servicio aún no
   // contesta, el mensaje lo espera, y si no se puede usar se dice a su lado y lo decide el usuario.
   const servicios = useServicios(card, idioma)
@@ -377,7 +396,7 @@ export function NewSession(props: {
     // Sin videos terminados (sin previa) solo se elige: su galería saldría vacía. El video manual pide nombre y forma.
     elegir: (c) => (
       props.onPick(c),
-      setDetalle(true),
+      setDetalle(false),
       setEnEstilo(esDeVideo(c) && (!!c.muestra || !!previas[c.id]) && c.id !== VIDEO_MANUAL),
       setNuevoManual(c.id === VIDEO_MANUAL)
     ),
@@ -446,9 +465,29 @@ export function NewSession(props: {
     return { idioma, encargo: encargo(r) }
   }
 
+  // El estilo elegido, al principio de la barra: su nombre abre la ficha. Su foco no cuenta como escribir: no la agranda.
+  const elegida = (
+    <button
+      ref={nombre}
+      type="button"
+      className="estilo-elegido"
+      onFocus={(e) => e.stopPropagation()}
+      onClick={() => setDetalle(!detalle)}
+      aria-expanded={detalle}
+      title={detalle ? t.nuevo.ocultarFicha : t.nuevo.verFicha}
+    >
+      <span className="card-icon">
+        <Icon icon={card.icon ?? '✦'} />
+      </span>
+      <span className="estilo-elegido-nombre">{card.title}</span>
+      <Icono de="informacion" />
+    </button>
+  )
+
   const p = t.pedido
   const composer = (
     <Composer
+      antes={elegida}
       models={models}
       choice={choice}
       draft={props.draft}
@@ -621,8 +660,8 @@ export function NewSession(props: {
   return (
     <div className="new-session" {...soltar.props}>
       {soltar.aviso}
-      {/* Arriba las skills (o, con un estilo elegido, sus videos), que hacen scroll solas con la cabecera;
-          abajo la skill elegida y el compositor, que siempre está. */}
+      {/* Las skills (o, con un estilo elegido, sus videos) usan toda la página y hacen scroll con la cabecera; encima, abajo,
+          flota la barra para escribir, que siempre está (Nuevo.css). */}
       <div className="new-top">
         <header className="new-session-head">
           <div>
@@ -669,55 +708,40 @@ export function NewSession(props: {
             />
           </section>
         )}
-      </div>
-      {/* El estante, la ficha y el compositor se reparten el alto (Nuevo.css): cede la ficha, nunca el compositor. */}
-      <div className="new-bottom">
-        <div className="new-head">
-          <button
-            type="button"
-            className="new-antes-cabeza"
-            onClick={() => setDetalle(!detalle)}
-            aria-expanded={detalle}
-            title={detalle ? t.nuevo.ocultarFicha : t.nuevo.verFicha}
-          >
-            <span className="new-head-titulo">
-              <span className="card-icon big">
-                <Icon icon={card.icon ?? '✦'} />
-              </span>
-              <h1>{card.title}</h1>
-              <span className="new-antes-flecha">{detalle ? '▾' : '▴'}</span>
-            </span>
-          </button>
-          {/* Lo que gasta se dice siempre: con la ficha plegada también se puede mandar. */}
-          {card.clips && <p className="small warn">{t.nuevo.gastaCreditos}</p>}
-        </div>
-        <div className="new-head new-ficha">
-          {detalle && (
-            <>
-              <p>
-                {card.description} {soloEspanol && t.nuevo.soloEspanol}
+        <div className="new-bottom">
+          <div className={`new-ficha ${detalle ? 'abierta' : ''}`}>
+            {detalle && (
+              <div ref={ficha} className="estilo-ficha" role="region" aria-label={card.title}>
+                <p>{card.description}</p>
+                <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
+              </div>
+            )}
+            {/* Lo que hay que saber antes de mandar se dice siempre, con la ficha abierta o no. */}
+            {(card.clips || soloEspanol) && (
+              <p className="new-nota">
+                {[card.clips && t.nuevo.gastaCreditos, soloEspanol && t.nuevo.soloEspanol].filter(Boolean).join(' ')}
               </p>
-              <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
-            </>
-          )}
-          {/* La cuenta no se pliega: sin ella no se puede mandar, y es quien lo sabe (`setSinCuenta`). Hasta saber qué
-              cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. Un video manual se arma
-              sin agente: ahí no hace falta ninguna. */}
-          {!manual && sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
-          {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
-          {detalle && esDeVideo(card) && <Requisitos skill={card.skill} />}
-        </div>
-        {manual ? (
-          <div className="manual-empezar">
-            <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
-              <Icono de="mas" />
-              {t.manual.nuevo}
-            </button>
+            )}
+            {/* Sin la cuenta no se puede mandar, y es este aviso quien lo sabe (`setSinCuenta`). Hasta saber qué cuentas hay
+                no sale: el de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. Un video manual se arma sin agente:
+                ahí no hace falta ninguna. */}
+            {!manual && sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
+            {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
+            {esDeVideo(card) && <Requisitos skill={card.skill} />}
+            <TarjetasEnlaces enlaces={enlaces} />
           </div>
-        ) : (
-          composer
-        )}
-        <TarjetasEnlaces enlaces={enlaces} />
+          {manual ? (
+            <div className="manual-empezar">
+              {elegida}
+              <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
+                <Icono de="mas" />
+                {t.manual.nuevo}
+              </button>
+            </div>
+          ) : (
+            composer
+          )}
+        </div>
       </div>
       {manual && nuevoManual && (
         <DialogoManual

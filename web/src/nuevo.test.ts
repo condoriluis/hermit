@@ -10,8 +10,8 @@ import type { Card } from '../../shared/types.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
- * «Nuevo chat» de verdad (`NewSession`, con sus hojas) en Chromium, en cada tamaño de ventana: el compositor está siempre
- * y entero, y solo la ficha del estilo se pliega. El servidor va simulado: aquí no contesta ninguno. Sin Chromium se
+ * «Nuevo chat» de verdad (`NewSession`, con sus hojas) en Chromium, en cada tamaño de ventana: la barra para escribir está
+ * siempre y entera, y la ficha del estilo se abre desde su nombre. El servidor va simulado: aquí no contesta ninguno. Sin Chromium se
  * salta, como `marco.test.ts`.
  */
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
@@ -211,9 +211,11 @@ for (const t of TAMANOS) {
     await aLaVista(p, '.composer .send', 'al abrir')
     const antes = await p.locator('.composer').boundingBox()
     await elegir(p, 'Estilo 0')
-    assert.equal(await p.locator('.new-antes-cabeza').getAttribute('aria-expanded'), 'true')
     await p.waitForSelector('.requisitos-aviso')
-    assert.deepEqual(await p.locator('.composer').boundingBox(), antes, 'con la ficha llena, en el mismo sitio')
+    assert.deepEqual(await p.locator('.composer').boundingBox(), antes, 'con sus avisos, en el mismo sitio')
+    await p.locator('.estilo-elegido').click()
+    await p.locator('.estilo-ficha').waitFor()
+    assert.deepEqual(await p.locator('.composer').boundingBox(), antes, 'con la ficha abierta, en el mismo sitio')
 
     await p.locator(CAMPO).click()
     await p.keyboard.type('Los faros de la costa')
@@ -231,16 +233,60 @@ for (const t of TAMANOS) {
   })
 }
 
-test('plegar la ficha guarda su texto, y deja el compositor con sus opciones y lo escrito', { skip }, async () => {
+test('la ficha se abre desde el nombre del estilo, y Escape, tocar fuera u otro estilo la cierran', {
+  skip
+}, async () => {
   const p = await abrir([1280, 800])
+  const nombre = p.locator('.estilo-elegido')
+  const ficha = p.locator('.estilo-ficha')
+  assert.equal(await ficha.count(), 0, 'empieza cerrada')
   await p.locator(CAMPO).click()
-  await p.keyboard.type('Los faros: https://a.test https://b.test')
-  await p.waitForSelector('.formato-picker')
-  await p.locator('.new-antes-cabeza').click()
-  assert.equal(await p.locator('.new-ficha').isVisible(), false)
-  assert.equal(await p.locator('.formato-picker').isVisible(), true)
-  assert.equal(await p.locator(CAMPO).textContent(), 'Los faros: https://a.test https://b.test')
-  await aLaVista(p, '.composer .send', 'plegada')
+  await p.keyboard.type('Los faros')
+
+  await nombre.click()
+  assert.equal(await nombre.getAttribute('aria-expanded'), 'true')
+  assert.match((await ficha.textContent()) ?? '', /Qué hace este estilo/)
+  await p.keyboard.press('Escape')
+  assert.equal(await ficha.count(), 0, 'Escape')
+  assert.equal(await nombre.evaluate((e) => e === document.activeElement), true, 'el foco vuelve a su nombre')
+
+  await nombre.click()
+  await p.locator('.new-session-head h1').click()
+  assert.equal(await ficha.count(), 0, 'al tocar fuera')
+
+  await nombre.click()
+  await elegir(p, 'Estilo 3')
+  assert.equal(await ficha.count(), 0, 'al elegir otro')
+  assert.match((await nombre.textContent()) ?? '', /Estilo 3/)
+  assert.equal(await p.locator(CAMPO).textContent(), 'Los faros')
+  await p.context().close()
+})
+
+for (const t of TAMANOS)
+  test(`a ${t.join('×')} la barra en reposo es una línea, y al final de la página no tapa ningún estilo`, {
+    skip
+  }, async () => {
+    const p = await abrir(t, true, false, { rutas: { '/api/requisitos': (r) => r.fulfill({ json: [] }) } })
+    const { height } = (await p.locator('.composer').boundingBox())!
+    assert.ok(height <= 56, `mide ${height} px`)
+    const { ultima, barra } = await p.evaluate(() => {
+      document.querySelector('.new-top')!.scrollTo(0, 1e6)
+      return {
+        ultima: [...document.querySelectorAll('.card')].at(-1)!.getBoundingClientRect().bottom,
+        barra: document.querySelector('.composer')!.getBoundingClientRect().top
+      }
+    })
+    assert.ok(ultima <= barra, `la última card acaba en ${ultima} y la barra empieza en ${barra}`)
+    await p.context().close()
+  })
+
+test('de lo que falta por descargar sale un aviso, y cada cosa, al abrir la ficha', { skip }, async () => {
+  const p = await abrir([1280, 800])
+  const cosas = p.locator('.requisitos-aviso > .item:not(:first-child)')
+  await p.locator('.requisitos-aviso .primary').waitFor()
+  assert.equal(await cosas.first().isVisible(), false)
+  await p.locator('.estilo-elegido').click()
+  assert.equal(await cosas.first().isVisible(), true)
   await p.context().close()
 })
 
@@ -249,29 +295,27 @@ for (const t of [
   [853, 533],
   [900, 600]
 ] as const)
-  for (const ficha of ['plegada', 'abierta'])
-    test(`a ${t.join('×')}, con la ficha ${ficha}, las opciones salen sin quitar de la vista el campo ni Enviar`, {
-      skip
-    }, async () => {
-      const p = await abrir(t)
-      if (ficha === 'abierta') await elegir(p, 'Estilo 0')
-      const enviar = await p.locator('.composer .send').boundingBox()
-      await p.locator(CAMPO).click()
-      const opciones = p.locator('.composer-extra .picker > .picker-trigger')
-      await opciones.first().waitFor()
-      assert.deepEqual(await p.locator('.composer .send').boundingBox(), enviar, 'Enviar no se mueve')
-      await p.evaluate(() =>
-        document.execCommand('insertText', false, `https://a.test https://b.test${'\nuna línea'.repeat(60)}`)
-      )
-      await p.locator('.segmento[aria-label="Lote"]').waitFor()
-      await aLaVista(p, CAMPO, 'con un texto largo')
-      await aLaVista(p, '.composer .send', 'con un texto largo')
-      assert.ok((await opciones.count()) >= 5)
-      for (const o of await opciones.all()) await o.click({ trial: true })
-      await aLaVista(p, CAMPO, 'tras recorrer las opciones')
-      await aLaVista(p, '.composer .send', 'tras recorrer las opciones')
-      await p.context().close()
-    })
+  test(`a ${t.join('×')} las opciones salen sin quitar de la vista el campo ni Enviar`, {
+    skip
+  }, async () => {
+    const p = await abrir(t)
+    const enviar = await p.locator('.composer .send').boundingBox()
+    await p.locator(CAMPO).click()
+    const opciones = p.locator('.composer-extra .picker > .picker-trigger')
+    await opciones.first().waitFor()
+    assert.deepEqual(await p.locator('.composer .send').boundingBox(), enviar, 'Enviar no se mueve')
+    await p.evaluate(() =>
+      document.execCommand('insertText', false, `https://a.test https://b.test${'\nuna línea'.repeat(60)}`)
+    )
+    await p.locator('.segmento[aria-label="Lote"]').waitFor()
+    await aLaVista(p, CAMPO, 'con un texto largo')
+    await aLaVista(p, '.composer .send', 'con un texto largo')
+    assert.ok((await opciones.count()) >= 5)
+    for (const o of await opciones.all()) await o.click({ trial: true })
+    await aLaVista(p, CAMPO, 'tras recorrer las opciones')
+    await aLaVista(p, '.composer .send', 'tras recorrer las opciones')
+    await p.context().close()
+  })
 
 test('el panel de voces se abre entero dentro de la ventana, y Escape lo cierra', { skip }, async () => {
   const t = [600, 400] as const
@@ -321,9 +365,9 @@ for (const t of TAMANOS)
     await p.context().close()
   })
 
-test('sin cuenta, también con la ficha plegada se dice y no se puede mandar', { skip }, async () => {
+test('sin cuenta se dice, con la ficha cerrada, y no se puede mandar', { skip }, async () => {
   const p = await abrir([900, 600], false)
-  assert.equal(await p.locator('.new-antes-cabeza').getAttribute('aria-expanded'), 'false', 'baja: arranca plegada')
+  assert.equal(await p.locator('.estilo-elegido').getAttribute('aria-expanded'), 'false')
   await p.waitForSelector('.cuenta-aviso')
   await p.locator(CAMPO).click()
   await p.keyboard.type('Hola')
@@ -507,7 +551,7 @@ test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo 
       return {
         texto: c?.textContent,
         foco: document.activeElement === c,
-        estilo: document.querySelector('.new-head h1')?.textContent,
+        estilo: document.querySelector('.estilo-elegido-nombre')?.textContent,
         adjuntos: [...document.querySelectorAll('.composer .thumb img')].map((i) => i.getAttribute('src')),
         formato: document.querySelector('.formato-trigger .formato-ico')?.className
       }
