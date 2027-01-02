@@ -105,9 +105,8 @@ def final_larga(raiz: Path) -> None:
 def final(raiz: Path) -> None:
     if (raiz / "src" / "Truco.tsx").exists():
         # El aspecto «truco» (TRUCO.md): su composición y la mezcla que dejó hacer.py.
-        from truco import calidad
-        datos = json.loads((raiz / "src" / "edicion.json").read_text(encoding="utf-8"))
-        rematar(raiz, "Truco", "", por_partes=True, calidad=calidad(datos["duracion"] / datos["fps"]))
+        from truco import CALIDAD
+        rematar(raiz, "Truco", "", por_partes=True, calidad=CALIDAD)
         return
     if larga(raiz):
         return final_larga(raiz)

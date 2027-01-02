@@ -527,3 +527,10 @@ test('gigante: hacer.py --revisa lo comprueba desde fuera, sin objeto.json', () 
     assert.match(dice, /✓ hechos\.json, guion\.md y momentos\.json bien/)
     assert.ok(!existsSync(join(dir, 'node_modules')), 'revisar no instala nada')
   }))
+
+test('un gigante sale con la calidad de todos los estilos, también al rehacerlo desde el Editor (#850)', () => {
+  const op = python('import hacer\nprint(json.dumps(hacer.calidad({"aspecto": "gigante"})))') as string[]
+  assert.deepEqual(op, ['--navegadores=auto'])
+  const final = readFileSync(join(import.meta.dirname, '..', 'skills', 'por-dentro', 'scripts', 'final.py'), 'utf8')
+  assert.match(final, /calidad=\("--navegadores=auto",\) if gigante/)
+})
