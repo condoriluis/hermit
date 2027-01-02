@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -90,7 +90,7 @@ for (const [como, codigo] of Object.entries({ con_sonido: CON_SONIDO, revisar: R
     const sale = mide(join(dir, 'final.mp4'))
     t.diagnostic(`de ${antes.pico} dBTP y ${antes.lufs} LUFS a ${sale.pico} y ${sale.lufs}`)
     assert.ok(antes.pico > -0.9, `esta mezcla ya no enseña el fallo: ${antes.pico} dBTP`)
-    assert.ok(sale.pico <= -0.95, `${sale.pico} dBTP`)
+    assert.ok(sale.pico <= -1.1, `${sale.pico} dBTP`)
     assert.ok(Math.abs(sale.lufs + 14) <= 1, `${sale.lufs} LUFS`)
     assert.equal(imagen(join(dir, 'final.mp4')), imagen(join(dir, 'mudo.mp4')))
     assert.match(dicho, /Al comprimirlo, el pico pasaba a/)
@@ -103,6 +103,37 @@ for (const [como, codigo] of Object.entries({ con_sonido: CON_SONIDO, revisar: R
     assert.equal(dicho, '')
   })
 }
+
+test('el que sale justo en −1 dBTP baja hasta dejar margen, y el que ya lo deja no se toca', { skip: !hay }, (t) => {
+  // La mezcla normal, subida o bajada hasta que su AAC mide eso (#847).
+  const normal = join(carpeta, 'normal')
+  for (const [nombre, quiere] of [
+    ['justo', -1],
+    ['con-margen', -1.1]
+  ] as const) {
+    const dir = join(carpeta, nombre)
+    mkdirSync(join(dir, 'public'), { recursive: true })
+    copyFileSync(join(normal, 'mudo.mp4'), join(dir, 'mudo.mp4'))
+    let sube = quiere - mide(join(normal, 'siempre.mp4')).pico
+    for (let i = 0; i < 6; i++) {
+      const sonido = join(dir, 'public', 'sonido.wav')
+      ffmpeg('-i', join(normal, 'public', 'sonido.wav'), '-af', `volume=${sube}dB`, '-c:a', 'pcm_s24le', sonido)
+      ffmpeg('-i', join(dir, 'mudo.mp4'), '-i', sonido, ...pegado, '-movflags', '+faststart', join(dir, 'siempre.mp4'))
+      const falta = quiere - mide(join(dir, 'siempre.mp4')).pico
+      if (!falta) break
+      sube += falta / 2
+    }
+    assert.equal(mide(join(dir, 'siempre.mp4')).pico, quiere, 'la mezcla de la prueba')
+  }
+  for (const codigo of [CON_SONIDO, REVISAR]) {
+    const { dir } = corre('justo', codigo)
+    const sale = mide(join(dir, 'final.mp4')).pico
+    t.diagnostic(`de −1 a ${sale} dBTP`)
+    assert.ok(sale <= -1.1, `${sale} dBTP`)
+    const ya = corre('con-margen', codigo).dir
+    assert.ok(readFileSync(join(ya, 'final.mp4')).equals(readFileSync(join(ya, 'siempre.mp4'))))
+  }
+})
 
 test('ningún estilo pega el sonido por su cuenta: todos usan pico_audio.py', () => {
   // Los que copian la imagen y comprimen el sonido en la misma orden. `terminar.py` de video-propio: una pista muda.
