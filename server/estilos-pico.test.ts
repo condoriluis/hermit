@@ -105,25 +105,26 @@ for (const [como, codigo] of Object.entries({ con_sonido: CON_SONIDO, revisar: R
 }
 
 test('el que sale justo en −1 dBTP baja hasta dejar margen, y el que ya lo deja no se toca', { skip: !hay }, (t) => {
-  // La mezcla normal, subida o bajada hasta que su AAC mide eso (#847).
+  // La mezcla normal, subida o bajada hasta que su AAC mide eso (#847). Lo que mide depende de la versión de FFmpeg, y de
+  // una décima a otra puede saltar: «con margen» vale cualquiera que lo deje.
   const normal = join(carpeta, 'normal')
-  for (const [nombre, quiere] of [
-    ['justo', -1],
-    ['con-margen', -1.1]
+  for (const [nombre, desde, hasta] of [
+    ['justo', -1, -1],
+    ['con-margen', -1.4, -1.1]
   ] as const) {
     const dir = join(carpeta, nombre)
     mkdirSync(join(dir, 'public'), { recursive: true })
     copyFileSync(join(normal, 'mudo.mp4'), join(dir, 'mudo.mp4'))
-    let sube = quiere - mide(join(normal, 'siempre.mp4')).pico
-    for (let i = 0; i < 6; i++) {
+    const centro = (desde + hasta) / 2 - mide(join(normal, 'siempre.mp4')).pico
+    let pico = NaN
+    for (let i = 0; i < 21 && !(pico >= desde && pico <= hasta); i++) {
       const sonido = join(dir, 'public', 'sonido.wav')
+      const sube = centro + Math.ceil(i / 2) * 0.03 * (i % 2 ? 1 : -1)
       ffmpeg('-i', join(normal, 'public', 'sonido.wav'), '-af', `volume=${sube}dB`, '-c:a', 'pcm_s24le', sonido)
       ffmpeg('-i', join(dir, 'mudo.mp4'), '-i', sonido, ...pegado, '-movflags', '+faststart', join(dir, 'siempre.mp4'))
-      const falta = quiere - mide(join(dir, 'siempre.mp4')).pico
-      if (!falta) break
-      sube += falta / 2
+      pico = mide(join(dir, 'siempre.mp4')).pico
     }
-    assert.equal(mide(join(dir, 'siempre.mp4')).pico, quiere, 'la mezcla de la prueba')
+    assert.ok(pico >= desde && pico <= hasta, `la mezcla de la prueba «${nombre}»: ${pico} dBTP`)
   }
   for (const codigo of [CON_SONIDO, REVISAR]) {
     const { dir } = corre('justo', codigo)
