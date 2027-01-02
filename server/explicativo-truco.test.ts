@@ -221,18 +221,18 @@ test('la tierra le llega al cuello a la olla cuando se dice, y sus raíces crece
   assert.ok(tomate.busca.en(paso('corte').z) > 0.95)
 })
 
-test('el archivo no pasa de su peso, dure lo que dure', () => {
+test('sale con la calidad de todos los estilos, dure lo que dure, y con un tope de datos (#850)', () => {
   const r = python(
     raiz,
     '-c',
-    'import json, sys; sys.path.insert(0, sys.argv[1]); import truco; print(json.dumps([[s, truco.calidad(s), truco.PESO_MB] for s in (20, 28, 42, 60)]))',
+    'import json, sys; sys.path.insert(0, sys.argv[1]); import truco; print(json.dumps(truco.CALIDAD))',
     join(SKILL, 'scripts')
   )
-  for (const [s, op, mb] of JSON.parse(r.dice) as [number, string[], number][]) {
-    const tope = Number(op.find((x) => x.startsWith('--tope-kbps='))?.split('=')[1])
-    // cada pedazo del render se pasa un poco: cabe un 12 % más
-    assert.ok(((tope + 200) * s * 1.12) / 8000 <= mb, `${s} s a ${tope} kbit/s`)
-  }
+  const op = JSON.parse(r.dice) as string[]
+  assert.ok(!op.some((x) => x.startsWith('--crf=')), 'la calidad es la de video-base (partes.py)')
+  // Un minuto no llega a 180 MB.
+  const tope = Number(op.find((x) => x.startsWith('--tope-kbps='))?.split('=')[1])
+  assert.ok(tope >= 20000 && ((tope + 200) * 60 * 1.12) / 8000 < 180, `${tope} kbit/s`)
 })
 
 /** Un doc mínimo con esos pasos, de dos segundos y medio cada uno. */

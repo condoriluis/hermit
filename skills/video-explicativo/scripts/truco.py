@@ -44,15 +44,10 @@ RESPIRO = 1.5
 BANDA = {"vertical": (0.06, 0.1, 0.94, 0.255), "horizontal": (0.2, 0.05, 0.8, 0.27)}
 LETRA = {"vertical": 112, "horizontal": 92}
 FUENTE = "LilitaOne-Regular.ttf"
-# La tierra y las hojas pesan mucho: el archivo terminado no pasa de estos MB, dure lo que dure.
-PESO_MB = 34
-
-
-def calidad(segundos: float) -> tuple[str, ...]:
-    """Las opciones del render: una calidad pareja, con un tope de datos para que no pase de `PESO_MB` (0,2 Mbit/s son del sonido).
-    Va un 14 % por debajo: el video se comprime en pedazos y cada uno empieza con su búfer lleno."""
-    tope = min(9000, max(2500, int(PESO_MB * 8000 * 0.86 / max(1, segundos)) - 200))
-    return ("--navegadores=auto", "--crf=21", "--x264-preset=medium", f"--tope-kbps={tope}")
+# El tope de datos del video, en kbit/s. La tierra y las hojas se mueven en todo el cuadro: sin él, un minuto pasa de 180 MB.
+TOPE_KBPS = 20000
+# Las opciones del render, además de la calidad de todos los estilos. Con `medium`, el mismo tope da más detalle que con `veryfast`.
+CALIDAD = ("--navegadores=auto", "--x264-preset=medium", f"--tope-kbps={TOPE_KBPS}")
 
 
 # Lo que lee la voz, como en hacer.py.
@@ -501,7 +496,7 @@ def _hacer(raiz: Path, m: dict, texto: str, formato: str, args: list[str], hecho
     reloj.paso("render…")
     comprobar_disco(raiz)
     mudo, final = raiz / "out" / f"_{raiz.name}-video.mp4", raiz / "out" / f"{raiz.name}.mp4"
-    dibujar(raiz, mudo, "Truco", calidad=calidad(total))
+    dibujar(raiz, mudo, "Truco", calidad=CALIDAD)
     entrega.con_sonido(raiz, mudo, final)
 
     reloj.paso("portada…")
