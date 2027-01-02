@@ -13,6 +13,10 @@ terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los u
 - **Historia real** estrena el aspecto «cómic»: historias verdaderas con dibujos propios, que se cambian desde el Editor (#836).
 - Un video con golpes secos ya no se pierde al final por el sonido: si al comprimirlo el pico pasa de −1 dBTP, todos los estilos
   lo bajan solos, sin volver a dibujar la imagen, como ya hacía el Editor (#845).
+- Con una voz de verdad, los videos ya no se paran por una cifra («74» y «setenta y cuatro» son la misma), y los subtítulos
+  llevan las palabras y los signos del guion. Además, el cómic cuida la memoria, los títulos del mundo no se cortan en Windows,
+  los decimales van iguales en toda la pantalla, los rótulos de un truco no tapan nada, el sonido queda por debajo de −1 dBTP y
+  cancelar no deja restos (#847).
 - Las etapas de un video se leen como escenas, tablas y fichas, sin JSON ni nombres técnicos (#835).
 - Los videos ya no llevan avisos como «Imagen ilustrativa» o «Hecho con IA» en pantalla; las fuentes siguen en su archivo
   (#833).
