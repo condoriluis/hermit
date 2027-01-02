@@ -1,7 +1,6 @@
-"""narracion.py — la voz de un video narrado, lo que se oyó mal en ella y la mezcla con sus efectos y su música.
+"""narracion.py — la voz de un video narrado y la mezcla con sus efectos y su música.
 
     voz = la_voz(PROYECTO)                                              # la última de fuentes/voz/
-    segmentos = corregir(segmentos, {"alvor": "Albor"})                 # como se escribe, para los subtítulos
     pistas = sonar(PROYECTO, voz, [(1.2, SFX / "golpe.wav", 0.4)], total)     # public/sonido.wav, y el `sonido` de edicion.json
     pistas = sonar(PROYECTO, voz, efectos([(1.2, "click_1", 0.4)], total, SKILL / "sfx"), total)       # por su nombre
 """
@@ -16,6 +15,7 @@ sys.path.append(str(AQUI))  # al final: esto lo importan los estilos
 from comp import FPS  # noqa: E402
 from mezcla import ganancia, mezclar, volumen_de_musica  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
+from segun_guion import corregir  # noqa: E402,F401 — los estilos la importan de aquí
 
 # Los efectos que comparten los estilos.
 SFX = AQUI.parent / "assets" / "sfx"
@@ -33,17 +33,6 @@ def la_voz(proyecto: Path) -> Path:
     if not hay:
         sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
     return hay[-1]
-
-
-def corregir(segmentos: list[dict], corrige: dict | None) -> list[dict]:
-    """Lo que la transcripción oyó mal (un apellido, una marca), como se escribe: lo leen los subtítulos."""
-    fuera = []
-    for s in segmentos:
-        texto = s.get("text", "")
-        for oido, escrito in (corrige or {}).items():
-            texto = re.sub(rf"(?<!\w){re.escape(oido)}(?!\w)", lambda _, e=escrito: e, texto, flags=re.I)
-        fuera.append({**s, "text": texto})
-    return fuera
 
 
 def efectos(golpes: list[tuple[float, str, float]], total: float, suyos: Path | None = None) -> list[tuple[float, Path, float]]:

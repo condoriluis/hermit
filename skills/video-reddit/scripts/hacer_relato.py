@@ -186,7 +186,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
     total = duracion(voz)
     reloj.nota("voz", f"{total:.1f} s")
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = narracion.corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(proyecto))
     reloj.paso("escenas…")
     escenas = relato.con_tiempos(datos["escenas"], tiempos_de_escenas(relato.anclas(datos["escenas"]), segmentos, total), total)
     dichas = palabras_tiempo(segmentos, 0.0)

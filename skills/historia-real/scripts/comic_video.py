@@ -170,7 +170,8 @@ def hacer(proyecto: Path, leido: dict, op: dict, preparar) -> None:
     texto = " ".join(p["texto"] for p in leido["partes"])
     if muda:
         reloj.paso("tiempos, sin voz…")
-        palabras = palabras_tiempo(json.loads(guardada.read_text(encoding="utf-8")), 0.0) if guardada.exists() else parejas(texto)
+        palabras = (palabras_tiempo(corregir(json.loads(guardada.read_text(encoding="utf-8")), datos.get("corrige"), texto, datos.get("idioma", "es-419")), 0.0)
+                    if guardada.exists() else parejas(texto))
         total = datos.get("total") or palabras[-1][1] + RESPIRO
         voz = _silencio(proyecto / "revision" / "silencio.wav", total)
     else:
@@ -180,7 +181,7 @@ def hacer(proyecto: Path, leido: dict, op: dict, preparar) -> None:
         for x in voz_mal(total - RESPIRO, rango(datos, leido["version"]), "la historia"):
             sys.exit(f"✗ Con la voz de verdad: {x}")
         reloj.paso("transcripción…")
-        palabras = palabras_tiempo(corregir(segmentos_de(voz, guardada, transcribir, reloj), datos.get("corrige")), 0.0)
+        palabras = palabras_tiempo(corregir(segmentos_de(voz, guardada, transcribir, reloj), datos.get("corrige"), texto, datos.get("idioma", "es-419")), 0.0)
     palabras = [p for p in palabras if palabras_de(p[2])]
     indices, malos = anclar(datos["momentos"], [" ".join(palabras_de(w)) for _, _, w in palabras], "la voz")
     if malos:

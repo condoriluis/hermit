@@ -46,7 +46,7 @@ from espacio import comprobar_disco, enlazar_modulos  # noqa: E402
 from guion import donde_entra, palabras, parejo  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
 from momentos import (Reloj, con_imagenes, esperar_portada, hoja, opcion, parar, pedir_portada,  # noqa: E402
-                      segmentos_de, tiempos_de_escenas, titulo_portada)
+                      segmentos_de, texto_guion, tiempos_de_escenas, titulo_portada)
 from narracion import corregir, efectos, la_voz, sonar  # noqa: E402
 from nuevo import piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -180,7 +180,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
         print(f"  aviso: {x}", flush=True)
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"), texto_guion(raiz), leido["idioma"])
     escenas = tiempos_de_escenas([{k: p[k] for k in ("palabra", "vez") if k in p} for p in leido["planos"]], segmentos, total, de="momentos.json")
     malos = [] if grande else montaje.ritmo(leido["momentos"], leido["planos"], [e["t1"] - e["t0"] for e in escenas])
     # La voz ya está hecha: se dice, y solo para lo que no se alcanzaría a ver.

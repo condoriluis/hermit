@@ -52,6 +52,7 @@ from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
 import director  # noqa: E402
@@ -320,7 +321,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
 
     # 3. Las imágenes: las rutas del proyecto tal cual; las referencias de banco o URL se bajan
     #    una vez a fuentes/material/ y su licencia queda en FUENTES.md (MATERIAL.md de video-base).

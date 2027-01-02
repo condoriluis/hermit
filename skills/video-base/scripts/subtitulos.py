@@ -36,6 +36,7 @@ sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 from anchos_fuentes import ARCHIVOS
 from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
 from medidas import mide
+from momentos import palabras_tiempo  # los estilos la importan de aquí
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Palabras por línea, tipografía propia (`archivo` en assets/fonts, `fuente` es el nombre de familia ASS) y color de la
@@ -69,23 +70,6 @@ def segundos(texto: str) -> float:
 def tiempo(s: float) -> str:
     cs = max(round(s * 100), 0)
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
-
-
-def palabras_tiempo(segmentos: list[dict], offset: float) -> list[tuple[float, float, str]]:
-    """Cada palabra con su tiempo: dentro del segmento se reparte por lo largo de cada una."""
-    salida = []
-    for s in segmentos:
-        palabras = [p for p in re.findall(r"\S+", s.get("text", "")) if p.strip()]
-        if not palabras:
-            continue
-        peso = [len(re.sub(r"[^\wáéíóúñü]", "", p.lower())) or 1 for p in palabras]
-        total = sum(peso)
-        t = s["start"] + offset
-        for p, w in zip(palabras, peso):
-            fin = t + (s["end"] - s["start"]) * w / total
-            salida.append((t, fin, p))
-            t = fin
-    return salida
 
 
 # Un signo que quedó solo, entre espacios: los que abren van con la palabra que sigue; los demás, con la de antes.

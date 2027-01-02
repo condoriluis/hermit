@@ -110,7 +110,7 @@ def edicion(proyecto: Path, formato: str | None, sonido: dict | None = None) -> 
         segmentos = segmentos_estimados(leido["guion"])
     piezas(proyecto)
     archivos, _ = traer(proyecto, leido["escenas"])
-    return montar(proyecto, leido, corregir(segmentos, leido["datos"].get("corrige")), segmentos[-1]["end"] + COLA, archivos, sonido)
+    return montar(proyecto, leido, corregir(segmentos, leido["datos"].get("corrige"), leido["guion"], leido["datos"].get("idioma", "es-419")), segmentos[-1]["end"] + COLA, archivos, sonido)
 
 
 def montar(proyecto: Path, leido: dict, segmentos: list[dict], total: float, archivos: list[list], sonido=None, escribe: bool = True) -> dict:
@@ -224,7 +224,7 @@ def main() -> None:
     reloj.nota("voz", f"{total - COLA:.1f} s")
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), leido["guion"], datos.get("idioma", "es-419"))
 
     reloj.paso("material…")
     try:

@@ -46,7 +46,7 @@ from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
-from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -178,7 +178,7 @@ def main() -> None:
     reloj.nota("voz", f"{total:.1f} s")
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), texto_guion(proyecto), datos.get("idioma", "es-419"))
 
     reloj.paso("momentos…")
     momentos_t = tiempos_de_escenas(leido["momentos"], segmentos, total, de="momentos.json")
