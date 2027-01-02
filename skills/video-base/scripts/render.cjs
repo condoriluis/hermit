@@ -8,7 +8,8 @@
 //
 // `--antes`: un módulo que exporta `async ({ serveUrl, raiz, op }) => {}` y corre con el paquete ya hecho, antes de
 // dibujar. `--props`: las `inputProps` de la composición.
-// `--3d`: antes de dibujar mira con qué dibuja el 3D Chrome y avisa si es por software (`tarjeta3D` de equipo.cjs).
+// `--3d`: antes de dibujar mira con qué dibuja el 3D Chrome y avisa si es por software (`tarjeta3D` de equipo.cjs), y de
+// las pestañas de `--concurrency` abre solo las que caben en la memoria libre (`cuantasPestanas`).
 // `--concurrency`: cuántas pestañas dibujan a la vez; sin él, la mitad de los núcleos (lo de Remotion). Con la máquina
 // libre, dos tercios rinden más; con otro video renderizando, no.
 // `--navegadores`: para una escena en 3D. El video va en pedazos, repartidos entre varios Chrome de una pestaña, y se une sin
@@ -179,6 +180,8 @@ async function repartido({ serveUrl, temporal, inputProps, comun, t }) {
   const frames = op.frames ? op.frames.split("-").map(Number) : null;
   const cuadros = frames ? frames[1] - frames[0] + 1 : composition.durationInFrames;
   console.log(`Render: ${cuadros} cuadros (empaquetado en ${empaquetado.toFixed(0)} s).`);
+  const pestanas = op["3d"] ? equipo.cuantasPestanas(op.concurrency) : op.concurrency && (/%$/.test(op.concurrency) ? op.concurrency : Number(op.concurrency));
+  if (op["3d"]) console.log(`Dibujan ${pestanas === 1 ? "una pestaña" : `${pestanas} pestañas a la vez`}, según la memoria libre.`);
   const inicio = Date.now();
   let aviso = 0;
   await renderMedia({
@@ -187,7 +190,7 @@ async function repartido({ serveUrl, temporal, inputProps, comun, t }) {
     composition,
     inputProps,
     outputLocation: temporal,
-    concurrency: op.concurrency ? (/%$/.test(op.concurrency) ? op.concurrency : Number(op.concurrency)) : undefined,
+    concurrency: pestanas || undefined,
     frameRange: frames,
     onProgress: ({ progress }) => {
       if (progress * 10 >= aviso + 1) {
