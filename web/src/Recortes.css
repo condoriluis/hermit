@@ -673,7 +673,7 @@
 .manual-formas button small { font-size: var(--texto-11); }
 .manual-formas button:hover { border-color: var(--line-fuerte); color: var(--text); }
 .manual-formas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.manual-empezar { display: flex; justify-content: center; padding: 6px 0 14px; }
+.manual-empezar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid var(--line-fuerte); border-radius: 16px; background: var(--panel-2); box-shadow: 0 12px 32px var(--shadow); }
 .manual-empezar .primary { display: inline-flex; align-items: center; gap: 8px; }
 .manual-empezar .primary .ico { width: 15px; height: 15px; }
 

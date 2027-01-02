@@ -3,7 +3,7 @@
   La guía de la 0.9.0: sale una vez al abrir Hermit después de actualizar (web/src/Novedades.tsx, en un
   iframe), y también se abre sola en un navegador. Los cuadros de los
   videos son los 0.9.0-*.avif de al lado; el logo (web/public/icon.svg)
-  va adentro, en #cara. Nueve escenas (el concierto, siete novedades y el final, que es el mismo concierto); cada
+  va adentro, en #cara. Diez escenas (el concierto, ocho novedades y el final, que es el mismo concierto); cada
   una tiene su guion en `guiones`, y «Siguiente», las flechas o deslizar pasan de una a otra. Con ?escena=N abre
   directo en una. La inglesa, 0.9.0.en.html, es esta misma con otros textos: un cambio va en las dos. Lo que se
   mueve sin fin va con steps() (AGENTS.md).
@@ -87,6 +87,7 @@
     <symbol id="i-documento" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
     <symbol id="i-sonido" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
     <symbol id="i-reloj" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-mensaje" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
     <symbol id="i-pizarra" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></symbol>
     <symbol id="i-barras" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M8 17V9"/><path d="M13 17V5"/><path d="M18 17v-4"/></symbol>
     <symbol id="i-dentro" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4a9 9 0 1 0 9 9"/><path d="M11 4v5a4 4 0 1 0 4 4h5"/><path d="M14.5 2.5a7 7 0 0 1 7 7h-7z"/><path d="M11 13v.01"/></symbol>
@@ -235,8 +236,28 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">final. Ahora Hermit baja ese pico y lo termina.</text></g>
   </g></g>
 
-  <!-- 8 · A crear: el mismo concierto, con el número en la pantalla -->
+  <!-- 8 · «Nuevo chat», con la barra que flota -->
   <g class="escena" id="e8"><g class="cuerpo">
+    <use href="#panel"/>
+    <g clip-path="url(#clipPanel)">
+      <rect class="tarjeta" x="125" y="216" width="158" height="212" rx="16" fill="#181d24" stroke="#2dd4bf" stroke-width="3"/><rect class="tarjeta" x="293" y="216" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="461" y="216" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="629" y="216" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="797" y="216" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="125" y="442" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="293" y="442" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="461" y="442" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="629" y="442" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="tarjeta" x="797" y="442" width="158" height="212" rx="16" fill="#181d24" stroke="#323c49" stroke-width="2"/>
+      <g class="flota">
+        <rect x="165" y="520" width="750" height="84" rx="24" fill="#12161b" stroke="#2dd4bf" stroke-width="2"/>
+        <rect x="179" y="534" width="286" height="56" rx="28" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/>
+        <text x="322" y="571" font-size="26" font-weight="700" fill="#5eead4" text-anchor="middle">Video explicativo</text>
+        <text x="486" y="571" font-size="26" font-weight="500" fill="#8b97a5">Qué quieres crear…</text>
+        <circle cx="875" cy="562" r="27" fill="#2dd4bf"/>
+        <use href="#i-flecha" x="859" y="546" width="32" height="32" transform="rotate(-90 875 562)" style="color:#04201c"/>
+      </g>
+    </g>
+    <g class="kicker"><use href="#i-mensaje" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">NUEVO CHAT</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Más sitio para elegir</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Los estilos usan toda la pantalla y la barra para</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">escribir flota abajo. Crece cuando la usas.</text></g>
+  </g></g>
+
+  <!-- 9 · A crear: el mismo concierto, con el número en la pantalla -->
+  <g class="escena" id="e9"><g class="cuerpo">
     <g class="tablado"></g>
     <rect class="destello" width="1080" height="1080" fill="#5eead4" opacity="0"/>
     <g class="neon" style="transform-box: view-box; transform-origin: 540px 724px">
@@ -273,7 +294,7 @@ const sigBtn = document.getElementById('siguiente'), antBtn = document.getElemen
 const sigTxt = document.getElementById('sig-texto'), sigIco = document.getElementById('sig-icono'), cuenta = document.getElementById('cuenta');
 const brilloStops = [...document.querySelectorAll('#brillo stop')];
 const C = { acento: '#2dd4bf', acento2: '#5eead4', ok: '#4ade80', bad: '#f87171', warn: '#fbbf24', text: '#e8edf2', muted: '#8b97a5', line: '#232a33', crema: '#c4ccd6', p2: '#181d24' };
-const TONO = [C.acento, C.warn, C.acento2, C.ok, C.acento, C.warn, C.acento2, C.ok, C.acento2];
+const TONO = [C.acento, C.warn, C.acento2, C.ok, C.acento, C.warn, C.acento2, C.ok, C.acento, C.acento2];
 
 function limpiar(e) {
   e.getAnimations({ subtree: true }).forEach((a) => { if (!(a instanceof CSSAnimation)) a.cancel(); });
@@ -613,7 +634,13 @@ const guiones = [
     A(en(e, '.avance'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 900, delay: 2500 });
     aparece(en(e, '.listo'), { delay: 3300 });
   },
-  // 8 · A crear: el mismo concierto y las letras caen al ritmo
+  // 8 · Las tarjetas llenan la página y la barra sube encima
+  async (e) => {
+    textos(e);
+    todos(e, '.tarjeta').forEach((c, k) => aparece(c, { delay: 200 + k * 60 }));
+    aparece(en(e, '.flota'), { delay: 1100 });
+  },
+  // 9 · A crear: el mismo concierto y las letras caen al ritmo
   async (e, vivo) => {
     concierto(e);
     const letras = todos(en(e, '.neon'), '.letra');
