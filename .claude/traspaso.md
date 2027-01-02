@@ -61,6 +61,7 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   instaladores. Ya la tienen todos.
 - La 0.8.1 está publicada (#830, PR #831): en Windows, la 0.8.0 se quedaba medio minuto en «no responde» la primera vez que
   se abría. `main` y `venta` están en `d3f755c0` (PR #832), con la etiqueta `v0.8.1`.
+  El dueño la liberó: ya la tienen todos.
 - Cuatro aspectos nuevos, ya en `desarrollo`: «mundo» en Datos animados (#837), «cómic» en Historia real (#836), «gigante»
   en Por dentro (#841) y «truco» en Video explicativo (#842, PR #844).
 - Los videos ya no llevan avisos en pantalla (#833), y las etapas se leen como escenas, tablas y fichas (#835).
@@ -71,9 +72,10 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 
 ## En marcha
 
-La 0.9.0: la versión, los cambios y la guía de «Novedades» están hechos en `version/0.9.0`, que sale de la rama del pico de
-sonido (#845, PR #846). Falta fusionarla, llevarla a `main` y publicarla, con el permiso del dueño. También falta medir en
-su computadora cuánto tarda ahora el primer arranque. De las specs solo queda la 16 (#17), aplazada.
+La 0.9.0: los cuatro aspectos y el arreglo del pico de sonido (#845, PR #846) están en `desarrollo`; la versión, los cambios
+y la guía de «Novedades», en `version/0.9.0`. Falta probar los cuatro aspectos en la computadora del dueño con una voz real,
+fusionar la versión, llevarla a `main` y publicarla, cada paso con su permiso. También falta medir allí cuánto tarda el
+primer arranque de la 0.8.1. De las specs solo queda la 16 (#17), aplazada.
 
 ## El inglés es de la app
 
