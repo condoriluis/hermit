@@ -184,7 +184,7 @@ export class Ser {
 }
 export type Golpe = { t: number; p: V; f: number; en: 'tierra' | 'mesa' | 'agua' | 'hondo' }
 export type Cue = [number, string, number]
-export type Ancla = { id: string; paso: number; texto: string; a: number; z: number; punto: (t: number) => V }
+export type Ancla = { id: string; paso: number; cosa: string; texto: string; a: number; z: number; punto: (t: number) => V }
 type Toma = { a: number; z: number; de: number[]; hasta: number[]; medio: [number, number[]][] }
 /** Otra toma dentro del mismo paso: en la parte `f` de lo que dura, la cámara llega a mirar `mira` desde `dist`. Sin
  *  `mira`, sigue en la primera. */
@@ -1364,6 +1364,7 @@ export class Plan {
         this.rotulos.push({
           id: `rotulo-${i + 1}-${k + 1}`,
           paso: i,
+          cosa: s.id,
           texto: r.texto,
           a,
           z,

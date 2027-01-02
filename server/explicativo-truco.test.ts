@@ -8,9 +8,10 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
-import { Arma, medidor } from '../skills/video-explicativo/truco/src/escenario/arma.ts'
+import { Arma, MASCOTA, medidor } from '../skills/video-explicativo/truco/src/escenario/arma.ts'
 import { COSAS } from '../skills/video-explicativo/truco/src/escenario/cosas.ts'
 import { type Doc, PASOS, PLANTAS, Plan, proyecta, QUE } from '../skills/video-explicativo/truco/src/escenario/plan.ts'
+import { centro, sitios } from '../skills/video-explicativo/truco/src/escenario/rotula.ts'
 import { aguanta, escritura, type resumen } from '../skills/video-explicativo/truco/src/escenario/revisa.ts'
 import { type Datos, escribe, lee, python, SKILL } from './pruebas-explicativo/proyecto.ts'
 
@@ -331,6 +332,42 @@ test('cada paso enseña lo que nombra, esté ya en la mesa o llegue con él', ()
   }
 })
 const mezcla = (a: number, z: number, k: number) => a + (z - a) * k
+
+test('ningún rótulo tapa lo que se nombra a la vez, tampoco mientras cae o la cámara se acerca', () => {
+  // En la milpa, «calabaza» caía encima de las semillas (#847): tapaba más de un 18 %. Un roce del borde se deja.
+  for (const f of FORMATOS) {
+    const { doc } = armado('milpa', f)
+    const plan = planDe(doc)
+    const arma = new Arma(plan)
+    const van = plan.rotulos.filter((r) => r.paso === 0)
+    assert.equal(van.length, 3)
+    for (const r of van) {
+      const s = sitios(plan).get(r.id)
+      assert.ok(s && !s.choca)
+      for (let t = r.a; t < r.z; t += 0.2) {
+        const cam = plan.camara(t)
+        const enPx = (p: [number, number, number]) => {
+          const q = proyecta(cam, doc.ancho / doc.alto, p)
+          return [q[0] * doc.ancho, q[1] * doc.alto]
+        }
+        const [px, py] = enPx(r.punto(t))
+        const [X, Y] = centro(plan, s, px, py)
+        for (const cosa of [...van.map((o) => o.cosa), MASCOTA]) {
+          arma.arma(t, [cosa])
+          let bajo = 0
+          for (let i = 0; i < arma.M.nv; i++) {
+            const [x, y] = enPx([arma.M.p[i * 3], arma.M.p[i * 3 + 1], arma.M.p[i * 3 + 2]])
+            bajo += Number(Math.abs(x - X) < s.ancho / 2 && Math.abs(y - Y) < s.alto / 2)
+          }
+          assert.ok(
+            bajo / Math.max(1, arma.M.nv) < 0.05,
+            `${f}, ${t.toFixed(1)} s: «${r.texto}» tapa el ${Math.round((100 * bajo) / arma.M.nv)} % de ${cosa}`
+          )
+        }
+      }
+    }
+  }
+})
 
 test('--revisa dice qué arreglar', () => {
   const casos: [string, (m: Truco, dir: string) => void, RegExp][] = [
