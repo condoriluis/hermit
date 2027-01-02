@@ -36,8 +36,13 @@ se pone en la mesa.
 - **Las cuentas, completas.** Las gráficas salen siempre desde cero. Un porcentaje dice de qué, en `de`, y el dinero de años
   distintos, si se descontó la inflación, en `precios`. Sale en pantalla, y `--revisa` lo pide.
 - **Ninguna persona real hecha con IA**, ni su cara ni su voz. De una figura pública, su foto con licencia
-  ([`MATERIAL.md`](../video-base/MATERIAL.md)) o ninguna. Una imagen hecha con IA nunca hace de prueba, y dice en pantalla
-  «Imagen hecha con IA»; una de archivo que no es la del hecho, «Imagen ilustrativa».
+  ([`MATERIAL.md`](../video-base/MATERIAL.md)) o ninguna. Una imagen hecha con IA (`"ilustra": "ia"`) nunca hace de
+  documento, de prueba ni de persona; en pantalla no se dice.
+- **Cada foto es la del hecho.** Si no la hay, dibújalo: gráfica, mapa, documento o línea de tiempo. Una genérica
+  (`"ilustra": true`) solo acompaña algo genérico, como un paisaje o un objeto: nunca hace del hecho, de la persona ni de la
+  prueba, y el titular no la presenta como tal (regla 6 de [`MATERIAL.md`](../video-base/MATERIAL.md)). Sale sin número de
+  prueba ni fuente: si la escena prueba algo, no lleva una genérica. En una
+  acusación, `--revisa` no la deja.
 - El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `politica-<tema>`.
 
 ## Formato y duración
@@ -91,7 +96,7 @@ fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya
    `- Causa: en investigación, 22 ene 2025` (o `en juicio`, `absuelto`, `archivada`, `sin causa`) con la fecha de lo último que se
    sabe; `Viva: sí` si habla de una persona viva (y entonces dos fuentes). Un número que
    calculas tú se escribe también en su `Dato`, y si nadie contestó, un hecho dice a quién se escribió y cuándo. Una imagen
-   hecha con IA lo dice en su línea: `- Imagen: fuentes/imagenes/aula.jpg — Hecha con IA`.
+   hecha con IA lo dice en su línea, que pasa a `FUENTES.md`: `- Imagen: fuentes/imagenes/aula.jpg — Hecha con IA`.
 3. **El guion**, en `guion.md`, con las seis partes de arriba como títulos, en ese orden (los títulos no se dicen). **Las
    cifras, con números** («40 comedores», «2 años»): una escrita con letras no se comprueba sola. Frases cortas, con sujeto:
    «el pleno aprobó», no «se aprobó».
@@ -107,7 +112,8 @@ fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya
 8. **Mira `revision/hoja.png` y la portada:** que se entienda sin sonido y que ninguna letra tape lo importante de su foto
    (`foco` la mueve). Lo que no te guste se cambia en `montaje.json` y se corre otra vez.
 9. **La entrega:** el video; en la larga, lo de `capitulos.txt`; y `FUENTES.md`, que trae las fuentes de cada prueba con su
-   número para pegarlas en la descripción, y lo que quede por revisar.
+   número para pegarlas en la descripción, y lo que quede por revisar. Si lleva imágenes hechas con IA, recuerda al usuario
+   activar el interruptor de IA de la red al subirlo (regla 7 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
 
 ## montaje.json
 
@@ -148,7 +154,7 @@ partes marcadas con ● también pueden llevar la suya, y entran al decirse. `he
 | `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad", "dibujo"} ●` | Lo prometido, uno a uno sobre la mesa y con su luz puesta; en su `palabra` se apagan los que no se hicieron. `dibujo`, lo que se cuenta: `comedor`, `escuela`, `casa`, `hospital`, `pilar`, `arbol`, `farola`, `cama`, `persona`, `obrero` o `edificio` |
 | `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo. Si `donde` es una radio, una entrevista o un pleno, suena en la mesa una grabadora; si es por escrito, su papel y una lupa. Sin `foto` no hay cara |
 | `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●], "cruza": {"en", "valor", "que"} ●}`, hasta 4 | Solo si el lugar importa. Un hecho de la escena dice el nombre y sus coordenadas, copiadas de una fuente («Cádiz está en 36,53 N, 6,29 O»): si no, `--revisa` no pasa. Un lugar que no existe va con `"inventado": true`, `x` e `y` de 0 a 1 en vez de coordenadas e `isla` si lo es, y en pantalla dice «Mapa inventado». `cruza`, lo que se tarda de uno a otro, con su reloj: `en` es `ferri` o `camino` |
-| `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
+| `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si es genérica, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
 | `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que", "dibujo"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión, en su carta: llega a la misma mesa que las pruebas y se abre cuando la voz la lee. `cifra` es la que la respalda, contada uno a uno si lleva `dibujo` y no pasa de 200, o en grande si es una `maqueta` de `quien`; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
 | `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre: cada prueba vuelve a la mesa, en pequeño y con su número, y encima la pregunta |
 | `capitulo` | `{"titulo", "dibujo"}` | Solo en la larga. El primero abre la decisión. `dibujo`, de qué va, en grande: uno de `promesa` o una `maqueta`; si no, lo primero que se ve después |
@@ -170,7 +176,7 @@ su arranque, y dice cuáles están libres. Si el usuario pidió ese, o es una `S
 - `color`: `pizarra`, `ladrillo`, `tiza` (oscuros), `imprenta`, `salvia`, `cielo` (claros).
 
 **La portada** lleva `portada_titulo`, de 2 a 5 palabras, en la letra y los colores del análisis. Dice lo que está en juego, y ni
-acusa ni insinúa: es lo que más gente ve. Sin una hecha con IA, va sobre la primera foto de verdad o, si no hay, sobre la mesa del
+acusa ni insinúa: es lo que más gente ve. Sin una hecha con IA, va sobre la primera foto del hecho o, si no hay, sobre la mesa del
 diseño con la primera prueba.
 
 ## Si hay elecciones cerca

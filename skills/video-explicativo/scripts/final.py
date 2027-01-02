@@ -37,7 +37,9 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import candado  # noqa: E402
+from pico_audio import revisar  # noqa: E402
 from remate import rematar  # noqa: E402
 
 
@@ -63,10 +65,10 @@ def render(raiz: Path, salida: Path, *opciones: str) -> None:
 
 
 def musica(raiz: Path, video: Path) -> None:
-    """La música de fondo, si el video la pidió (src/datos/musica.json)."""
+    """La música de fondo, si el video la pidió (src/datos/musica.json). Con ella o sin ella, el pico queda bajo −1 dBTP."""
     archivo = raiz / "src" / "datos" / "musica.json"
     if not archivo.exists():
-        return
+        return revisar(video, "320k")
     pista = json.loads(archivo.read_text(encoding="utf-8") or "{}").get("pista")
     correr(sys.executable, "-B", "-X", "utf8", str(BASE / "musica.py"), "--poner", str(video), *(["--pista", str(raiz / pista)] if pista else []))
 
@@ -101,6 +103,11 @@ def final_larga(raiz: Path) -> None:
 
 
 def final(raiz: Path) -> None:
+    if (raiz / "src" / "Truco.tsx").exists():
+        # El aspecto «truco» (TRUCO.md): su composición y la mezcla que dejó hacer.py.
+        from truco import CALIDAD
+        rematar(raiz, "Truco", "", por_partes=True, calidad=CALIDAD)
+        return
     if larga(raiz):
         return final_larga(raiz)
     candado.tomar(raiz)

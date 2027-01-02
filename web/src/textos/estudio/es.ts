@@ -1,9 +1,8 @@
 export const es = {
   // Estudio.tsx
-  falta: (etapa: string, archivo: string) =>
-    `Falta «${etapa}» (${archivo}): entrégalo en su etapa; el agente no sigue sin eso.`,
-  faltaVoz: (etapa: string, archivo: string) =>
-    `Falta «${etapa}» (${archivo}): entrégalo en su etapa o pide que lo genere; el agente no sigue sin eso.`,
+  falta: (etapa: string) => `Falta «${etapa}»: entrégalo en su etapa; el agente no sigue sin eso.`,
+  faltaVoz: (etapa: string) =>
+    `Falta «${etapa}»: entrégalo en su etapa o pide que lo genere; el agente no sigue sin eso.`,
   chatALaDerecha: 'Pasar el chat a la derecha',
   chatALaIzquierda: 'Pasar el chat a la izquierda',
   chatALaDerechaAyuda: 'Pasar el chat a la derecha, para ver lo que tapa',

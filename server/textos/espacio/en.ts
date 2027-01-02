@@ -47,7 +47,7 @@ export const en: Textos<typeof es> = {
     sueltos: {
       nombre: 'Loose files in the style’s folder',
       detalle:
-        'What ended up at the top of the style’s folder instead of inside its episode: one-off scripts, screenshots, agent leftovers. `marca.json` isn’t touched; look through them before deleting.'
+        'What ended up at the top of the style’s folder instead of inside its episode: one-off scripts, screenshots, agent leftovers. Your style’s branding isn’t touched; look through them before deleting.'
     }
   },
   ocupado: 'Space is already being freed up. Wait for it to finish.',

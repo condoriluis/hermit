@@ -82,7 +82,7 @@ class Planta:
 
 
 # Dónde va la planta dentro de su hoja, en cada formato.
-ZONA_PLANTA = {"vertical": (90, 350, 900, 500), "horizontal": (110, 110, 1010, 690)}
+ZONA_PLANTA = {"vertical": (90, 350, 900, 560), "horizontal": (110, 110, 1010, 740)}
 
 
 def camino(ps: list[Punto]) -> str:

@@ -1,3 +1,4 @@
+import { filaDeVideo } from './fila-herramienta'
 import { toolSummary, type Item } from './items'
 import { textos } from './textos/index'
 
@@ -15,7 +16,8 @@ type Herramienta = Extract<Item, { kind: 'tool' }>
  * `items`: los de `buildTimeline`, donde lo de un subagente va detrás de quien lo lanzó. Se leen desde el final y solo
  * los de este turno: el fin de uno cierra lo que quedó abierto.
  */
-export function pasoActual(items: Item[]): Paso {
+export function pasoActual(items: Item[], enVideo = false): Paso {
+  const deHerramienta = (item: Herramienta, subagente?: string) => pasoDe(item, enVideo, subagente)
   const lanzadores = new Map<string, Herramienta>()
   for (const item of items) if (item.kind === 'tool' && item.subagente) lanzadores.set(item.id, item)
   /** El subagente que lo hizo. Lo de uno que no se sabe cuál es va suelto en el hilo, como lo del agente. */
@@ -47,8 +49,10 @@ export function pasoActual(items: Item[]): Paso {
   return { hace: ultimo?.kind === 'text' ? textos('chat').escribiendo : textos('chat').pensando, que: '' }
 }
 
-function deHerramienta(item: Herramienta, subagente?: string): Paso {
-  const { ahora, corto, detail } = toolSummary(item.name, item.input)
+function pasoDe(item: Herramienta, enVideo: boolean, subagente?: string): Paso {
+  const { ahora, corto, detail }: { ahora: string; corto?: string; detail: string } = enVideo
+    ? filaDeVideo(item.name, item.input)
+    : toolSummary(item.name, item.input)
   return {
     hace: ahora,
     que: (corto ?? detail).replace(/\s+/g, ' ').trim().slice(0, 160),

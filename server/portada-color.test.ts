@@ -64,7 +64,16 @@ const CASOS: [skill: string, marco: string, lienzo: RegExp, aspecto: string, esc
   ...[
     ...Object.keys(ESCENARIOS).map((e) => ['estudio', e]),
     ...['lamina', 'cristal'].flatMap((a) => ['taller', 'clinica'].map((e) => [a, e]))
-  ].map(([a, e]) => ['por-dentro', 'pd', /^\.\/(camara|estudio|objeto|plan)\.ts$/, a, e] as (typeof CASOS)[number])
+  ].map(
+    ([a, e]) =>
+      [
+        'por-dentro',
+        'pd',
+        /^\.\/((camara|estudio|objeto|plan|gigante\/placas)\.ts|gigante\/Mundo)$/,
+        a,
+        e
+      ] as (typeof CASOS)[number]
+  )
 ]
 
 for (const [skill, marco, lienzo, aspecto, escenario] of CASOS)

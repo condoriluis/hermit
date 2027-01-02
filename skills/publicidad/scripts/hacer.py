@@ -76,7 +76,10 @@ import cambiados  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
@@ -109,7 +112,7 @@ def leer_marca() -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, []
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"marca.json no es JSON: {e}"]
     errores = errores_mojibake(datos, "marca.json")
@@ -164,7 +167,7 @@ def leer_publicidad(marca: dict) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta publicidad.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"publicidad.json no es JSON: {e}"]
     if not isinstance(datos, dict):
@@ -481,7 +484,7 @@ def main() -> None:
 
         # 2. La transcripción, solo si la voz cambió desde la última vez
         reloj.paso("transcripción…")
-        segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+        segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
 
         # 3. Las escenas en la voz: en qué segundo entra cada una
         reloj.paso("escenas…")
@@ -561,9 +564,7 @@ def main() -> None:
                     "--pixel-format=yuv420p", "--color-space=bt709",
                     f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}",
                     '--props={"cuadros":true}'], cwd=PROYECTO, check=True)
-    ffmpeg("-i", str(sin_sonido), "-i", str(sonido_wav), "-map", "0:v", "-map", "1:a",
-           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-           "-movflags", "+faststart", str(final))
+    pegar(sin_sonido, sonido_wav, final)
     sin_sonido.unlink()
 
     # 8. La portada de primer fotograma en vertical (PORTADA.md de video-base). Si el agente no dejó

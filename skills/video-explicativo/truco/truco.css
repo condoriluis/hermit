@@ -1,0 +1,18 @@
+/* Las letras del aspecto «truco»: crema con sombra de tierra, y una brocha dorada en la palabra que importa. */
+@font-face { font-family: "Truco"; src: url("fonts/LilitaOne-Regular.ttf"); }
+.tr-marco { background: #1c110b; --crema: #fff6e0; --tinta: #2a160c; --oro: #ffc531; color: #fff6e0; font-family: "Truco", sans-serif; }
+.tr-cuadro { position: absolute; inset: 0; overflow: hidden; }
+.tr-cuadro > [data-f0] { position: absolute; inset: 0; }
+.tr-sub { position: absolute; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 0.23em; line-height: 1.1; text-align: center; }
+.tr-sub .w { position: relative; display: inline-block; z-index: 0; opacity: 0.9; text-shadow: 0 0.03em 0 rgba(42, 22, 12, 0.9), 0 0 0.14em rgba(42, 22, 12, 0.85), 0 0.06em 0.3em rgba(42, 22, 12, 0.7); }
+.tr-sub .w.ya { opacity: 1; }
+.tr-sub .w.on { color: #ffd968; }
+.tr-sub .w.clave { padding: 0 0.14em; margin: 0 -0.08em; }
+.tr-sub .w.clave.ya { color: var(--tinta); text-shadow: none; rotate: -1.5deg; }
+.tr-sub .w.clave.ya::before, .tr-clave::before { content: ""; position: absolute; inset: 0.02em -0.06em -0.02em -0.06em; z-index: -1; clip-path: inset(-20% calc(100% - var(--g, 100%)) -20% -20%); filter: drop-shadow(0 0.06em 0.1em rgba(42, 22, 12, 0.45)); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M3 30C2 12 8 8 20 7C45 3 70 6 90 4C98 6 99 20 98 48C98 78 99 90 88 94C62 98 36 94 12 97C2 96 2 74 3 30Z' fill='%23ffc531'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.tr-hilo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tr-hilo path { fill: none; stroke: var(--crema); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1 1; }
+.tr-hilo circle { fill: var(--crema); }
+.tr-nombre { position: absolute; left: 0; top: 0; padding: 0.06em 0.37em 0.1em; white-space: nowrap; line-height: 1.2; color: var(--crema); background: rgba(42, 22, 12, 0.92); border-radius: 0.42em 0.5em 0.38em 0.52em / 0.5em 0.4em 0.52em 0.42em; }
+.tr-portada { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.04; text-align: center; text-shadow: 0 0.03em 0 rgba(42, 22, 12, 0.95), 0 0 0.16em rgba(42, 22, 12, 0.9), 0 0.06em 0.34em rgba(42, 22, 12, 0.8); }
+.tr-portada .tr-clave { position: relative; z-index: 0; padding: 0 0.16em; rotate: -1.5deg; color: var(--tinta); text-shadow: none; }

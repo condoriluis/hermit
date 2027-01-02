@@ -35,13 +35,14 @@ import expediente  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import texturas  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_aparte, anotar_compuestos, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from comp import FPS  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
-from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from pico_audio import pegar  # noqa: E402
+from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import MUSICA, corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -134,6 +135,15 @@ def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: 
         archivo.write_text(antes + "| Imagen del proyecto | De quién es |\n|---|---|\n" + "\n".join(propias) + "\n", encoding="utf-8", newline="\n")
 
 
+def anotar_dibujado(proyecto: Path, momentos: list[dict]) -> None:
+    """En FUENTES.md, los papeles compuestos con su texto y los croquis de este video."""
+    papeles = [m.get("recorte") or m["documento"] for m in momentos if "recorte" in m or "documento" in m]
+    anotar_compuestos(proyecto, [f"{d.get('medio') or d['organo']}: {d.get('titular') or d.get('titulo') or d['marca']}" for d in papeles])
+    calles = [m["mapa"] for m in momentos if "mapa" in m and "x" in m["mapa"]["paradas"][0]]
+    anotar_aparte(proyecto, "Croquis", "Dibujados para el video a partir de lo publicado, sin escala.",
+                  [*(m["plano"]["lugar"] for m in momentos if "plano" in m), *(d.get("titulo") or ", ".join(p["nombre"] for p in d["paradas"]) for d in calles)])
+
+
 def fotos_de_portada(momentos: list[dict], archivos: list[list]) -> list[Path]:
     """Las que pueden ir en la portada: sitios y cosas del caso, nunca una persona ni una imagen que solo ilustra."""
     return [Path(f) for m, grupo in zip(momentos, archivos) if "foto" in m and m.get("muestra") != "persona" and not m.get("ilustra") for f in grupo]
@@ -220,7 +230,7 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     reloj.nota("voz", f"{hablado:.1f} s")
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), texto_guion(proyecto), datos.get("idioma", "es-419"))
 
     reloj.paso("momentos…")
     momentos_t = tiempos_de_escenas(leido["momentos"], segmentos, hablado, de="expediente.json")
@@ -241,6 +251,8 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
+    anotar_dibujado(proyecto, momentos_t)
     if not registro:
         casa.rmdir()
     fotos = fotos_de_portada(momentos_t, archivos)
@@ -270,8 +282,7 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Crimen", cuadros=BASE / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, proyecto / "public" / "sonido.wav", tmp)
         os.replace(tmp, final)
     finally:
         candado.soltar(proyecto)

@@ -12,73 +12,72 @@
 .aviso-version:hover { background: var(--warn); color: var(--on-solid); }
 .aviso-version.quieto, .aviso-version.quieto:hover { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
 
-/* Inicio: arriba las skills, a lo ancho; abajo, centrados, el nombre de la elegida, su ficha y el compositor. */
-/* El aire de los lados lo ponen .new-top > * y .new-bottom > *, no esta caja: así la barra de scroll de .new-top
-   queda pegada al borde derecho, como en las galerías.
-   El alto se reparte así: lo que sobra es del estante; si falta, cede la ficha, que hace scroll por dentro; después, el
-   estante; el compositor, nunca. Si ni así cabe (mucho zoom con imágenes y un texto largo), hace scroll la página. */
-.new-session { height: 100%; display: flex; flex-direction: column; padding: 24px 0 10px; overflow: hidden auto; }
-/* La zona de arriba scrollea la página entera —cabecera «Nuevo chat», pestañas y cards, o la página del
-   estilo— como las galerías: un solo scroll, y el compositor abajo no se mueve. overflow-x:hidden recibe
-   el margen negativo de .cards (sangrado de 6px), que si no saldría como barra horizontal. */
-/* Scrollea a todo lo ancho —su barra queda en el borde de la ventana, como en las demás páginas— y `> *` lleva el
-   tope y el aire lateral que antes tenía la caja: el contenido se ve igual.
-   Con la ficha abierta se queda con una fila de carteles (392px) o, en una ventana baja, con algo más de la mitad, y siempre deja
-   270px: el compositor, el nombre del estilo y un trozo legible de su ficha. Nunca más de lo que tiene dentro: un
-   estilo sin videos le deja su hueco a la ficha. */
-.new-top { flex: 1 1 min(392px, 52%, 100% - 270px); min-height: 0; max-height: max-content; width: 100%; display: flex; flex-direction: column; gap: 14px; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; }
-/* Con la ficha plegada solo queda en ella el aviso de conectar la cuenta, que hay que leer entero: si falta alto, el estante
-   cede antes que ella. */
-.new-top:has(+ .new-bottom > .new-ficha > .cuenta-aviso:first-child) { flex-shrink: 1000000; }
-.new-top > * { width: 100%; max-width: 1920px; margin-left: auto; margin-right: auto; padding-left: 32px; padding-right: 32px; }
-/* Sin caja propia: sus partes se reparten el alto con el estante. El compositor del inicio mide lo mismo que el del chat
-   de los hilos (.session-composer: 868 por fuera, 820 la caja) y va centrado; el bloque flota sobre el fondo, sin marco. */
-.new-bottom { display: contents; }
-.new-bottom > * { flex: none; width: calc(100% - 48px); max-width: 820px; margin: 12px auto 0; }
-.new-bottom > .new-head:first-child { margin-top: auto; padding-top: 6px; }
-/* La ficha es la primera que cede: su encogido pesa mucho más que el del estante. */
-.new-bottom > .new-ficha { flex: 0 1000 auto; min-height: 0; margin-top: 0; overflow-y: auto; animation: ficha-sigue linear both; animation-timeline: scroll(self); }
-/* Si la ficha no cabe entera, se desvanece por abajo mientras quede algo por ver. La mueve su scroll, no el reloj; sin
-   scroll no hay animación y se ve entera. */
+/* Inicio: las skills usan toda la página y, encima, abajo, flota la barra para escribir. */
+.new-session { height: 100%; overflow: hidden; }
+/* Scrollea la página entera —cabecera «Nuevo chat», pestañas y cards, o la página del estilo— como las galerías: a todo lo
+   ancho, con su barra de scroll en el borde de la ventana, y `> *` lleva el tope y el aire lateral. overflow-x:hidden
+   recibe el margen negativo de .cards (sangrado de 6px), que si no saldría como barra horizontal. El hueco de la barra de
+   scroll está siempre: si no, lo que flota daría un salto al aparecer. */
+.new-top { box-sizing: border-box; width: 100%; height: 100%; padding-top: 24px; display: flex; flex-direction: column; gap: 14px; overflow: hidden auto; scrollbar-gutter: stable; scroll-padding-bottom: 84px; }
+.new-top > * { flex: none; box-sizing: border-box; width: 100%; max-width: 1920px; margin-left: auto; margin-right: auto; padding-left: 32px; padding-right: 32px; }
+/* Lo que flota va al final de la página y se pega abajo: con el scroll al final no tapa la última fila. Nunca es más alto
+   que la ventana: cede la ficha, que hace scroll por dentro; la barra, no. El fondo se funde con las cards y deja pasar el
+   ratón. */
+.new-top > .new-bottom { position: sticky; bottom: 0; z-index: 3; margin-top: auto; max-width: none; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 36px 24px 16px; background: linear-gradient(to top, var(--bg) 24px, transparent 120px); pointer-events: none; }
+.new-bottom > * { box-sizing: border-box; flex: none; width: 100%; max-width: 868px; margin: 0 auto; pointer-events: auto; }
+.new-bottom > .new-ficha { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; border-radius: 14px; overflow-y: auto; animation: ficha-sigue linear both; animation-timeline: scroll(self); }
+.new-ficha:empty { display: none; }
+.new-ficha > * { flex: none; margin: 0; }
+/* Si no cabe entera, se desvanece por abajo mientras quede algo por ver. La mueve su scroll, no el reloj; sin scroll no
+   hay animación y se ve entera. */
 @keyframes ficha-sigue {
   0%, 85% { mask-image: linear-gradient(#000 calc(100% - min(28px, 35%)), transparent); }
   100% { mask-image: none; }
 }
-/* Lo que hace el estilo y cada aviso, separados: pegados parecían una sola caja. */
-.new-bottom > .new-ficha > * + * { margin-top: 10px; }
-.new-ficha:empty { display: none; }
-/* Abierta, al menos una línea: con ella a la vista se sabe que sigue y se puede desplazar. */
-.new-bottom > .new-ficha:has(> p) { min-height: 20px; }
-/* Un texto largo hace scroll dentro del campo antes de quitarle el sitio al estante. */
-.new-bottom .editor .field { max-height: min(320px, 40vh); }
-/* Ventana baja (una laptop pequeña): menos aire alrededor y la cabecera más chica y sin su frase, para que
-   quepan el estante y el compositor. */
+/* Qué hace el estilo, encima de la barra. */
+.estilo-ficha { padding: 14px 16px; border: 1px solid var(--line-fuerte); border-radius: 14px; background: var(--panel); }
+.estilo-ficha p { margin: 0; font-size: var(--texto-13); line-height: 1.55; color: var(--text-2); }
+.new-nota { align-self: center; padding: 5px 12px; border: 1px solid var(--warn); border-radius: 999px; background: var(--panel); color: var(--warn); font-size: var(--texto-12); text-align: center; }
+/* De lo que falta por descargar basta el aviso con su botón. Cada cosa sale con la ficha abierta, mientras baja o si falló. */
+.new-ficha:not(.abierta) .requisitos-aviso:has(> .item:first-child .primary) > .item:not(:first-child, :has(.requisito-error)) { display: none; }
+
+/* La barra, en reposo, es una línea: el estilo, el campo, los adjuntos, el modelo y Enviar. Al usarla, el campo sube a su
+   propia fila y debajo salen las opciones del estilo; lo demás no se mueve de su sitio, que es abajo. */
+.new-bottom > .composer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-color: var(--line-fuerte); box-shadow: 0 12px 32px var(--shadow); }
+.new-bottom > .composer > .thumbs, .new-bottom > .composer > .composer-aparte { flex: 1 1 100%; margin: 0; order: -4; }
+.new-bottom .editor { flex: 1 1 0; min-width: 0; padding: 0 6px; }
+.new-bottom .editor .field { min-height: 1.5em; max-height: min(320px, 40vh); }
+.new-bottom .editor .placeholder { inset: 0 6px auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.new-bottom .composer.en-uso .editor { flex-basis: 100%; order: -3; padding: 4px 6px 0; }
+.new-bottom .composer.en-uso .editor .field { min-height: 46px; }
+.new-bottom .composer.en-uso .editor .placeholder { inset: 4px 6px auto; }
+.new-bottom .composer.en-uso .estilo-elegido { margin-right: auto; }
+.new-bottom .composer-bar { display: contents; }
+.new-bottom .composer-bar > .spacer { display: none; }
+.new-bottom .composer-bar > .small { order: -1; flex: 1 1 100%; }
+.new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px 2px; order: -2; }
+.new-bottom .composer-extra.visible:empty { display: none; }
+.estilo-elegido { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: min(260px, 40%); height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--accent-border); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-13); font-weight: 600; transition: border-color 0.15s, color 0.15s; }
+.estilo-elegido:is(:hover, [aria-expanded='true']) { border-color: var(--accent); color: var(--accent-hover); }
+.estilo-elegido .card-icon { flex: none; font-size: var(--texto-16); }
+.estilo-elegido-nombre { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.estilo-elegido > .ico { flex: none; width: 15px; height: 15px; }
+
+/* Ventana baja (una laptop pequeña): menos aire alrededor y la cabecera más chica y sin su frase. */
 @media (height < 760px) {
-  .new-session { padding-top: 14px; }
-  .new-top { gap: 8px; }
+  .new-top { padding-top: 14px; gap: 8px; }
   .new-top > * { padding-left: 24px; padding-right: 24px; }
   .new-session-head h1 { font-size: var(--texto-20); }
   .new-session-head p { display: none; }
-  /* Las opciones del estilo, en filas propias encima de los botones: Enviar no se mueve al salir. Si no caben, son ellas
-     las que hacen scroll, y el campo se queda con lo que dejan (370px: todo lo demás, con imágenes adjuntas). */
-  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px 2px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
+  .new-top > .new-bottom { padding-top: 24px; padding-bottom: 10px; }
+  /* Si las opciones no caben, son ellas las que hacen scroll, y el campo se queda con lo que dejan. */
+  .new-bottom .composer-extra.visible { max-height: max(28px, 100vh - 336px); overflow-y: auto; }
   .new-bottom .editor .field { max-height: clamp(46px, 100vh - 370px, 40vh); }
-  .new-bottom > .enlaces { flex: 0 1000 auto; min-height: 0; overflow-y: auto; }
 }
-.new-head { text-align: center; }
-.new-head-titulo { display: flex; align-items: center; justify-content: center; gap: 10px; }
-/* La ficha del estilo se pliega: el título es el botón que la abre o cierra (queda una sola línea arriba del
-   compositor). Sin fondo ni borde, como el resto de la cabecera. */
-.new-antes-cabeza { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
-.new-antes-cabeza:hover h1 { color: var(--accent-hover); }
-.new-antes-flecha { color: var(--accent); font-size: var(--texto-16); line-height: 1; }
-.new-head .card-icon.big { font-size: var(--texto-26); }
-.new-head h1 { margin: 0; font-size: var(--texto-20); font-weight: 650; letter-spacing: -0.01em; }
-.new-head p { margin: 0; font-size: var(--texto-13); color: var(--muted); }
 /* «Con tus cambios (N)» (TusCambios.tsx): menta, que avisa sin alarmar. */
 .tus-cambios { margin-top: 8px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: var(--texto-13); font-weight: 600; transition: background 0.15s; }
 .tus-cambios:hover { background: var(--warn-soft); }
-.new-head .tus-cambios-listo { margin-top: 8px; font-size: var(--texto-13); }
+.estilo-ficha .tus-cambios-listo { margin-top: 8px; font-size: var(--texto-13); }
 .tus-cambios-listo button, .tus-cambios-copia { color: var(--warn); font-size: inherit; }
 .tus-cambios-listo button:hover, .tus-cambios-copia:hover { text-decoration: underline; }
 .tus-cambios-lista { max-height: 240px; overflow-y: auto; margin: 12px 0 8px; padding: 0; list-style: none; }

@@ -24,12 +24,13 @@ import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 import puestos  # noqa: E402
 from aire import con_aire, respirar  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
-from momentos import Reloj, hoja, segmentos_de, tiempos_de_escenas  # noqa: E402
+from pico_audio import pegar  # noqa: E402
+from momentos import Reloj, hoja, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from partes import dibujar  # noqa: E402
 from ranking import FORMATOS, con_la_voz, entradas_de, fotos_de, revisar  # noqa: E402
@@ -147,7 +148,7 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
     reloj.nota("voz", f"{total:.1f} s")
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), texto_guion(proyecto), datos.get("idioma", "es-419"))
     segmentos, cortes = respirar(datos["momentos"], segmentos)
     voz, total = con_aire(voz, cortes, proyecto / "revision" / "voz-con-aire.wav"), total + sum(c for _, c in cortes)
     # La última imagen se queda un rato tras la última palabra, con la música que se apaga.
@@ -171,6 +172,7 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
 
     reloj.paso("edición…")
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), puestos.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)
@@ -191,8 +193,7 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Top", cuadros=BASE / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, proyecto / "public" / "sonido.wav", tmp)
         os.replace(tmp, final)
         reloj.paso("portada…")
         png = portada(proyecto, datos, formato, final, foto_de_portada(datos, momentos_t, archivos))

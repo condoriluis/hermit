@@ -1,0 +1,121 @@
+{
+  "tablas": {
+    "autos": {
+      "titulo": "Autos nuevos",
+      "unidad": "autos al día",
+      "filas": [
+        {
+          "id": "norte",
+          "nombre": "Norte",
+          "valor": 120000
+        },
+        {
+          "id": "centro",
+          "nombre": "Centro",
+          "valor": 45000
+        },
+        {
+          "id": "sur",
+          "nombre": "Sur",
+          "valor": 81000
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "horas": {
+      "titulo": "Horas perdidas en el tráfico",
+      "unidad": "horas al año",
+      "filas": [
+        {
+          "id": "norte",
+          "nombre": "Norte",
+          "valor": 152
+        },
+        {
+          "id": "centro",
+          "nombre": "Centro",
+          "valor": 98
+        },
+        {
+          "id": "sur",
+          "nombre": "Sur",
+          "valor": 117
+        },
+        {
+          "id": "valle",
+          "nombre": "Valle",
+          "valor": 64
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "viajes": {
+      "titulo": "Gente que viaja en bus",
+      "unidad": "% de los viajes",
+      "despues": "%",
+      "filas": [
+        {
+          "id": "bus",
+          "nombre": "En bus",
+          "valor": 30
+        },
+        {
+          "id": "auto",
+          "nombre": "En auto",
+          "valor": 50
+        },
+        {
+          "id": "pie",
+          "nombre": "A pie",
+          "valor": 20
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "lleva": {
+      "titulo": "Lo que hace falta para 45 personas",
+      "unidad": "vehículos",
+      "filas": [
+        {
+          "id": "bus",
+          "nombre": "En bus",
+          "valor": 1
+        },
+        {
+          "id": "autos",
+          "nombre": "En auto",
+          "valor": 30
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "costo": {
+      "titulo": "Lo que cuesta al mes",
+      "unidad": "pesos",
+      "antes": "$",
+      "filas": [
+        {
+          "id": "pasaje",
+          "nombre": "Pasaje",
+          "valor": 850
+        },
+        {
+          "id": "gasolina",
+          "nombre": "Gasolina",
+          "valor": 3400
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    }
+  }
+}

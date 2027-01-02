@@ -22,6 +22,7 @@ from catalogo import ASSETS, ESTRUCTURAS, FORMATOS, LUGARES, PERSONAS, de_quien,
 from hechos import errores_del_guion, leer_hechos, leer_imagenes, sin_dueno  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto, texto_guion  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 VOZ = 2.8  # palabras por segundo
 TOPE, MINIMO = 6.5, 1.2  # lo que dura una escena, en segundos
@@ -151,7 +152,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     if not archivo.exists():
         return {}, ["falta escenas.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as x:
         return {}, [f"escenas.json no es JSON: {x}"]
     if not isinstance(datos, dict):

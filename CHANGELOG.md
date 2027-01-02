@@ -1,7 +1,28 @@
 # Cambios
 
-Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.8.1`); cada spec
+Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.9.0`); cada spec
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta`.
+
+## 0.9.0
+
+- **Video explicativo** estrena el aspecto «truco»: trucos del huerto, la cocina y la casa que pasan a la vista en 3D, con la
+  tierra abierta para ver por qué funcionan (#842).
+- **Datos animados** estrena el aspecto «mundo»: los datos se cuentan con cosas, personas y lugares en 3D (#837).
+- **Por dentro** estrena el aspecto «gigante»: un puente, un ascensor y un edificio en un terremoto, explicados de cerca y con
+  gente (#841).
+- **Historia real** estrena el aspecto «cómic»: historias verdaderas con dibujos propios, que se cambian desde el Editor (#836).
+- Un video con golpes secos ya no se pierde al final por el sonido: si al comprimirlo el pico pasa de −1 dBTP, todos los estilos
+  lo bajan solos, sin volver a dibujar la imagen, como ya hacía el Editor (#845).
+- Con una voz de verdad, los videos ya no se paran por una cifra («74» y «setenta y cuatro» son la misma), y los subtítulos
+  llevan las palabras y los signos del guion. Además, el cómic cuida la memoria, los títulos del mundo no se cortan en Windows,
+  los decimales van iguales en toda la pantalla, los rótulos de un truco no tapan nada, el sonido queda por debajo de −1 dBTP y
+  cancelar no deja restos (#847).
+- En «Nuevo chat» los estilos usan toda la pantalla y la barra para escribir flota abajo, en una línea que crece al usarla. Qué
+  hace cada estilo se abre desde su nombre (#852).
+- «Gigante» y «truco» salen con la calidad de los demás estilos, dure lo que dure el video (#850).
+- Las etapas de un video se leen como escenas, tablas y fichas, sin JSON ni nombres técnicos (#835).
+- Los videos ya no llevan avisos como «Imagen ilustrativa» o «Hecho con IA» en pantalla; las fuentes siguen en su archivo
+  (#833).
 
 ## 0.8.1
 

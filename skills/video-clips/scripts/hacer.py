@@ -63,6 +63,7 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 from hermit import duracion, encoder_para, encoder_video, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, errores_mojibake, guardar, hoja, palabras_de, roto, titulo_portada  # noqa: E402
 import subtitulos  # noqa: E402 — los estilos karaoke y su ASS
 import encuadre  # noqa: E402 — la trayectoria del reencuadre «persona» (carpeta ../../video-base/scripts)
@@ -319,7 +320,7 @@ def estilo_del(c: dict) -> dict | None:
 def quemar(limpio: Path, salida: Path, trabajo: Path, gancho: str, palabras: list, estilo: dict | None,
            ancho: int, alto: int) -> None:
     """El clip terminado: la copia sin textos con su gancho (Archivo Black blanca, se apaga a los 2,5 s) y sus
-    subtítulos karaoke quemados. Sin ninguno de los dos es la misma copia."""
+    subtítulos karaoke quemados, con el sonido de la copia tal cual. Sin ninguno de los dos es la misma copia."""
     # Desde `trabajo` y con nombres sueltos: la ruta de Windows (C:\\…) rompe la sintaxis de los filtros.
     def ruta(p: Path) -> str:
         return "'" + p.as_posix().replace(":", "\\:") + "'"
@@ -342,7 +343,7 @@ def quemar(limpio: Path, salida: Path, trabajo: Path, gancho: str, palabras: lis
         return
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(limpio), "-map", "0:v", "-map", "0:a?",
                     "-vf", ",".join(filtros), *encoder_para(ancho, alto, 18),
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(salida)], cwd=trabajo, check=True)
+                    "-c:a", "copy", "-movflags", "+faststart", str(salida)], cwd=trabajo, check=True)
 
 
 def filas(nombre: str, gancho: str, palabras: list, estilo: dict | None, ancho: int, alto: int, dur: float,
@@ -490,8 +491,7 @@ def cortar_limpio(fuente: Path, c: dict, k: int, ancho: int, alto: int, trabajo:
     voz_wav.unlink(missing_ok=True)
     masterizar(base, voz_wav, que)
     salida.parent.mkdir(parents=True, exist_ok=True)
-    ffmpeg("-i", str(base), "-i", str(voz_wav), "-map", "0:v", "-map", "1:a",
-           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(salida))
+    pegar(base, voz_wav, salida, crudo=base)
     return salida
 
 
@@ -719,8 +719,7 @@ def main() -> None:
         masterizar(base, voz_wav, slug)
         # El clip sin sus textos: de él sale el terminado, y es la copia de la que parte el Editor.
         limpio = trabajo / "limpio.mp4"
-        ffmpeg("-i", str(base), "-i", str(voz_wav), "-map", "0:v", "-map", "1:a",
-               "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(limpio))
+        pegar(base, voz_wav, limpio, crudo=base)
 
         gancho = str(c.get("gancho") or "").strip()
         estilo = estilo_del(c)

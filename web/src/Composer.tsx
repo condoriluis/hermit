@@ -807,6 +807,8 @@ export function Composer(props: {
   flow?: GastoFlow
   /** «Resumir ahora» en «Uso», con el chat casi lleno: lo mismo que escribir /compact. */
   onCompactar?(): Promise<unknown>
+  /** Lo que va delante del campo: en el chat nuevo, el estilo elegido. */
+  antes?: ReactNode
   /** Lo que la card añade a la barra, junto al modelo (la serie, la carpeta, el lote…). */
   extra?: ReactNode
   /** Una fila propia encima de la barra: lo elegido en el hilo (`Encargo.tsx`). */
@@ -1160,7 +1162,7 @@ export function Composer(props: {
     <MenusContexto.Provider value={avisarMenu}>
       <div
         ref={caja}
-        className={`composer ${dragging ? 'dragging' : ''}`}
+        className={`composer ${dragging ? 'dragging' : ''} ${extraVisible ? 'en-uso' : ''}`}
         onFocus={() => setEnfocado(true)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEnfocado(false)
@@ -1189,6 +1191,7 @@ export function Composer(props: {
             </button>
           </div>
         )}
+        {props.antes}
         <div className="editor">
           {!text.trim() && !images.some((i) => i.chip) && (
             <span className="placeholder" aria-hidden="true">

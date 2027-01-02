@@ -1,0 +1,79 @@
+{
+  "formato": "vertical",
+  "aspecto": "mundo",
+  "lugar": "ciudad",
+  "hora": ["tarde", "noche"],
+  "portada_titulo": "El tráfico que no ves",
+  "momentos": [
+    {
+      "palabra": "Así amanece",
+      "forma": "paisaje",
+      "titulo": "Una avenida que no cabe en sí misma"
+    },
+    {
+      "palabra": "Cada día salen",
+      "forma": "multitud",
+      "tabla": "autos",
+      "fila": "norte",
+      "objeto": "auto",
+      "cada": 1000,
+      "titulo": "El norte estrena una fila entera cada día"
+    },
+    {
+      "palabra": "Compara los tres",
+      "forma": "grupos",
+      "tabla": "autos",
+      "filas": ["norte", "centro", "sur"],
+      "objeto": "auto",
+      "cada": 1000,
+      "titulo": "Tres barrios, tres filas"
+    },
+    {
+      "palabra": "Las horas cuentan",
+      "forma": "ranking",
+      "tabla": "horas",
+      "titulo": "El norte pierde más horas que nadie",
+      "resalta": ["norte"]
+    },
+    {
+      "palabra": "Y mira quién",
+      "forma": "multitud",
+      "tabla": "viajes",
+      "fila": "bus",
+      "objeto": "persona",
+      "de": 10,
+      "titulo": "Tres de cada diez van en bus"
+    },
+    {
+      "palabra": "Un bus lleva",
+      "forma": "escala",
+      "tabla": "lleva",
+      "filas": ["bus", "autos"],
+      "objeto": {
+        "bus": "bus",
+        "autos": "auto"
+      },
+      "titulo": "Un bus contra su fila de autos"
+    },
+    {
+      "palabra": "La gasolina cuesta",
+      "forma": "cifra",
+      "tabla": "costo",
+      "fila": "gasolina",
+      "con": "gasolinera",
+      "titulo": "Lo que se va en gasolina"
+    },
+    {
+      "palabra": "La próxima vez",
+      "forma": "tarjeta",
+      "texto": "¿Cuántos tienes adelante?",
+      "sub": "Cuéntalos en el próximo semáforo"
+    }
+  ],
+  "cuentas": [
+    {
+      "cifra": 4,
+      "cuenta": "costo.gasolina / costo.pasaje"
+    }
+  ]
+}

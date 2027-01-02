@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 import hermit  # noqa: E402,F401 — dice qué paquete falta
+from pico_audio import pegar  # noqa: E402
 
 SR = 48000
 MARCA = "Hermit: con música"
@@ -199,16 +200,14 @@ def poner(video: Path, pista: Path | None, bajo: float) -> None:
         ffmpeg_salida("-v", "error", "-i", str(voz), "-stream_loop", "-1", "-i", str(pista), "-filter_complex", filtros, "-map", "[a]",
                       "-c:a", "pcm_f32le", str(mezcla))
         master = tmp / "master.wav"
-        # −1,5 y no −1: el AAC sube el true peak unas décimas.
+        # −1,5 y no −1: el AAC sube el true peak unas décimas; si lo sube más, `pegar` lo baja.
         r = subprocess.run(["node", str(AQUI / "masterizar.mjs"), str(mezcla), str(master), "--lufs", "-14", "--pico", "-1.5"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             sys.exit(f"✗ masterizar.mjs:\n{r.stdout}{r.stderr}")
         salida = video.with_name(f".{video.stem}.musica.mp4")
         try:
-            ffmpeg_salida("-v", "error", "-i", str(video), "-i", str(master), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                          "-c:a", "aac", "-b:a", "320k", "-map_metadata", "0", "-metadata:s:a:0", f"handler_name={MARCA}",
-                          "-movflags", "+faststart", str(salida))
+            pegar(video, master, salida, "320k", "-map_metadata", "0", "-metadata:s:a:0", f"handler_name={MARCA}", crudo=mezcla)
             reemplazar(salida, video)
         finally:
             salida.unlink(missing_ok=True)

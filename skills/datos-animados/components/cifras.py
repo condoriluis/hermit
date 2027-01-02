@@ -87,10 +87,12 @@ def calcula(cuenta: str, tablas: dict) -> float:
         raise ValueError(f"no sé leer la cuenta «{cuenta}»") from None
 
 
-def errores_de(textos: list[tuple[str, str]], tablas: dict, cuentas: list, idioma: str = "es-419") -> list[str]:
-    """Las cifras de cada texto (`(dónde, texto)`) que no salen de los datos ni de una cuenta declarada."""
+def errores_de(textos: list[tuple[str, str]], tablas: dict, cuentas: list, idioma: str = "es-419",
+               contadas: set[float] | frozenset[float] = frozenset()) -> list[str]:
+    """Las cifras de cada texto (`(dónde, texto)`) que no salen de los datos ni de una cuenta declarada. `contadas`: las cosas
+    que se ven en la escena, que ya se comprobaron al contarlas."""
     errores: list[str] = []
-    valores: list[float] = []
+    valores: list[float] = [float(n) for n in contadas]
     fechas: set[float] = set()
     for t in tablas.values():
         k = escala_de(t["unidad"])

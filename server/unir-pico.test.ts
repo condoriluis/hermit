@@ -88,8 +88,8 @@ test('el AAC de una mezcla de golpes secos no pasa de −1 dBTP, a cualquier tas
     antes.push(pico(deSiempre('golpes', tasa)))
     const m = mezclar(`golpes-${tasa}`, 'golpes', tasa)
     t.diagnostic(`${tasa}: de ${antes.at(-1)} a ${pico(m.m4a)} dBTP en ${m.aac} compresiones`)
-    assert.ok(pico(m.m4a) <= -1, `${tasa}: ${pico(m.m4a)} dBTP`)
-    assert.equal(m.aac > 1, (antes.at(-1) ?? 0) > -1, 'solo se repite si se pasa')
+    assert.ok(pico(m.m4a) <= -1.1, `${tasa}: ${pico(m.m4a)} dBTP`)
+    assert.equal(m.aac > 1, (antes.at(-1) ?? 0) > -1.1, 'solo se repite si se pasa')
   }
   assert.ok(Math.max(...antes) > -1, `esta mezcla ya no enseña el fallo: ${antes} dBTP`)
 })

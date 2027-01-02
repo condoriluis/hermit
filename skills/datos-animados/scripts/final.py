@@ -8,6 +8,7 @@ Re-renderiza la composición «Datos» y le pega el sonido que dejó `hacer.py` 
 devuelve la portada en vertical). Nada más: la voz, los datos y los tiempos no se tocan.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -17,4 +18,7 @@ from plantilla import renombrar  # noqa: E402
 from remate import rematar  # noqa: E402
 
 renombrar(Path.cwd())
-rematar(Path.cwd(), "Datos", "datos-")
+edicion = Path.cwd() / "src" / "edicion.json"
+mundo = edicion.exists() and json.loads(edicion.read_text(encoding="utf-8")).get("mundo")
+# La escena en 3D, repartida entre varios navegadores, como en `hacer.py`.
+rematar(Path.cwd(), "Datos", "datos-", calidad=("--navegadores=auto",) if mundo else ())

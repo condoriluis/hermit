@@ -1,0 +1,61 @@
+{
+  "formato": "vertical",
+  "aspecto": "mundo",
+  "lugar": "puerto",
+  "hora": ["dia", "ocaso"],
+  "portada_titulo": "80 lanchas o un ferry",
+  "momentos": [
+    {
+      "palabra": "La bahía despierta",
+      "forma": "paisaje",
+      "titulo": "¿Cuántas lanchas hacen un ferry?"
+    },
+    {
+      "palabra": "En el muelle",
+      "forma": "multitud",
+      "tabla": "cruza",
+      "fila": "ferry",
+      "objeto": "persona",
+      "titulo": "Todos quieren cruzar a la vez"
+    },
+    {
+      "palabra": "A cinco por",
+      "forma": "multitud",
+      "tabla": "viajes",
+      "fila": "lanchas",
+      "objeto": "lancha",
+      "por": 5,
+      "titulo": "Una flota para una mañana"
+    },
+    {
+      "palabra": "El ferry las",
+      "forma": "escala",
+      "tabla": "viajes",
+      "filas": ["ferry", "lanchas"],
+      "objeto": {
+        "ferry": "ferry",
+        "lanchas": "lancha"
+      },
+      "titulo": "La misma gente, dos maneras"
+    },
+    {
+      "palabra": "Cada muelle",
+      "forma": "grupos",
+      "tabla": "salidas",
+      "objeto": "lancha",
+      "titulo": "El sur no descansa"
+    },
+    {
+      "palabra": "Y el ferry",
+      "forma": "cifra",
+      "tabla": "precio",
+      "fila": "ferry",
+      "titulo": "El grande es el barato"
+    },
+    {
+      "palabra": "La bahía es",
+      "forma": "tarjeta",
+      "texto": "¿Tú en cuál cruzas?"
+    }
+  ]
+}

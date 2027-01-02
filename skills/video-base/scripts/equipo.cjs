@@ -62,7 +62,7 @@ function estimado(cuadros) {
  * un cuadro por segundo contra 9 con la tarjeta, y un video de 10 min serían horas. Lo apunta para Tu equipo.
  * `desde` es el `createRequire` del proyecto, para usar su @remotion/renderer.
  */
-async function tarjeta3D(navegador, desde) {
+async function tarjeta3D(navegador, desde, { callado = false } = {}) {
   try {
     const dist = path.dirname(desde.resolve("@remotion/renderer"));
     // Por su ruta, como prestitcher-memory-usage en render.cjs: no lo exporta.
@@ -85,13 +85,45 @@ async function tarjeta3D(navegador, desde) {
     await cleanupPage();
     const software = !value || /swiftshader|llvmpipe|software/i.test(value);
     guardar({ tarjeta: { nombre: value || "sin WebGL", software, fecha: new Date().toISOString().slice(0, 10) } });
-    if (software)
+    if (software && !callado)
       console.log("⚠ El 3D se está dibujando sin la tarjeta de video (por software): este render va a ir muy lento. " +
         "Dile al usuario cuánto falta (lo de abajo) y que, si su computadora tiene tarjeta, actualice su controlador.");
     return { nombre: value, software };
   } catch {
     return null;
   }
+}
+
+/**
+ * Lo que pide un Chrome que dibuja una escena en 3D a 1080×1920 por software, y lo que se deja libre para lo demás. Cada
+ * pestaña de una escena con tarjeta pide lo mismo: siete del cómic llegaron a 9,1 GB en una gráfica integrada (#847).
+ */
+const GB_NAVEGADOR = 1.3;
+const GB_LIBRES = 2;
+/**
+ * Cuántos de esos caben en la memoria libre. En Mac la «libre» casi siempre es poca, porque el sistema la usa de caché:
+ * cuenta al menos un tercio del total.
+ */
+function caben(libre, total, sistema) {
+  const gb = (sistema === "darwin" ? Math.max(libre, total / 3) : libre) / 1024 ** 3;
+  return Math.floor((gb - GB_LIBRES) / GB_NAVEGADOR);
+}
+
+/**
+ * Cuántos Chrome dibujan a la vez una escena en 3D. Por software cada uno llena casi un núcleo: tres de cada cuatro, hasta
+ * ocho, y los que quepan en la memoria libre. Con tarjeta, dos: la escena es lo de menos y se espera a sacar cada cuadro.
+ */
+function cuantosNavegadores({ software, nucleos = os.availableParallelism?.() ?? os.cpus().length, libre = os.freemem(), total = os.totalmem(), sistema = process.platform } = {}) {
+  return Math.max(1, Math.min(software ? Math.min(8, Math.floor(nucleos * 0.75)) : 2, caben(libre, total, sistema)));
+}
+
+/**
+ * Cuántas pestañas de un mismo Chrome dibujan a la vez una escena en 3D: las que se piden («66%» de los núcleos, un número
+ * o, sin decirlo, la mitad), como las cuenta Remotion, si caben en la memoria libre; si no, las que quepan.
+ */
+function cuantasPestanas(pide, { nucleos = os.availableParallelism?.() ?? os.cpus().length, libre = os.freemem(), total = os.totalmem(), sistema = process.platform } = {}) {
+  const quiere = !pide ? Math.min(8, Math.round(nucleos / 2)) : Math.floor(/%$/.test(pide) ? (parseFloat(pide) / 100) * nucleos : Number(pide));
+  return Math.max(1, Math.min(quiere, caben(libre, total, sistema)));
 }
 
 const falta = (parte, desde) => tiempo(((Date.now() - desde) / 1000) * ((1 - parte) / Math.max(parte, 0.01)));
@@ -200,4 +232,4 @@ async function encoderArgs(calidad = 18) {
   return hacer(calidad);
 }
 
-module.exports = { anotarRender, encoderArgs, estimado, falta, medirEncoder, tarjeta3D, tiempo };
+module.exports = { anotarRender, cuantasPestanas, cuantosNavegadores, encoderArgs, estimado, falta, medirEncoder, tarjeta3D, tiempo };

@@ -26,5 +26,5 @@ export const en: Textos<typeof es> = {
     `Couldn’t write the video edit, and ${rutas.join(' and ')} ${plural(rutas.length, 'was', 'were')} left half done: ${error}`,
   turnoSinEscribir: (error) => `Couldn’t write the video edit, and it stayed as it was: ${error}`,
   turnoSobra: (carpeta) => `What was left over couldn’t be moved to the trash: it’s still in ${carpeta}.`,
-  turnoSinApuntar: (error) => `Couldn’t write to revision/acciones.jsonl: ${error}`
+  turnoSinApuntar: (error) => `The change is done, but it couldn’t be added to the video’s history: ${error}`
 }

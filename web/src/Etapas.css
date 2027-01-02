@@ -44,6 +44,7 @@
 .etapa-rejilla.c2 img, .etapa-rejilla.c3 img { aspect-ratio: 4 / 3; object-fit: cover; }
 /* Una sola pieza en su rejilla (la portada de la Entrega): se contiene en alto y se centra, para que no obligue a bajar (eje Y). */
 .etapa-rejilla.c1 > .etapa-img:only-child img { width: auto; max-width: 100%; max-height: min(72vh, 600px); margin: 0 auto; }
+.etapa-rejilla .etapa-img > img.etapa-nuevo.recorte { object-fit: contain; }
 .etapa-rejilla .etapa-img:hover img { border-color: var(--accent); }
 .etapa-nuevo { animation: etapa-entra 0.5s ease-out; }
 @keyframes etapa-entra { from { opacity: 0; transform: scale(0.97); filter: blur(4px); } }
@@ -54,23 +55,15 @@
 .etapa-html-titulo { font-weight: 600; color: var(--text); }
 .etapa-html-iframe { width: 100%; height: 560px; border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); }
 
-/* Un JSON de la etapa (el payload del artículo): formateado y en mono, para revisarlo de un vistazo. */
-.etapa-json {
-  margin: 0; padding: 14px 16px; max-height: 420px; overflow: auto;
-  font-family: var(--mono); font-size: var(--texto-12); line-height: 1.55; color: var(--text);
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radio, 10px);
-  white-space: pre-wrap; word-break: break-word;
-}
-
 /* El prompt de la imagen de un post de Facebook: badge limpio debajo de la imagen. */
 .etapa-prompt-imagen { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); }
 .etapa-prompt-rotulo { font-size: var(--texto-11); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
 .etapa-prompt-texto { font-family: var(--mono); font-size: var(--texto-12); line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Cuando una etapa deja varios textos (articulo.md y articulo.json), arriba se cambia cuál ver. */
+/* Cuando una etapa deja varios textos (el artículo y lo que se publica), arriba se cambia cuál ver. */
 .etapa-textos { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
 .etapa-textos button {
-  max-width: 240px; overflow: hidden; padding: 3px 12px; border-radius: 999px; font-family: var(--mono); font-size: var(--texto-12);
+  max-width: 240px; overflow: hidden; padding: 4px 12px; border-radius: 999px; font-size: var(--texto-13);
   color: var(--muted); white-space: nowrap; text-overflow: ellipsis; transition: color 0.15s, background 0.15s;
 }
 .etapa-textos button:hover { color: var(--text); }

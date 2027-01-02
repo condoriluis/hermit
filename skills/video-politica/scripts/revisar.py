@@ -25,6 +25,7 @@ from bancos import revisar_item  # noqa: E402
 from capitulos import VOZ, capitulos_mal, guion_mal, rango, version_de, voz_mal  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, errores_mojibake, palabras_de, roto  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 IDIOMAS = ("es", "en")
@@ -335,7 +336,7 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
             if d.get("fecha") or d.get("lugar"):
                 errores.append(f"{que}: `ilustra` es para una imagen que no es la del hecho: no lleva `fecha` ni `lugar`")
         elif not (d.get("fecha") and d.get("lugar")):
-            errores.append(f"{que}: una foto de verdad lleva `fecha` y `lugar`; si no es la del hecho, `\"ilustra\": true` (y `\"ia\"` si se hizo con IA)")
+            errores.append(f"{que}: una foto de verdad lleva `fecha` y `lugar`; si no la hay, dibújalo; una genérica, solo para algo genérico, lleva `\"ilustra\": true` (y `\"ia\"` si se hizo con IA)")
     if t == "version" and bool(d.get("texto")) == bool(d.get("sin_respuesta")):
         errores.append(f"{que}: `version` lleva el `texto` de su respuesta o `sin_respuesta`, uno de los dos")
     if t == "version" and d.get("sin_respuesta") and d.get("cifra"):
@@ -527,8 +528,16 @@ def _en_su_sitio(escenas: list[dict], hechos: dict) -> list[str]:
     return fuera
 
 
+def _acusa_con_generica(escenas: list[dict], hechos: dict) -> list[str]:
+    """Una imagen genérica sale sin la franja que dice «ACUSACIÓN» y en qué va la causa: una acusación no puede ir sobre ella."""
+    return [f"escena {k + 1} («{e.get('palabra', '')}»): {i} es una acusación y con una imagen genérica (`ilustra`) no se vería «ACUSACIÓN» ni en qué va: "
+            "usa el `documento`, la foto del hecho con su `fecha` y su `lugar`, u otro tratamiento"
+            for k, e in enumerate(escenas) if tratamiento_de(e) == "foto" and e["foto"].get("ilustra")
+            for i in dict.fromkeys(hechos_de(e)) if i in hechos and hechos[i].acusacion]
+
+
 def _imagenes(escenas: list[dict], duenos: dict[str, str]) -> list[str]:
-    """Una imagen hecha con IA lo dice en pantalla y no hace de prueba ni de persona."""
+    """Una imagen hecha con IA va marcada como tal en los datos, y no hace de prueba ni de persona."""
     fuera = []
     for k, e in enumerate(escenas):
         t = tratamiento_de(e)
@@ -539,7 +548,7 @@ def _imagenes(escenas: list[dict], duenos: dict[str, str]) -> list[str]:
             if t != "foto":
                 fuera.append(f"{que}: {x['foto']} se hizo con IA: no puede ser un documento, una prueba ni la cara de nadie. Va en una `foto` con `\"ilustra\": \"ia\"`")
             elif e[t].get("ilustra") != "ia":
-                fuera.append(f"{que}: {x['foto']} se hizo con IA y en pantalla tiene que decirlo: `\"ilustra\": \"ia\"`")
+                fuera.append(f"{que}: {x['foto']} se hizo con IA: márcala con `\"ilustra\": \"ia\"`, que la deja fuera de la portada; en pantalla no se dice")
     return fuera
 
 
@@ -585,7 +594,7 @@ def leer_montaje(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta montaje.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         return {}, [f"montaje.json no es JSON en UTF-8: {e}"]
     if not isinstance(datos, dict):
@@ -706,7 +715,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     r = base_hechos.revisar(proyecto, texto, pantalla, exige=True)
     errores += list(dict.fromkeys(r.errores))
     avisos += r.avisos
-    errores += _justo(escenas, entran, texto, r.hechos) + _en_su_sitio(escenas, r.hechos) + _imagenes(escenas, r.imagenes)
+    errores += _justo(escenas, entran, texto, r.hechos) + _en_su_sitio(escenas, r.hechos) + _imagenes(escenas, r.imagenes) + _acusa_con_generica(escenas, r.hechos)
     archivo = proyecto / base_hechos.ARCHIVO
     causas, malas = leer_causas(archivo.read_text(encoding="utf-8-sig", errors="replace") if archivo.exists() else "", r.hechos)
     errores += malas + _acabadas(escenas, causas, se_dice)

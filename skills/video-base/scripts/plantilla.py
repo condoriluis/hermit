@@ -3,6 +3,7 @@
     from plantilla import al_dia
     al_dia(PROYECTO, SKILL, "Publicidad.tsx")
     comunes(PROYECTO)
+    mundo(PROYECTO)
     renombrar(PROYECTO)
 
 Un proyecto lleva su copia de `plantilla/src/`. Una de antes no dibuja el material que el usuario cambia en el Editor
@@ -11,6 +12,10 @@ alguien pudo tocarla a mano. Una que ya lo lee no se toca.
 
 `comunes` pone en `src/` lo que comparten los estilos que no llevan su propia copia (`video-base/capas/`: la edición a mano,
 el material cambiado y el dibujo de las capas). Va al crear el proyecto; lo que ya esté no se toca. `al_dia` también lo trae.
+
+`mundo` pone el motor de los mundos en 3D (la cámara de cine, la luz, los personajes, los autos, las casas) en el `src/mundo/`
+de un estilo que lo usa sin ser suyo. Hay uno solo en el repo y se afina ahí: el de «Datos animados», donde lo prueban sus
+tests (`MUNDO`).
 
 `renombrar` arregla los proyectos con dos archivos que solo se distinguían en las mayúsculas (`RENOMBRADOS`, issue 784):
 la previa del Editor no se armaba y, en Windows y en Mac, el render tampoco. El archivo pasa a su nombre de ahora tal como
@@ -22,6 +27,8 @@ import shutil
 from pathlib import Path
 
 CAPAS = Path(__file__).resolve().parents[1] / "capas"
+# El motor en 3D que comparten los estilos: quien lo cambie mira también los videos de los demás.
+MUNDO = Path(__file__).resolve().parents[2] / "datos-animados" / "plantilla" / "src" / "mundo"
 # El archivo de antes, el que se confundía con él y su nombre de ahora: «Datos animados» y «Stickman».
 RENOMBRADOS = [("Graficas.tsx", "graficas.ts", "Trazos.tsx"), ("Animales.tsx", "animales.ts", "Laminas.tsx")]
 
@@ -62,6 +69,15 @@ def comunes(proyecto: Path, otra_vez: bool = False) -> None:
     for f in sorted(CAPAS.glob("*.ts*")):
         if otra_vez or not (Path(proyecto) / "src" / f.name).exists():
             shutil.copy2(f, Path(proyecto) / "src" / f.name)
+
+
+def mundo(proyecto: Path, otra_vez: bool = False) -> None:
+    """El motor en 3D en el `src/mundo/` del proyecto. Con `otra_vez`, aunque ya esté."""
+    casa = Path(proyecto) / "src" / "mundo"
+    casa.mkdir(parents=True, exist_ok=True)
+    for f in sorted(MUNDO.glob("*.ts*")):
+        if otra_vez or not (casa / f.name).exists():
+            shutil.copy2(f, casa / f.name)
 
 
 def renombrar(proyecto: Path) -> None:

@@ -26,6 +26,7 @@ import cambiados  # noqa: E402
 import candado  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from partes import dibujar  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 
 # La portada del primer fotograma, donde la deja `hacer.py` (PORTADA.md): la primera que exista.
 PORTADAS = ("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
@@ -83,9 +84,7 @@ def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None
                    *([f"--antes={cuadros}", '--props={"cuadros":true}'] if cuadros else []), cwd=raiz)
         tmp = raiz / "out" / f"_{salida.name}"
         tmp.unlink(missing_ok=True)
-        correr("ffmpeg", "-nostdin", "-y", "-v", "error", "-i", sin_sonido, "-i", sonido,
-               "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-               "-ar", "48000", "-movflags", "+faststart", tmp, cwd=raiz)
+        pegar(sin_sonido, sonido, tmp)
         sin_sonido.unlink(missing_ok=True)
         # Los tramos negros son a propósito en estos estilos (las tarjetas y el cierre van sobre negro): --negro-ok.
         r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(tmp),

@@ -24,7 +24,7 @@ from formas import FORMAS  # noqa: E402
 from cuerpo import DEL_TOP as TINTAS, ESTRATOS, MATERIALES  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto, texto_guion  # noqa: E402
-from numeros import llano  # noqa: E402
+from numeros import con_punto, llano  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Por versión: entre cuántos segundos se ve cada cosa, y cuántos tratamientos distintos lleva. Lo que dice el guion se estima a
@@ -748,7 +748,7 @@ def leer(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta top.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"top.json no es JSON: {e}"]
     return (datos, []) if isinstance(datos, dict) else ({}, ["top.json es un objeto con `criterio`, `puestos` y `momentos`"])

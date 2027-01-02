@@ -3,6 +3,8 @@ punto cuatro millones», «twenty-one»), en español y en inglés.
 
     for n in numeros_de("casi 3.4 millones", "es-419"):  n["valor"], n["dicho"]…
     iguales(3412000, n)                                  si un dato es esa cifra, con el redondeo con que se dijo
+    unidades("son 2 de cada cien".split())               sus palabras, con cada cifra junta y dicha siempre igual
+    con_punto("mide 1,3 metros")                         sus decimales, como se ven en la pantalla: «1.3»
 
 `hechos.revisar` no la usa: compara cómo está escrito un número contra su fuente, no cuánto vale. `hechos.revisar_datos`, sí.
 """
@@ -27,7 +29,11 @@ MEDIDA = {"porciento", "%", "veces", "percent", "times", "puntos", "points"}
 CERCA = {"casi", "cerca", "unos", "unas", "alrededor", "aproximadamente", "mas", "menos", "sobre", "apenas",
          "almost", "nearly", "about", "around", "roughly", "over", "under", "than", "some"}
 TIEMPO = {"ano", "anos", "years", "year", "decadas", "decada", "decades", "decade", "siglos", "siglo", "century", "centuries"}
-FICHA = re.compile(r"[−-]?\$?\d+(?:,\d{3})*(?:\.\d+)?|%|[^\W\d_]+(?:-[^\W\d_]+)*|\n|[.,;:!?]")
+RESTO = r"|%|[^\W\d_]+(?:-[^\W\d_]+)*|\n|[.,;:!?]"
+FICHA_EN = re.compile(r"[−-]?\$?\d+(?:,\d{3})*(?:\.\d+)?" + RESTO)
+# En español la coma también separa decimales: «8,4» y «0,125». Con tres cifras detrás, y sin el cero, separa miles: «12,500».
+FICHA_ES = re.compile(r"[−-]?\$?(?:0,\d+|\d+(?:,\d{3})*(?:\.\d+|,\d{1,2}(?!\d))?)" + RESTO)
+COMA = re.compile(r"(?:(?<=^0)|(?<=^-0)),(?=\d+$)|,(?=\d{1,2}$)")
 
 
 def llano(s: str) -> str:
@@ -37,7 +43,7 @@ def llano(s: str) -> str:
 def _fichas(texto: str, idioma: str) -> list[str]:
     fuera = []
     texto = re.sub(r"(?i)\bpor ciento\b", "porciento", re.sub(r"(?i)\bper cent\b", "percent", texto))
-    for f in FICHA.findall(re.sub(r"(?<=\d)[  ](?=\d{3}\b)", "", texto)):
+    for f in (FICHA_EN if idioma == "en" else FICHA_ES).findall(re.sub(r"(?<=\d)[  ](?=\d{3}\b)", "", texto)):
         # «twenty-one» son dos palabras de un mismo número; «2020-2024», dos años (los separa el patrón).
         fuera += f.split("-") if idioma == "en" and f[0].isalpha() else [f]
     return fuera
@@ -59,6 +65,8 @@ def numeros_de(texto: str, idioma: str = "es-419") -> list[dict]:
             # El guion entre dos cifras es «de 10-20», no un negativo.
             if crudo.startswith("-") and i and fs[i - 1][-1].isdigit():
                 crudo = crudo[1:]
+            if idioma != "en":
+                crudo = COMA.sub(".", crudo)
             valor = float(crudo.replace(",", ""))
             dec = len(crudo.split(".")[1]) if "." in crudo else 0
             i += 1
@@ -119,6 +127,15 @@ def numeros_de(texto: str, idioma: str = "es-419") -> list[dict]:
             continue
         if not palabras or dec:
             valor = round(valor * escala, 6)
+        # «cuatro y medio», «four and a half»; su escala puede ir detrás: «cuatro y medio millones».
+        for media in (["and", "a", "half"],) if idioma == "en" else (["y", "medio"], ["y", "media"]):
+            if not dec and ll[i:i + len(media)] == media:
+                i += len(media)
+                if escala == 1 and i < len(fs) and por.get(ll[i], 0) >= 1000:
+                    escala = por[ll[i]]
+                    valor *= escala
+                    i += 1
+                valor, dec = valor + escala / 2, 1
         medida = i < len(ll) and ll[i] in MEDIDA
         antes = ll[max(0, ini - 2):ini]
         fuera.append({"valor": valor, "dec": dec, "por": escala, "dicho": " ".join(fs[ini:i]).replace("porciento", "por ciento"), "palabras": palabras,
@@ -133,3 +150,71 @@ def iguales(v: float, n: dict) -> bool:
         return True
     # «casi 35», «más de mil»: cerca de un dato, no cualquier cosa.
     return n["cerca"] and v != 0 and abs(v - n["valor"]) <= abs(v) * 0.03
+
+
+# Hasta cuántas palabras lleva una cifra: «novecientos noventa y nueve mil novecientos noventa y nueve» son nueve.
+LARGO = 12
+SIGNOS = "¿¡«»“”‘’()[]\"'.,;:!?…–—*_"
+# «25.000»: en español son decimales (aquí los miles van con coma), pero quien transcribe a veces los separa así.
+MILES_CON_PUNTO = re.compile(r"\$?\d{1,3}(?:\.\d{3})+")
+
+
+def _sola(palabras: list[str], idioma: str) -> dict | None:
+    """La cifra que dicen esas palabras entre todas, sin que sobre ninguna, o None."""
+    texto = " ".join(palabras)
+    hay = numeros_de(texto, idioma)
+    junta = lambda t: re.sub(r"[^a-z0-9]", "", llano(t))
+    return hay[0] if len(hay) == 1 and junta(hay[0]["dicho"]) == junta(texto) else None
+
+
+def unidades(palabras: list[str], idioma: str = "es-419", miles: set[float] = frozenset()) -> list[tuple[int, int, tuple | str]]:
+    """Las palabras en unidades que se pueden comparar: (desde, hasta, qué). Una cifra es una sola, diga «74», «setenta y
+    cuatro» o «74 %»: («#», su valor, si es «%» o «$»). Lo demás es la palabra, sin acentos ni signos; un signo suelto, «».
+    `miles`: las cifras con que se van a comparar; si entre ellas está 25000, «25.000» es esa."""
+    uni, por = (EN, EN_POR) if idioma == "en" else (ES, ES_POR)
+    dolares, *por_ciento = ("dollars", "percent", "per cent") if idioma == "en" else ("dolares", "porciento", "por ciento")
+    limpias = [p.strip(SIGNOS) for p in palabras]
+    if idioma != "en":
+        entera = lambda p: p.replace(".", "") if MILES_CON_PUNTO.fullmatch(p) and (p.count(".") > 1 or float(re.sub(r"[.$]", "", p)) in miles) else p
+        limpias = [entera(p) for p in limpias]
+    llanas = [llano(p) for p in limpias]
+    fuera, i = [], 0
+    while i < len(palabras):
+        hasta, n = i, None
+        empieza = llanas[i].split("-")[0].split(" ")[0]
+        if limpias[i][:1].isdigit() or limpias[i][:1] in ("$", "-", "−") or empieza in uni or empieza in por:
+            # Un signo entre dos palabras las separa: «en 1915, 22 hombres».
+            tope = i + 1
+            while tope < min(len(palabras), i + LARGO) and limpias[tope - 1] and not palabras[tope - 1].endswith(tuple(SIGNOS)):
+                tope += 1
+            for hasta in range(tope, i, -1):
+                junto = [*limpias[i:hasta - 1], limpias[hasta - 1].rstrip("%")]
+                if junto[-1] and (n := _sola(junto, idioma)):
+                    break
+        if not n:
+            fuera.append((i, i + 1, re.sub(r"[^a-z0-9%$]", "", llanas[i])))
+            i += 1
+            continue
+        que = "%" if limpias[hasta - 1].endswith("%") else "$" if "$" in n["dicho"] else ""
+        if not que and not palabras[hasta - 1].endswith(tuple(SIGNOS)):
+            for cola, signo in ((["%"], "%"), *((x.split(), "%") for x in por_ciento), ([dolares], "$"), (["de", dolares], "$")):
+                if llanas[hasta:hasta + len(cola)] == cola:
+                    hasta, que = hasta + len(cola), signo
+                    break
+        fuera.append((i, hasta, ("#", n["valor"], que)))
+        i = hasta
+    return fuera
+
+
+def con_punto(x, idioma: str | None = None):
+    """Los decimales de un texto en español, con punto («1,3» → «1.3»), que es como se escriben las cifras en la pantalla
+    (12,500.5). Entra también en lo que trae un JSON, que dice su `idioma`. Lo que no es un decimal se queda como está: los miles («12,500»), una
+    fecha («3.4.2026»), un modelo («X-2,5»), una ruta."""
+    if isinstance(x, dict):
+        idioma = idioma or x.get("idioma")
+        return {k: con_punto(v, idioma) for k, v in x.items()}
+    if isinstance(x, list):
+        return [con_punto(v, idioma) for v in x]
+    if not isinstance(x, str) or idioma == "en" or "/" in x:
+        return x
+    return re.sub(r"(?<![\w.,-])(\$?\d+),(\d{1,2})(?!\w|[.,]\w)", r"\1.\2", x)

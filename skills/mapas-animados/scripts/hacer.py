@@ -44,7 +44,7 @@ from espacio import comprobar_disco, enlazar_modulos  # noqa: E402
 from guion import donde_entra, palabras, parejo  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
 from momentos import (Reloj, con_imagenes, esperar_portada, hoja, opcion, parar, pedir_portada,  # noqa: E402
-                      segmentos_de, tiempos_de_escenas, titulo_portada)
+                      segmentos_de, texto_guion, tiempos_de_escenas, titulo_portada)
 from narracion import corregir, efectos, la_voz, sonar  # noqa: E402
 from nuevo import piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -54,6 +54,7 @@ from subtitulos import palabras_tiempo  # noqa: E402
 RESPIRO = 1.8
 FRONTERAS = ("Las fronteras de otro tiempo son de [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History "
              "Databank, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están simplificadas para dibujarlas, y son aproximadas.")
+DIBUJADAS = "Las fronteras dibujadas para el video siguen el mapa de su fuente, y son aproximadas."
 HOY = "Las costas, los países de hoy y las zonas en disputa son de [Natural Earth](https://www.naturalearthdata.com), de dominio público."
 RELIEVE = "El relieve es el sombreado de [shadedrelief.com](https://www.shadedrelief.com), del paquete basemap-data, con licencia MIT (© 2011 Jeffrey Whitaker)."
 # Cómo se ve cada aspecto, para la portada con IA.
@@ -85,9 +86,9 @@ def anotar_fuentes(raiz: Path, leido: dict, registro: dict) -> None:
     lineas = ["# Fuentes", "", "## Datos", ""]
     for f in mapa["fuentes"].values():
         lineas.append(f"- {f['nombre']}" + (f", {f['fecha']}" if f["fecha"] else "") + "".join(f": {x}" for x in (f["referencia"], f["url"]) if x))
-    clio = any(e["clio"] for mo in leido["momentos"] for c in mo["g"].get("cuales", []) for e in c["etapas"])
-    clio = clio or any(x["clio"] for mo in leido["momentos"] for x in [*(c["forma"] for c in mo["g"]["con"] if "forma" in c), *(mo["g"][k] for k in ("este", "sobre") if k in mo["g"])])
-    lineas += ["", "## El mapa", "", *([f"- {FRONTERAS}"] if clio else []), f"- {HOY}", f"- {RELIEVE}"]
+    formas = [e for mo in leido["momentos"] for c in mo["g"].get("cuales", []) for e in c["etapas"]]
+    formas += [x for mo in leido["momentos"] for x in [*(c["forma"] for c in mo["g"]["con"] if "forma" in c), *(mo["g"][k] for k in ("este", "sobre") if k in mo["g"])]]
+    lineas += ["", "## El mapa", "", *([f"- {FRONTERAS}"] if any(x["clio"] for x in formas) else []), *([f"- {DIBUJADAS}"] if any(x["aproximada"] and not x["clio"] for x in formas) else []), f"- {HOY}", f"- {RELIEVE}"]
     # Como las leen `cambiados.py` y los demás estilos: lo de los bancos por su número, lo del proyecto por su ruta.
     if registro:
         lineas += ["", "## Imágenes", "", "| Material | Fuente | Licencia | Revisar derechos |", "|---|---|---|---|"]
@@ -187,7 +188,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
         print(f"  aviso: {x}", flush=True)
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"), texto_guion(raiz), leido["idioma"])
     escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
     if malos := montaje.de_ritmo(momentos, [e["t1"] - e["t0"] for e in escenas], version):
         # La voz ya está hecha: se dice, y solo para lo que no se alcanzaría a ver.

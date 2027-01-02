@@ -22,6 +22,8 @@ import { en as enGalerias } from './galerias/en.ts'
 import { es as esGalerias } from './galerias/es.ts'
 import { en as enImagenes } from './imagenes/en.ts'
 import { es as esImagenes } from './imagenes/es.ts'
+import { en as enLegible } from './legible/en.ts'
+import { es as esLegible } from './legible/es.ts'
 import { en as enLinea } from './linea/en.ts'
 import { es as esLinea } from './linea/es.ts'
 import { en as enMarco } from './marco/en.ts'
@@ -58,6 +60,7 @@ const areas = {
   flow: { es: esFlow, en: enFlow },
   galerias: { es: esGalerias, en: enGalerias },
   imagenes: { es: esImagenes, en: enImagenes },
+  legible: { es: esLegible, en: enLegible },
   linea: { es: esLinea, en: enLinea },
   marco: { es: esMarco, en: enMarco },
   medios: { es: esMedios, en: enMedios },

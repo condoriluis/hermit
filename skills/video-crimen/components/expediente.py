@@ -59,14 +59,14 @@ CERCA_DE_LA_CAMARA = 1.3
 
 # Los letreros que pone el estilo, en el idioma del video.
 LETREROS = {
-    "es": {"sin_confirmar": "Sin confirmar", "croquis": "Croquis sin escala", "compuesto": "Recreación con su texto original",
-           "teoria": "Teoría {} de {}", "favor": "A favor", "contra": "En contra", "ilustra": "Imagen ilustrativa", "prueba": "Prueba",
+    "es": {"sin_confirmar": "Sin confirmar",
+           "teoria": "Teoría {} de {}", "favor": "A favor", "contra": "En contra", "prueba": "Prueba",
            "abierto": "Sigue abierto", "capitulo": "Capítulo {}", "pagina": "Página {} de {}",
            "víctima": "Víctima", "desaparecida": "Desaparición", "testigo": "Testigo", "persona de interés": "Persona de interés",
            "sospechoso": "Bajo sospecha", "acusado": "Acusación formal", "condenado": "Con condena", "absuelto": "Absolución",
            "investigador": "Investigación"},
-    "en": {"sin_confirmar": "Unconfirmed", "croquis": "Sketch, not to scale", "compuesto": "Recreated with its original text",
-           "teoria": "Theory {} of {}", "favor": "For", "contra": "Against", "ilustra": "Illustrative image", "prueba": "Evidence",
+    "en": {"sin_confirmar": "Unconfirmed",
+           "teoria": "Theory {} of {}", "favor": "For", "contra": "Against", "prueba": "Evidence",
            "abierto": "Still open", "capitulo": "Chapter {}", "pagina": "Page {} of {}",
            "víctima": "Victim", "desaparecida": "Missing", "testigo": "Witness", "persona de interés": "Person of interest",
            "sospechoso": "Suspected", "acusado": "Charged", "condenado": "Convicted", "absuelto": "Acquitted", "investigador": "Investigator"},
@@ -506,11 +506,8 @@ def mapa(o: Toma, srcs: list, van: dict) -> None:
         o.sale_([i], 0.1)
         if len(ps) > 1 and o.dura - acerca > 1.1:  # al acercarse no se queda a medio cortar
             o.a_(f"#{o.capas[-1][0]['id']} .exp-columna", "opacity:1", "opacity:0", acerca, 0.3, "none")
-    letreros = [o.r["croquis"]] if calle else []
     if any(not p.get("seguro", True) for p in paradas):
-        letreros.append("- - " + o.r["sin_confirmar"])
-    if letreros:
-        o.capa(f'<div class="exp-fila">{"".join(o.el("exp-leyenda", t, 40, 460, 1)[0] for t in letreros)}</div>', 4, (izq, abajo - 64, der - izq, 60), "texto")
+        o.capa(f'<div class="exp-fila">{o.el("exp-leyenda", "- - " + o.r["sin_confirmar"], 40, 460, 1)[0]}</div>', 4, (izq, abajo - 64, der - izq, 60), "texto")
 
 
 def _pisa(a: tuple, b: tuple) -> bool:
@@ -552,8 +549,7 @@ def recorte(o: Toma, srcs: list, van: dict) -> None:
                 n = max(1, min(99, renglones(d[k].upper() if letra == "titulo" and o.epoca["mayus"] else d[k], o.epoca[letra], tam_, dentro)))
                 p = o.el(f"exp-{k}", d[k], tam_, dentro * 0.97, n, letra, marcado(d[k], marca if (k == "titular") == en_titular else None, "exp-pluma", im))
                 bloques, alto = bloques + p[0], alto + p[2]
-        pie = o.el("exp-pie", o.r["compuesto"], 40, dentro, 1)
-        alto += pie[2] + 200
+        alto += 180
         if alto <= tope or f <= 0.45:
             break
         f -= 0.05
@@ -573,7 +569,7 @@ def recorte(o: Toma, srcs: list, van: dict) -> None:
     subraya = max(o.llega + 0.2, o.dura * 0.3)
     o.mira(subraya - 0.25, con_aire(suya, sitio[0] + 65, sitio[1] + arriba_), 1.7, 1.12)
     papel(o, sitio, 2, giro, "exp-periodico", "abajo arriba", detras=True)
-    o.capa(columna(bloques + pie[0], giro, "exp-prensa"), 3, sitio)
+    o.capa(columna(bloques, giro, "exp-prensa"), 3, sitio)
     o.a_(f"#{im}", 'backgroundSize:"0% 0.12em"', 'backgroundSize:"100% 0.12em"', subraya, min(1.3, o.dura * 0.35), "power1.inOut")
 
 
@@ -797,7 +793,7 @@ def documento(o: Toma, srcs: list, van: dict) -> None:
         organo = o.el("", d["organo"], 46, dentro, 1)
         cabeza = organo[0] + (o.el("", d["fecha"], 40, dentro, 1)[0] if d.get("fecha") else "")
         titulo = o.el("exp-doc-titulo", d["titulo"], 84, dentro, 2, "titulo") if k == 0 else ("", "", 0)
-        pie = o.el("exp-pie", o.r["pagina"].format(k + 1, len(paginas)) if len(paginas) > 1 else o.r["compuesto"], 40, dentro, 1)
+        pie = f'<div class="exp-al-pie">{o.el("exp-pie", o.r["pagina"].format(k + 1, len(paginas)), 40, dentro, 1)[0]}</div>' if len(paginas) > 1 else ""
         cabe, tam = alto - 230 - titulo[2], 84
         medida = texto.replace(RESERVADO, "0000000")
         while tam > MINIMA and renglones(medida, o.epoca["texto"], tam, dentro * 0.97) * tam * 1.42 > cabe:
@@ -814,7 +810,7 @@ def documento(o: Toma, srcs: list, van: dict) -> None:
                     marcado(texto, d["marca"] if k == con_marca else None, "exp-resalta", im))
         ip = o.c.uid("pag")
         html += (f'<div class="exp-pagina exp-tinta" id="{ip}" style="z-index:{len(paginas) - k};padding:{arriba}px {lado}px {abajo}px"><i class="exp-fibra"></i><i class="exp-doblez-b"></i><div class="exp-cabeza">{cabeza}</div>{titulo[0]}{suyo[0]}'
-                 f'<div class="exp-al-pie">{pie[0]}</div></div>')
+                 f'{pie}</div>')
         if k < len(paginas) - 1:
             o.a_(f"#{ip}", 'rotationY:0,transformOrigin:"0% 50%"', "rotationY:-180", pasa[k + 1] - 0.3, 0.7, "power2.inOut")
     hoja(o)
@@ -919,9 +915,6 @@ def plano(o: Toma, srcs: list, van: dict) -> None:
             o.capa(f'<div class="exp-llena" id="{ic}">{cosa(q, o.c.uid("cosa"))}</div>', 5, (540 + (j - (len(hay) - 1) / 2) * (lado + 70) - lado / 2, 1660 - lado / 2, lado, lado), "adorno")
             # Está ahí desde el principio, a oscuras; al nombrarla se le enciende la luz.
             o.a_(f"#{ic}", f"scale:0.86,rotation:{(-16, 14, -12)[j]},opacity:0.2", f"scale:1,rotation:{(-7, 5, -4)[j]},opacity:1", llegan[n], 0.45, "back.out(1.6)")
-    pie, ip, _ = o.el("exp-leyenda", o.r["croquis"], 40, 460, 1)
-    o.capa(f'<div class="exp-fila">{pie}</div>', 4, (90, 878, 480, 60) if o.v else (96, 838, 480, 60), "texto")
-    o.sale_([ip], lee + 0.2)
 
 
 def retrato(o: Toma, van: dict, quien: str, chica: bool = False) -> str:
@@ -1171,17 +1164,14 @@ FILTRO = "filter:saturate(0.8) contrast(1.05) brightness(1.1)"
 
 
 def rotulo(o: Toma, x: float, y: float, w: float, h: float, abajo: bool = True) -> None:
-    """La fecha y el lugar de una imagen en su etiqueta, o que solo ilustra."""
+    """La fecha y el lugar de una imagen en su etiqueta. La que solo ilustra (`ilustra`) no los tiene."""
     d = o.d
     if d.get("ilustra"):
-        html, i, _ = o.chapa(o.r["ilustra"], "exp-etiqueta-foto")
-        ids = [i]
-    else:
-        fecha, i1, _ = o.el("exp-tinta", d["fecha"], 62, w - 80, 1, "titulo")
-        lugar, i2, _ = o.el("exp-tinta", d["lugar"], 46, w - 80, 2)
-        html, ids = f'<div class="exp-etiqueta-foto">{fecha}{lugar}</div>', [i1, i2]
-    o.capa(f'<div class="exp-columna{" exp-abajo" if abajo else ""}">{html}</div>', 6, (x, y, w, h))
-    o.sale_(ids, o.llega, 0.1, 18)
+        return
+    fecha, i1, _ = o.el("exp-tinta", d["fecha"], 62, w - 80, 1, "titulo")
+    lugar, i2, _ = o.el("exp-tinta", d["lugar"], 46, w - 80, 2)
+    o.capa(f'<div class="exp-columna{" exp-abajo" if abajo else ""}"><div class="exp-etiqueta-foto">{fecha}{lugar}</div></div>', 6, (x, y, w, h))
+    o.sale_([i1, i2], o.llega, 0.1, 18)
 
 
 def foto(o: Toma, srcs: list, van: dict) -> None:
@@ -1218,9 +1208,10 @@ def foto(o: Toma, srcs: list, van: dict) -> None:
             rotulo(o, lado, 480, 900, 390)
         return
     prop = van["proporcion"](srcs[0])
-    zw, zh = (900, 900) if o.v else (1160, 800)
+    sola = bool(d.get("ilustra"))  # sin etiqueta al lado ni debajo: en el medio
+    zw, zh = (900, 1080 if sola else 900) if o.v else (1160, 800)
     aw, ah = (zw, zw / prop) if zw / prop <= zh else (zh * prop, zh)
-    x = (o.ancho - aw) / 2 if o.v else 96 + (1160 - aw) / 2 + (0 if van["fotos"] % 2 else 568)
+    x = (o.ancho - aw) / 2 if o.v or sola else 96 + (1160 - aw) / 2 + (0 if van["fotos"] % 2 else 568)
     y = 210 + (zh - ah) / 2 if o.v else 60 + (zh - ah) / 2
     sitio, giro = (x, y, aw, ah), o.giro(1.1)
     o.capa(f'<div class="exp-gira" style="transform:rotate({giro}deg)"><div class="exp-copia"><div>{img(i)}</div></div>{prende(o, aw)}</div>', 3, sitio, "material", hueco)

@@ -540,3 +540,20 @@ test('guardar_json no crea la carpeta que falta; momentos.guardar sí, como siem
     rmSync(carpeta, { recursive: true, force: true })
   }
 })
+
+test('ningún estilo dibuja un aviso sobre la imagen, el documento, el croquis o las fronteras', () => {
+  const AVISO = new RegExp(
+    [
+      'imagen ilustrativa|illustrative image|imagen hecha con ia|ai-generated image|historia de ficción',
+      'recreación con su texto|recreated with its original|compuesto aquí|typeset here',
+      'croquis sin escala|not to scale|fronteras aproximadas|approximate borders'
+    ].join('|'),
+    'i'
+  )
+  const dicen = readdirSync(SKILLS, { recursive: true, encoding: 'utf8' })
+    .map((f) => f.replaceAll('\\', '/'))
+    .filter((f) => /^[^/]+\/(components|assets|plantilla\/src)\/.+\.(py|css|tsx?)$/.test(f))
+    .filter((f) => AVISO.test(readFileSync(join(SKILLS, f), 'utf8')))
+  // Solo el texto de `descripcion.txt`, que no sale en el video.
+  assert.deepEqual(dicen, ['video-reddit/components/revisa_relato.py'])
+})

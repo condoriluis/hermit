@@ -3,6 +3,7 @@ Una historia real, del proyecto a `out/historia-<nombre>.mp4`, con el contrato d
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal]
                                                   [--nombre <n>] [--imagenes chatgpt|gemini|"<modelo de Flow>"]
+                                                  [--muda]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
@@ -15,6 +16,9 @@ Lo que el agente deja en el proyecto (SKILL.md dice cómo se escribe cada cosa):
 `--revisa` lo comprueba todo en un segundo, sin red, ni voz, ni render. Lo demás sale solo: la transcripción, los tiempos,
 el material, el sonido, la edición, el render por partes de un minuto, la portada (dentro del video en vertical; la
 miniatura en horizontal), `capitulos.txt` para la descripción de YouTube (en la larga) y la hoja de cuadros.
+
+Con `"aspecto": "comic"` (COMIC.md) lo hace `comic_video.py`, y `--muda` lo dibuja antes de pedir la voz, con los tiempos del
+guion.
 """
 
 import os
@@ -32,15 +36,17 @@ sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402
+import comic_video  # noqa: E402
 import candado  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
-from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from bancos import Falla, anotar_compuestos, anotar_genericas, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
-from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from pico_audio import pegar  # noqa: E402
+from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -53,12 +59,12 @@ FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 
 def opciones(args: list[str]) -> dict:
     """Las opciones de la línea de comandos; con una que no existe o sin su valor, dice cómo se usa."""
-    fuera = {"revisa": False}
+    fuera = {"revisa": False, "muda": False}
     k = 0
     while k < len(args):
         a = args[k]
-        if a == "--revisa":
-            fuera["revisa"] = True
+        if a in ("--revisa", "--muda"):
+            fuera[a[2:]] = True
         elif a in ("--en", "--formato", "--nombre", "--imagenes") and k + 1 < len(args):
             k += 1
             fuera[a[2:]] = args[k]
@@ -131,6 +137,13 @@ def limpiar(proyecto: Path) -> None:
             pass
 
 
+def preparar(proyecto: Path) -> None:
+    """Las fuentes del estilo y su node_modules."""
+    piezas(proyecto)
+    if not (proyecto / "node_modules" / "remotion").is_dir():
+        modulos(proyecto)
+
+
 def main() -> None:
     op = opciones(sys.argv[1:])
     proyecto = Path(op["en"]).resolve() if op.get("en") else Path.cwd()
@@ -146,6 +159,10 @@ def main() -> None:
     if op["revisa"]:
         print("✓ la historia está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
         return
+    if leido["datos"].get("aspecto") == "comic":
+        return comic_video.hacer(proyecto, leido, op, preparar)
+    if op["muda"]:
+        sys.exit("✗ --muda es del aspecto cómic: ver el video con los tiempos del guion, antes de pedir la voz.")
 
     datos, formato, version = leido["datos"], leido["formato"], leido["version"]
     ancho, alto = FORMATOS[formato]
@@ -153,9 +170,7 @@ def main() -> None:
     reloj = Reloj(proyecto)
     for d in ("out", "revision", "public"):
         (proyecto / d).mkdir(exist_ok=True)
-    piezas(proyecto)
-    if not (proyecto / "node_modules" / "remotion").is_dir():
-        modulos(proyecto)
+    preparar(proyecto)
 
     reloj.paso("voz…")
     voz = la_voz(proyecto)
@@ -163,7 +178,7 @@ def main() -> None:
     reloj.nota("voz", f"{total:.1f} s")
 
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"), texto_guion(proyecto), datos.get("idioma", "es-419"))
 
     reloj.paso("momentos…")
     momentos_t = tiempos_de_escenas(leido["momentos"], segmentos, total, de="momentos.json")
@@ -180,9 +195,12 @@ def main() -> None:
     except Falla as f:
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
+    anotar_genericas(proyecto, [str(m.get("foto", m.get("clip"))) for m in momentos_t if m.get("ilustra")])
+    anotar_compuestos(proyecto, [f"{d['medio']}, {d['fecha']}: {d.get('titular') or d['marca']}" for m in momentos_t if (d := m.get("documento")) and not d.get("foto")])
     if not registro:
         casa.rmdir()
-    con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, op.get("imagenes")), horizontal)
+    del_hecho = [[] if m.get("ilustra") else grupo for m, grupo in zip(momentos_t, archivos)]  # lo que puede ir en la portada
+    con_ia = pedir_la_portada(proyecto, datos, del_hecho, con_imagenes(proyecto, op.get("imagenes")), horizontal)
 
     reloj.paso("sonido…")
     pistas = sonar(proyecto, voz, [(t, SFX / f"{nombre}.wav", g) for t, nombre, g in director.cues_de(momentos_t)], total)
@@ -204,14 +222,13 @@ def main() -> None:
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Historia", cuadros=BASE / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, proyecto / "public" / "sonido.wav", tmp)
         os.replace(tmp, final)
     finally:
         candado.soltar(proyecto)
 
     reloj.paso("portada…")
-    fondo = next((f for m, grupo in zip(momentos_t, archivos) if "foto" in m for f in grupo), final)
+    fondo = next((f for m, grupo in zip(momentos_t, del_hecho) if "foto" in m for f in grupo), final)
     portada = poner_portada(proyecto, final, datos, esperar_portada(proyecto, con_ia, reloj.inicio, "la del arranque"), horizontal, fondo)
 
     reloj.paso("comprobación…")

@@ -50,7 +50,10 @@ import cambiados  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
 import director  # noqa: E402
@@ -79,7 +82,7 @@ def leer_montaje() -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta montaje.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"montaje.json no es JSON: {e}"]
     if not isinstance(datos, dict):
@@ -319,7 +322,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
 
     # 3. Las imágenes: las rutas del proyecto tal cual; las referencias de banco o URL se bajan
     #    una vez a fuentes/material/ y su licencia queda en FUENTES.md (MATERIAL.md de video-base).
@@ -377,9 +380,7 @@ def main() -> None:
                     "--pixel-format=yuv420p", "--color-space=bt709",
                     f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}",
                     '--props={"cuadros":true}'], cwd=PROYECTO, check=True)
-    ffmpeg("-i", str(sin_sonido), "-i", str(sonido), "-map", "0:v", "-map", "1:a",
-           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-           "-movflags", "+faststart", str(final))
+    pegar(sin_sonido, sonido, final)
     sin_sonido.unlink()
 
     # 8. La portada de primer fotograma en vertical (PORTADA.md de video-base). Si el agente no dejó

@@ -28,8 +28,8 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
 
 - **De dónde sale la historia se dice** en `fuentes/historia.md` y en `origen`: `usuario` (le pasó o te la dio),
   `hilo` (un hilo real que te pasó) o `ficcion`. No busques hilos por tu cuenta.
-- **La ficción dice que lo es.** Con `origen` `ficcion`, el video lleva «Historia de ficción» al abrir y al cerrar, y
-  `descripcion.txt` sale con esa línea. No uses nombres de personas reales, ni pongas en su boca algo que no dijeron, ni
+- **La ficción se dice en la descripción.** Con `origen` `ficcion`, `descripcion.txt` sale con «Historia de ficción»: déjala
+  al publicar. En el video no va ningún aviso. No uses nombres de personas reales, ni pongas en su boca algo que no dijeron, ni
   pruebas inventadas que parezcan de verdad (un documento, una noticia, una captura con marca).
 - **La tarjeta de una publicación** solo sale con un hilo real y sus datos de verdad.
 - **El hilo se cuenta, no se lee.** Con tus palabras y desde quien narra: `--revisa` rechaza doce palabras seguidas iguales.

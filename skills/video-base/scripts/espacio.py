@@ -26,8 +26,11 @@ DISCO_MINIMO_GB = 8
 # Donde viven las carpetas node_modules compartidas, una por plantilla y versión de su package-lock (`casa_de`).
 LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache")
 # Las cachés de webpack que se guardan por carpeta de módulos: Remotion hace una nueva (~210 MB) cada vez que cambia su
-# configuración y no borra nunca las viejas. En nuevo-12 llegaron a 27 (5.7 GB).
+# configuración y no borra nunca las viejas. En nuevo-12 llegaron a 27 (5.7 GB). Su nombre sale también de la carpeta donde
+# empaqueta, que es otra en cada render: sin podarlas antes de cada uno, repetir un mismo video las amontona.
 CACHES_QUE_QUEDAN = 2
+# La que se tocó hace menos de esto puede ser de un render que va ahora mismo.
+CACHE_EN_USO = 15 * 60
 
 
 def limpiar_temporales(horas: float = 6) -> None:
@@ -46,8 +49,9 @@ def limpiar_temporales(horas: float = 6) -> None:
 
 
 def comprobar_disco(raiz: Path, minimo_gb: float = DISCO_MINIMO_GB) -> None:
-    """Para antes de renderizar si el disco no aguanta un render. Primero barre los temporales viejos."""
+    """Para antes de renderizar si el disco no aguanta un render. Primero barre los temporales y las cachés viejas."""
     limpiar_temporales()
+    podar_cache(raiz / "node_modules", en_uso=CACHE_EN_USO)
     libre = shutil.disk_usage(raiz).free / 1e9
     if libre < minimo_gb:
         raise SystemExit(f"Quedan {libre:.1f} GB libres en el disco y un render deja varios GB de temporales. Con el disco "
@@ -68,12 +72,23 @@ def _es_enlace(p: Path) -> bool:
     return p.is_symlink() or es_union(p)
 
 
-def podar_cache(nm: Path, quedan: int = CACHES_QUE_QUEDAN) -> None:
-    """De las cachés de webpack de un node_modules, deja las `quedan` más nuevas de cada tipo y borra las demás."""
+def podar_cache(nm: Path, quedan: int = CACHES_QUE_QUEDAN, en_uso: float = 0) -> None:
+    """De las cachés de webpack de un node_modules, deja las `quedan` más nuevas de cada tipo y borra las demás, menos las
+    que se tocaron hace menos de `en_uso` segundos."""
+    limite = time.time() - en_uso
     for tipo in (nm / ".cache" / "webpack").glob("remotion-*"):
-        variantes = sorted((d for d in tipo.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime, reverse=True)
-        for d in variantes[quedan:]:
-            shutil.rmtree(d, ignore_errors=True)
+        # Otro video pudo borrar una entre que se listan y se miran.
+        variantes = sorted(((_tocada(d), d) for d in tipo.iterdir() if d.is_dir()), reverse=True)
+        for hora, d in variantes[quedan:]:
+            if hora <= limite:
+                shutil.rmtree(d, ignore_errors=True)
+
+
+def _tocada(d: Path) -> float:
+    try:
+        return d.stat().st_mtime
+    except OSError:
+        return 0
 
 
 def _copiar(origen: Path, destino: Path) -> None:

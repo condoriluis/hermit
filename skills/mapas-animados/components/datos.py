@@ -14,6 +14,7 @@ sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: ha
 sys.path.append(str(AQUI))
 import pasado  # noqa: E402
 from momentos import errores_mojibake  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 # Los que no pueden cruzar tierra. Un `barco` es de su época: desde el año `VAPOR`, uno de vapor y no una nave de vela.
 BARCOS = ("barco", "vapor")
@@ -363,7 +364,7 @@ def leer(raiz: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta: los lugares, los territorios y los hechos, cada uno con su fuente. Es lo primero que se hace"]
     try:
-        d = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        d = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, [f"no es un JSON válido: {e}"]
     if not isinstance(d, dict):

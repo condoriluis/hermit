@@ -51,6 +51,13 @@ La referencia que va en el pedido de material es la que imprime, tal cual (`mixk
 5. **Lo que puso el usuario desde el Editor manda.** `public/tuyo/` y `material` de `public/edicion.json` son suyos: no
    se tocan, y `FUENTES.md` los anota solo. Puede cambiar una foto o un clip en los estilos cuyo `SKILL.md` lo dice. Si `hacer.py` avisa de que uno ya no va porque cambiaste lo que reemplazaba,
    díselo.
+6. **Cada imagen es de lo que se cuenta.** Primero, una de la cosa de verdad. Si no la hay, lo que el estilo dibuja (mapa,
+   gráfica, documento, esquema, línea de tiempo). Una genérica, solo para algo genérico (un paisaje, un objeto, una
+   textura) y nunca como si fuera el hecho, la persona o la prueba. Donde el estilo tiene `"ilustra": true`, la lleva: en
+   pantalla no se dice nada, no va en la portada y `FUENTES.md` la anota. Tampoco se avisa en pantalla de que un documento está compuesto, un croquis
+   no va a escala o una frontera es aproximada: va en `FUENTES.md`.
+7. **En el video no va ningún aviso de «hecho con IA».** Si lleva imágenes realistas hechas con IA, dile al usuario que active el
+   interruptor de contenido con IA de la red al subirlo.
 
 ## Usarlo desde un `hacer.py`
 

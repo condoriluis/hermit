@@ -114,6 +114,11 @@ test('la previa del Editor arma la plantilla de cada estilo', async (t) => {
       if (p.startsWith('video-explicativo'))
         for (const de of ['comun.tsx', join('plantilla', 'icono-3d', 'icono-3d.tsx')])
           cpSync(join(SKILLS, 'modelos-3d', de), join(dir, 'src', 'modelos', basename(de)))
+      // Y «Por dentro», el mundo en 3D de «Datos animados» (`mundo()` de `plantilla.py`).
+      if (p.startsWith('por-dentro'))
+        cpSync(join(SKILLS, 'datos-animados', 'plantilla', 'src', 'mundo'), join(dir, 'src', 'mundo'), {
+          recursive: true
+        })
       paquetes(dir)
       assert.equal(await armar(dir), undefined)
     })

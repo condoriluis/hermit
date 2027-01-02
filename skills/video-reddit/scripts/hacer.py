@@ -41,7 +41,10 @@ import plantilla  # noqa: E402
 from bancos import Falla, bajar_a, fuentes_md, resolver, traer_items  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, errores_mojibake, hoja, palabras_de, parar, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from segun_guion import corregir  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -111,7 +114,7 @@ def leer_material() -> tuple[dict, list[str]]:
             return {"fondo": "public/fondo.mp4"}, []
         return {}, ["falta material.json con {\"fondo\": \"<referencia>\"} o public/fondo.mp4"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except Exception as e:
         return {}, [f"material.json no es un JSON válido ({e})"]
     fondo = datos.get("fondo")
@@ -343,7 +346,7 @@ def main_de_antes() -> None:
 
     # 3. Transcripción
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir), None, texto_guion(PROYECTO))
 
     # 4. Audio profesional con cues y masterización
     reloj.paso("audio…")
@@ -418,13 +421,7 @@ def main_de_antes() -> None:
         '--props={"cuadros":true}',
     ], cwd=PROYECTO, check=True)
 
-    subprocess.run([
-        "ffmpeg", "-nostdin", "-y", "-v", "error",
-        "-i", str(sin_sonido), "-i", str(sonido),
-        "-map", "0:v", "-map", "1:a",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-        "-movflags", "+faststart", str(final),
-    ], check=True)
+    pegar(sin_sonido, sonido, final)
     sin_sonido.unlink(missing_ok=True)
 
     # 7. Portada de primer fotograma en vertical (PORTADA.md de video-base). Si el agente no dejó
@@ -533,7 +530,7 @@ def leer_post_real(origen: str, errores: list[str]) -> dict | None:
         errores.append("falta post.json con los datos del hilo que te pasó el usuario: " + ", ".join(CAMPOS_POST))
         return None
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
         assert isinstance(datos, dict)
     except (ValueError, AssertionError):
         errores.append("post.json no es un objeto JSON válido")
@@ -557,7 +554,7 @@ def leer_escenas() -> tuple[dict, list[str]]:
         return {}, [*errores, f"falta escenas.json.{solo} cada parte de la historia lleva su propia escena, con su `palabra`, su "
                               f"`trato` ({', '.join(de_escenas.TRATOS)}) y lo suyo. Escríbelo en la raíz del proyecto, así:\n{EJEMPLO}"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, [*errores, f"escenas.json no es JSON: {e}"]
     if not isinstance(datos, dict):
@@ -696,7 +693,7 @@ def main() -> None:
     total = duracion(voz)
     reloj.nota("voz", f"{total:.1f} s")
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(PROYECTO))
     reloj.paso("escenas…")
     lista = datos["escenas"]
     escenas = de_escenas.con_tiempos(lista, tiempos_de_escenas(de_escenas.anclas(lista), segmentos, total), total)
@@ -742,8 +739,7 @@ def main() -> None:
     subprocess.run(["node", str(BASE / "render.cjs"), str(mudo), "--id=Reddit", "--muted", "--concurrency=66%", "--crf=18",
                     "--x264-preset=veryfast", "--pixel-format=yuv420p", "--color-space=bt709",
                     f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}'], cwd=PROYECTO, check=True)
-    ffmpeg("-i", str(mudo), "-i", str(publico / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
-           "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(final))
+    pegar(mudo, publico / "sonido.wav", final)
     mudo.unlink()
 
     # 6. Portada, comprobación y la hoja para mirarlo de un vistazo

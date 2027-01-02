@@ -24,7 +24,7 @@ siempre, salvo que el pedido diga otra cosa.
 | El título y la descripción | Los de la pieza y los de su publicación, con sus hashtags |
 | Los subtítulos | En el idioma en que se habla |
 | La portada | Su título; también la miniatura de YouTube |
-| Las cifras | En inglés, `1,234.5`, `$1.5 million`, `50%` y `July 4, 2026`. En español, como las escribe hoy la guía del estilo |
+| Las cifras | En inglés, `1,234.5`, `$1.5 million`, `50%` y `July 4, 2026`. En español, `1,234.5` y `50 %`: «1,3» se ve `1.3` en los rótulos y en los subtítulos, lo escriba como lo escriba el guion |
 
 ## Qué no cambia
 

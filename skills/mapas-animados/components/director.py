@@ -33,9 +33,9 @@ from numeros import EN, ES  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 FIJOS = {
-    "es-419": {"fuente": "Fuente", "clio": "Fronteras aproximadas: Cliopatria (CC BY 4.0)", "dibujada": "Fronteras aproximadas", "hoy": "Fronteras de hoy: Natural Earth",
+    "es-419": {"fuente": "Fuente", "clio": "Fronteras: Cliopatria (CC BY 4.0)", "hoy": "Fronteras de hoy: Natural Earth",
                "mas": "y {n} más", "inventado": "Datos de muestra", "disputa": "en disputa", "rayado": "Rayado: zona en disputa", "escala": "Grosor a escala", "real": "{este} a su tamaño real sobre {sobre}", "era": ["a. C.", "d. C."]},
-    "en": {"fuente": "Source", "clio": "Approximate borders: Cliopatria (CC BY 4.0)", "dibujada": "Approximate borders", "hoy": "Present-day borders: Natural Earth",
+    "en": {"fuente": "Source", "clio": "Borders: Cliopatria (CC BY 4.0)", "hoy": "Present-day borders: Natural Earth",
            "mas": "and {n} more", "inventado": "Sample data", "disputa": "disputed", "rayado": "Hatched: disputed area", "escala": "Width to scale", "real": "{este} at its true size over {sobre}", "era": ["BC", "AD"]},
 }
 # Lo que se inclina el mapa en reposo, por aspecto: el cartel es papel recortado y se ve casi de frente.
@@ -1004,14 +1004,13 @@ class _Director:
         mo, g = self.mos[k], self.mos[k]["g"]
         ids: list[str] = []
         clio = any(t["clio"] for t in debajo)
-        dibujada = not clio and any(t["aproximada"] for t in debajo)
         for c in g.get("cuales", []):
             for e in c["etapas"]:
                 ids += e["fuente"]
-                clio, dibujada = clio or e["clio"], dibujada or e["aproximada"] and not e["clio"]
+                clio = clio or e["clio"]
         for x in [x["forma"] for x in g["con"] if "forma" in x] + [g[q] for q in ("este", "sobre") if q in g]:
             ids += x["fuente"]
-            clio, dibujada = clio or x["clio"], dibujada or x["aproximada"] and not x["clio"]
+            clio = clio or x["clio"]
         for q in ("ruta", "flujo", "frente", "lugar"):
             if q in g:
                 ids += g[q]["fuente"]
@@ -1024,7 +1023,7 @@ class _Director:
             # Ya va dicha con las fronteras.
             nombres = [n for n in nombres if not n.startswith(D.CLIOPATRIA)]
         fijo = [self.fijos["inventado"]] if self.mapa["inventado"] else []
-        fijo += [self.fijos["clio"]] if clio else [self.fijos["dibujada"]] if dibujada else []
+        fijo += [self.fijos["clio"]] if clio else []
         fijo += [self.fijos["hoy"]] if self.hoy(mo) else []
         fijo += [self.fijos["rayado"]] if disputa else []
         _, ancho, tam, renglones = self.m.fuente

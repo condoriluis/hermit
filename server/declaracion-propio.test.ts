@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -369,6 +369,7 @@ test('`final.py` es el del estilo: dibuja otra vez con `terminar.py`, y no toca 
     const dir = join(trabajo, 'propio-caso')
     for (const d of [scripts, join(dir, 'src'), join(dir, 'out')]) mkdirSync(d, { recursive: true })
     copyFileSync(final, join(scripts, 'final.py'))
+    cpSync(join(SKILL, '..', 'video-base', 'scripts'), join(trabajo, 'video-base', 'scripts'), { recursive: true })
     writeFileSync(
       join(scripts, 'terminar.py'),
       'import json, sys\nopen("pedido.json", "w").write(json.dumps(sys.argv[1:]))\n'

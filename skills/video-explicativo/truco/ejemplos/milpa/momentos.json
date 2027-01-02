@@ -1,0 +1,27 @@
+{
+  "aspecto": "truco",
+  "portada_titulo": "Siembra estas tres juntas",
+  "portada_momento": 12,
+  "lugar": {"es": "huerto"},
+  "cosas": {
+    "maiz": {"es": "maiz", "x": 0},
+    "frijol": {"es": "frijol", "x": 0.62, "sobre": "maiz"},
+    "calabaza": {"es": "calabaza", "x": -1.05}
+  },
+  "momentos": [
+    {"palabra": "Siembra", "paso": "gancho", "cosas": ["maiz", "frijol", "calabaza"], "clave": "tres juntas", "segundos": 3.2, "rotulos": [{"texto": "maíz", "cosa": "maiz"}, {"texto": "frijol", "cosa": "frijol"}, {"texto": "calabaza", "cosa": "calabaza"}]},
+    {"palabra": "Primero", "paso": "entierra", "cosa": "maiz", "segundos": 1.5},
+    {"palabra": "y luego", "paso": "riega", "cosa": "maiz", "segundos": 1.8},
+    {"palabra": "Cuando mida", "paso": "crece", "cosa": "maiz", "hasta": 0.2, "clave": "palmo", "segundos": 1.6, "rotulos": [{"texto": "20 cm", "punto": "hoja"}]},
+    {"palabra": "el frijol", "paso": "entierra", "cosa": "frijol", "clave": "frijol", "segundos": 1.9},
+    {"palabra": "El maíz le", "paso": "crece", "cosa": "frijol", "hasta": 0.85, "con": "maiz", "crecen": {"maiz": 0.9}, "clave": "poste", "segundos": 4},
+    {"palabra": "Abajo", "paso": "corte", "cosa": "frijol", "que": "raices", "hecho": "bacterias", "clave": "raíces", "segundos": 1.4},
+    {"palabra": "viven bacterias", "paso": "adentro", "cosa": "frijol", "que": "bacterias", "hecho": "bacterias", "clave": ["bacterias", "nitrógeno"], "rotulos": [{"texto": "bacterias", "punto": "nodulo"}], "segundos": 3.2},
+    {"palabra": "Tras la cosecha", "paso": "corte", "cosa": "frijol", "que": "abono", "hecho": "abono", "clave": ["Tras la cosecha", "abonada"], "rotulos": [{"texto": "abono", "punto": "raiz", "desde": 1.4}], "segundos": 3.4},
+    {"palabra": "Una semana", "paso": "entierra", "cosa": "calabaza", "clave": "calabaza", "hecho": "semana", "segundos": 2.2},
+    {"palabra": "Sus hojas", "paso": "crece", "cosa": "calabaza", "hasta": 0.9, "clave": "tapan", "segundos": 1.6},
+    {"palabra": "menos maleza", "paso": "peligro", "que": "maleza", "cosa": "calabaza", "frena": "calabaza", "hecho": "sombra", "clave": ["maleza", "humedad"], "segundos": 2.4},
+    {"palabra": "Uno sostiene", "paso": "resultado", "cosas": ["maiz", "frijol", "calabaza"], "hecho": ["poste", "abono", "sombra"], "clave": ["sostiene", "abona", "sombra"], "segundos": 3, "rotulos": [{"texto": "sostiene", "cosa": "maiz"}, {"texto": "abona", "cosa": "frijol", "punto": "raiz", "desde": 1}, {"texto": "da sombra", "cosa": "calabaza", "desde": 1.7}]},
+    {"palabra": "Es la milpa", "paso": "cierre", "cosas": ["maiz", "frijol", "calabaza"], "hecho": "milpa", "clave": ["milpa", "Guárdala"], "segundos": 3.4}
+  ]
+}

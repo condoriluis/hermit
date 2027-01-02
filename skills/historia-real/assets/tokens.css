@@ -78,7 +78,6 @@
 .his-rotulo-limpio .his-sitio { border-top: 4px solid var(--his-acento); padding-top: 14px; }
 .his-rotulo-suelo { color: var(--his-letra); gap: 20px; }
 .his-rotulo-suelo .his-sitio { border-top: 6px solid var(--his-acento); padding-top: 20px; }
-.his-ilustra { background: rgba(0, 0, 0, 0.66); color: #fff; padding: 10px 18px; }
 .his-etiqueta { background: var(--his-acento); color: var(--his-sobre); padding: 10px 24px 8px; }
 .his-corte { position: absolute; background: var(--his-acento); }
 
@@ -127,7 +126,6 @@
 .his-fecha-doc { opacity: 0.8; }
 .his-titular { line-height: 1.08; margin-bottom: 26px; text-wrap: balance; }
 .his-parrafo { line-height: 1.4; }
-.his-pie-doc { margin-top: 28px; opacity: 0.75; }
 .his-marca { background: linear-gradient(color-mix(in srgb, var(--his-acento) 46%, transparent), color-mix(in srgb, var(--his-acento) 46%, transparent)) no-repeat 0 50% / 0% 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 0.08em; margin: 0 -0.08em; }
 .his-original { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45); }
 .his-pagina { position: absolute; left: 0; width: 100%; }

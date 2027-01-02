@@ -2,10 +2,9 @@ import type { Textos } from '../../../../shared/textos/diccionarios.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
-  falta: (etapa, archivo) =>
-    `“${etapa}” is missing (${archivo}). Add it in its stage; the agent can’t continue without it.`,
-  faltaVoz: (etapa, archivo) =>
-    `“${etapa}” is missing (${archivo}). Add it in its stage or ask for it to be generated; the agent can’t continue without it.`,
+  falta: (etapa) => `“${etapa}” is missing. Add it in its stage; the agent can’t continue without it.`,
+  faltaVoz: (etapa) =>
+    `“${etapa}” is missing. Add it in its stage or ask for it to be generated; the agent can’t continue without it.`,
   chatALaDerecha: 'Move the chat to the right',
   chatALaIzquierda: 'Move the chat to the left',
   chatALaDerechaAyuda: 'Move the chat to the right to see what it’s covering',

@@ -27,6 +27,7 @@ from monetizar import mal_escrito  # noqa: E402
 from mapas import ZONA_PLANTA, Planta  # noqa: E402
 from medidas import mide  # noqa: E402
 from momentos import anclar, errores_mojibake, palabras_de, roto  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from retratos import SILUETAS  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
@@ -390,9 +391,11 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list
             if d.get("fecha") or d.get("lugar"):
                 errores.append(f"{que}: `ilustra` es para una imagen que no es del caso: no lleva `fecha` ni `lugar`")
         elif not (d.get("fecha") and d.get("lugar")):
-            errores.append(f"{que}: una imagen del caso lleva `fecha` y `lugar`; si no lo es, `\"ilustra\": true`")
+            errores.append(f"{que}: una imagen del caso lleva `fecha` y `lugar`; si no la hay, dibújalo; una genérica, solo para algo genérico, lleva `\"ilustra\": true`")
         if d.get("muestra") not in MUESTRA:
             errores.append(f"{que}: `muestra` dice qué se ve: {', '.join(MUESTRA)}")
+        elif d["muestra"] == "persona" and d.get("ilustra"):
+            errores.append(f"{que}: una imagen genérica (`ilustra`) no hace de nadie: quita `ilustra` si es esa persona, con su `fecha` y su `lugar`, o cuenta quién es con su `ficha`")
         elif d["muestra"] == "persona" and d.get("persona") not in personas:
             errores.append(f"{que}: con `\"muestra\": \"persona\"` va `persona`, una de `personas`: de ella depende si se puede enseñar")
         if d.get("forma") not in (None, *FORMAS):
@@ -688,7 +691,7 @@ def leer(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta expediente.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, [f"expediente.json no es JSON: {e}"]
     return (datos, []) if isinstance(datos, dict) else ({}, ["expediente.json es un objeto con `aspecto`, `titulo` y `momentos`"])

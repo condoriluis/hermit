@@ -30,6 +30,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 import cambiados  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 
 
 def correr(cmd, cwd, fatal=True):
@@ -107,17 +108,12 @@ def main() -> None:
     master = out / "_master.wav"
     dur = datos["duracion"] / datos["fps"]
     if tiene_audio(render):
-        # El master sale del audio del propio render (mezcla de la composición); el pico, medido ya en
-        # AAC, pide −2 casi siempre y baja a −3 o −4 si los clics lo exigen.
-        for pico in ("-2", "-3", "-4"):
-            correr(["node", str(BASE / "masterizar.mjs"), str(render), str(master), "--pico", pico], v)
-            correr(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(render), "-i", str(master),
-                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k",
-                    "-ar", "48000", "-movflags", "+faststart", str(tmp)], v)
-            mal = correr(["node", str(BASE / "comprobar.mjs"), str(tmp), "--duracion", f"{dur:.3f}", "--fps", "30",
-                          "--tamano", f"{datos['ancho']}x{datos['alto']}", "--lufs", "-14", "--pico", "-1", "--negro-ok"], v, fatal=pico == "-4")
-            if not mal:
-                break
+        # El master sale del audio del propio render (mezcla de la composición), con el pico a −2: en AAC
+        # casi siempre basta y, si los clics lo suben más, `pegar` lo baja.
+        correr(["node", str(BASE / "masterizar.mjs"), str(render), str(master), "--pico", "-2"], v)
+        pegar(render, master, tmp, "256k", crudo=render)
+        correr(["node", str(BASE / "comprobar.mjs"), str(tmp), "--duracion", f"{dur:.3f}", "--fps", "30",
+                "--tamano", f"{datos['ancho']}x{datos['alto']}", "--lufs", "-14", "--pico", "-1", "--negro-ok"], v)
     else:
         # Sin sonido a propósito (musica:false, sfx:false y sin voz): pista muda para que el archivo
         # tenga audio como todo video de redes; la comprobación la acepta con --silencio-ok.

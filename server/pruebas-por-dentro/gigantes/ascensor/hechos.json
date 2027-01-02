@@ -1,0 +1,50 @@
+{
+  "fuentes": {
+    "ciencia": {
+      "nombre": "Scientific American, How do elevators work?",
+      "url": "https://www.scientificamerican.com/article/how-do-elevators-work/"
+    },
+    "norma": {
+      "nombre": "California, Title 8, 3042",
+      "url": "https://regulations.justia.com/states/california/title-8/division-1/chapter-4/subchapter-6/group-ii/article-8/section-3042"
+    },
+    "freno": {
+      "nombre": "HowStuffWorks, Elevators",
+      "url": "https://science.howstuffworks.com/transport/engines-equipment/elevator.htm"
+    },
+    "explica": {
+      "nombre": "Explain That Stuff, Elevators",
+      "url": "https://www.explainthatstuff.com/how-elevators-work.html"
+    },
+    "prueba": {
+      "nombre": "Guinness World Records",
+      "url": "https://www.guinnessworldrecords.com/world-records/72451-first-safety-elevator-lift"
+    }
+  },
+  "hechos": [
+    {
+      "id": "grueso",
+      "dato": "Un ascensor cuelga de varios cables de acero, y cada uno puede medir apenas media pulgada de grueso: 1,3 centímetros",
+      "fuente": ["ciencia", "norma"],
+      "medida": {
+        "valor": 0.013,
+        "unidad": "m"
+      }
+    },
+    {
+      "id": "cables",
+      "dato": "Un ascensor cuelga de varios cables y cada uno puede con la cabina llena; un contrapeso la equilibra",
+      "fuente": ["ciencia", "freno"]
+    },
+    {
+      "id": "rueda",
+      "dato": "Una rueda vigila la velocidad: si la cabina corre de más, se traba y tira de las cuñas, que muerden los rieles",
+      "fuente": ["freno", "explica"]
+    },
+    {
+      "id": "prueba",
+      "dato": "En 1854 se probó ese freno en público: cortaron la soga y la plataforma no cayó",
+      "fuente": "prueba"
+    }
+  ]
+}

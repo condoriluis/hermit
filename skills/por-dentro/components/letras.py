@@ -19,6 +19,8 @@ ASPECTOS = {
 # El nombre de cada una en `EM` de declaracion.py, para la caja del Editor, y su archivo.
 EM = {"archivo": "Archivo mixta", "bodoni": "Bodoni Moda mixta", "newsreader": "Newsreader mixta", "figtree": "Figtree"}
 ARCHIVO = {"archivo": "Archivo-Bold.ttf", "bodoni": "BodoniModa-Bold.ttf", "newsreader": "Newsreader-Bold.ttf", "figtree": "Figtree-Bold.ttf"}
+# La del aspecto `gigante` (gigante.py), que se mide con su propio nombre en `anchos.json`: `archivo`.
+NEGRA = "ArchivoBlack-Regular.ttf"
 MINIMA = 0.75
 
 

@@ -36,7 +36,9 @@ from capitulos import VOZ, escribir, guion_mal, rango, voz_mal  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, parar, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from partes import dibujar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
@@ -84,7 +86,7 @@ def leer(de_siempre, proyecto: Path, formato_pedido: str | None) -> tuple[dict, 
     if not archivo.exists():
         return {}, "vertical", None, [*errores, f"falta escenas.json: quién sale (`mundo`) y qué se ve en cada parte. Así:\n{EJEMPLO}"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, "vertical", None, [*errores, f"escenas.json no es JSON: {e}"]
     if not isinstance(datos, dict):
@@ -170,7 +172,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
         describir(proyecto, datos, entradas, plan.dur)
         print(f"✓ revisión: la historia está completa: unos {plan.dur:.0f} s en {len(plan.tramos)} escenarios" + ("" if voz else "; falta la voz en fuentes/voz/")
               + ("; ya puedes lanzar hacer.py de fondo" if voz else ""))
-        print("  descripcion.txt ya dice de dónde sale la historia" + (": es ficción, y el video lo dice al abrir y al cerrar" if datos["origen"] == "ficcion" else ""))
+        print("  descripcion.txt ya dice de dónde sale la historia" + (": es ficción, y en el video no se dice; deja esa línea al publicar" if datos["origen"] == "ficcion" else ""))
         return
 
     ancho, alto = FORMATOS[formato]
@@ -185,7 +187,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
     total = duracion(voz)
     reloj.nota("voz", f"{total:.1f} s")
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = narracion.corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), None, texto_guion(proyecto))
     reloj.paso("escenas…")
     escenas = relato.con_tiempos(datos["escenas"], tiempos_de_escenas(relato.anclas(datos["escenas"]), segmentos, total), total)
     dichas = palabras_tiempo(segmentos, 0.0)
@@ -238,8 +240,7 @@ def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | 
     try:
         comprobar_disco(proyecto)
         dibujar(proyecto, mudo, "Reddit", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
-        ffmpeg("-i", str(mudo), "-i", str(publico / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
-               "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        pegar(mudo, publico / "sonido.wav", tmp)
         os.replace(tmp, final)
         mudo.unlink()
     finally:

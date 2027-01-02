@@ -2,10 +2,10 @@
   {
     "id": "video-explicativo",
     "title": "Video explicativo",
-    "description": "Un video que explica cualquier tema en el tiempo que necesite: un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y tu personaje (el perro salchicha, uno tuyo o ninguno). Letras, tarjetas y cierre elegidos para el tema, cada dato con su fuente y, si lo pides, una versión larga de 8 a 12 minutos con capítulos. Tú grabas la voz y el cierre lleva a donde quieras.",
+    "description": "Un video que explica cualquier tema en el tiempo que necesite: un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y tu personaje (el perro salchicha, uno tuyo o ninguno). Letras, tarjetas y cierre elegidos para el tema, cada dato con su fuente y, si lo pides, una versión larga de 8 a 12 minutos con capítulos. También trucos del huerto, la cocina y la casa que pasan a la vista: la semilla crece, la tierra se abre y se ve por qué funciona. Tú grabas la voz y el cierre lleva a donde quieras.",
     "en": {
       "title": "Explainer video",
-      "description": "A video that explains any topic in as much time as it needs: a single 3D world the camera travels through without cuts, word-by-word text, and your character (the dachshund, one of your own, or none). Lettering, cards and ending chosen for the topic, every fact with its source and, if you ask, a long version of 8 to 12 minutes with chapters. You record the voice, and the ending leads wherever you want.",
+      "description": "A video that explains any topic in as much time as it needs: a single 3D world the camera travels through without cuts, word-by-word text, and your character (the dachshund, one of your own, or none). Lettering, cards and ending chosen for the topic, every fact with its source and, if you ask, a long version of 8 to 12 minutes with chapters. Also garden, kitchen, and home tricks that happen before your eyes: the seed grows, the soil opens up, and you see why it works. You record the voice, and the ending leads wherever you want.",
       "etapas": {
         "Investigación": {
           "nombre": "Research"
@@ -48,7 +48,7 @@
     "etapas": [
       {
         "nombre": "Investigación",
-        "listo": "fuentes/investigacion.md",
+        "listo": "{fuentes/investigacion.md,hechos.json}",
         "fase": "idea"
       },
       {
@@ -914,10 +914,10 @@
   {
     "id": "historia-real",
     "title": "Historia real",
-    "description": "El ascenso y la caída de una empresa, una persona o un invento, contados como un documental: mapas, años, documentos, fotos de archivo y cifras, cada dato con su fuente. Largo para YouTube, con capítulos, o corto para redes.",
+    "description": "El ascenso y la caída de una empresa, una persona o un invento, contados como un documental: mapas, años, documentos, fotos de archivo y cifras, o dibujado como un cómic. Cada dato, con su fuente. Largo para YouTube, con capítulos, o corto para redes.",
     "en": {
       "title": "True story",
-      "description": "The rise and fall of a company, a person, or an invention, told as a documentary: maps, years, documents, archive photos, and figures, every fact with its source. Long for YouTube, with chapters, or short for social media.",
+      "description": "The rise and fall of a company, a person, or an invention, told as a documentary: maps, years, documents, archive photos, and figures, or drawn as a comic book. Every fact comes with its source. Long for YouTube, with chapters, or short for social media.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -968,6 +968,7 @@
       {
         "nombre": "Momentos",
         "listo": "momentos.json",
+        "muestra": "{momentos.json,fuentes/dibujos/*.{jpg,jpeg,png,webp}}",
         "fase": "guion"
       },
       {
@@ -1218,10 +1219,10 @@
   {
     "id": "datos-animados",
     "title": "Datos animados",
-    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas, mapas y duelos. Cada número, con su fuente.",
+    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas, mapas y duelos, o una ciudad en 3D donde se cuenta cosa por cosa. Cada número, con su fuente.",
     "en": {
       "title": "Animated data",
-      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, maps, and head-to-heads. Every number comes with its source.",
+      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, maps, and head-to-heads, or a 3D city where you count thing by thing. Every number comes with its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -1384,10 +1385,10 @@
   {
     "id": "por-dentro",
     "title": "Por dentro",
-    "description": "Un objeto, una máquina o una parte del cuerpo se abre en 3D y enseña cómo funciona: separado en piezas, cortado y en marcha. Cada dato, con su fuente.",
+    "description": "Un objeto, una máquina o una parte del cuerpo se abre en 3D y enseña cómo funciona: separado en piezas, cortado y en marcha. También gigantes: por qué un puente se mueve, qué frena un ascensor o cómo aguanta un edificio un terremoto. Cada dato, con su fuente.",
     "en": {
       "title": "On the inside",
-      "description": "An object, a machine, or a part of the body opens up in 3D and shows how it works: taken apart, cut in half, and running. Every fact comes with its source.",
+      "description": "An object, a machine, or a part of the body opens up in 3D and shows how it works: taken apart, cut in half, and running. Giants too: why a bridge sways, what stops a falling elevator, or how a building survives an earthquake. Every fact comes with its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },

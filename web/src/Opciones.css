@@ -151,7 +151,7 @@
 .opcion-fila input:placeholder-shown { text-overflow: ellipsis; }
 .opcion-fila .ghost { flex-shrink: 0; }
 .opcion-fila > .una-linea { flex: 1 1 200px; }
-/* En el aviso del hilo nuevo, `.new-head p` pinta todo de gris: el error sigue en rojo. */
+/* En el aviso del hilo nuevo, `.estilo-ficha p` pinta todo de gris: el error sigue en rojo. */
 .panel .bad { color: var(--bad); }
 
 /* Un interruptor con su nombre a la izquierda: pulsar el nombre también lo cambia. */

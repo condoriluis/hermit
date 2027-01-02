@@ -66,7 +66,8 @@ export const es = {
   trabajaAgente: 'un agente trabaja en su carpeta',
   esperaPapelera: 'Espera a que termine de enviar los videos a la Papelera.',
   // server/youtube.ts: la ruta, y por qué no se puede reiniciar
-  archivoRoto: 'data/youtube.json no se pudo leer. Recupéralo antes de subir, para no repetir videos.',
+  archivoRoto:
+    'Tu lista de subidas a YouTube no se pudo leer. Pídele a Hermit en un chat que la recupere antes de subir, para no repetir videos.',
   soloHermit: 'La petición tiene que venir de Hermit.',
   noExiste: 'No existe esta función de YouTube.',
   peticionFallida: 'No se pudo completar la petición de YouTube.',

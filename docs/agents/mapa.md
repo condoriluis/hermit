@@ -107,6 +107,9 @@ Este es el mapa:
   juntas (`familiaDe`). Un elenco nuevo es otro archivo y otra línea en `cards.json`; `card`, solo si ya había una.
 - Lo que el estudio ve en vivo: `server/claude.ts` saca los borradores de lo que escribe el agente (Write y los heredocs
   de Bash), el WebSocket los lleva a `web/src/App.tsx` y `Etapas.tsx` los dibuja.
+- Un archivo de datos de una etapa (`momentos.json`, `datos.json`…) nunca se enseña crudo: `web/src/legible.ts` lo cuenta
+  como escenas, tablas y fichas con las palabras de `textos/legible`, y calla lo que no conoce. Una etapa nueva que enseñe
+  un `.json` pide su ejemplo en `legible-de-prueba.ts` (lo exige `legible.test.ts`).
 - El estudio de video (`web/src/Estudio.tsx`): toda card cuyas etapas tengan `fase` se ve igual, con las cinco fases
   arriba, la elegida al centro, la línea de tiempo abajo y el chat a la derecha. En la fase Video (`Editor.tsx`), el motor
   en vivo (`server/motor.ts`, ADR 0005) reproduce sin renderizar cualquier proyecto de Remotion y se rehace solo con cada

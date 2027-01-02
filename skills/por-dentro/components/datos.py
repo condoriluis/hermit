@@ -11,6 +11,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: hacer.py importa este
 from momentos import errores_mojibake, palabras_de  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 IDIOMAS = ("es-419", "en")
 FORMAS = ("prisma", "torno", "tubo", "cilindro", "esfera", "muelle", "rosca", "tornillo", "organo", "vasos", "valvula", "cuerdas", "grupo")
@@ -54,7 +55,7 @@ def es_numero(v) -> bool:
 
 def _json(raiz: Path, nombre: str, errores: list[str]) -> dict:
     try:
-        d = json.loads((raiz / nombre).read_text(encoding="utf-8-sig"))
+        d = con_punto(json.loads((raiz / nombre).read_text(encoding="utf-8-sig")))
     except OSError:
         errores.append("falta en la raíz del proyecto")
         return {}
@@ -112,7 +113,8 @@ def leer_objeto(raiz: Path) -> tuple[dict, list[str]]:
     return o, e
 
 
-def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
+def leer_hechos(raiz: Path, simplificado: bool = True) -> tuple[dict, list[str]]:
+    """`simplificado`: si hay que decir qué se le quitó al objeto. Un gigante no lo pide: lo que exagera se anota solo."""
     e: list[str] = []
     d = _json(raiz, "hechos.json", e)
     if not d:
@@ -135,8 +137,10 @@ def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
             e.append(f"{q}: está dos veces")
         hechos[h["id"]] = {**h, "fuente": [x for x in suyas if x in fuentes]}
     simple = d.get("simplificado")
-    if not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() and str(s.get("se_dice") or "").strip() for s in simple):
-        e.append("`simplificado` dice qué se simplificó y con qué palabras se le avisa a quien mira: [{\"que\": \"…\", \"se_dice\": \"…\"}]")
+    if simple is None and not simplificado:
+        simple = []
+    elif not isinstance(simple, list) or not simple or not all(isinstance(s, dict) and str(s.get("que") or "").strip() for s in simple):
+        e.append("`simplificado` dice qué se simplificó, para FUENTES.md: [{\"que\": \"…\"}]")
         simple = []
     if not hechos:
         e.append("sin `hechos`")

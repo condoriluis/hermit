@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -46,6 +47,7 @@ from comp import FPS  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 from momentos import (Reloj, anclar, busca, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion,  # noqa: E402
                       palabras_de, parar, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas)
 from narracion import corregir  # noqa: E402
@@ -65,7 +67,8 @@ MUSICAS = ("public/musica.mp3", "musica.mp3", "public/musica.wav")
 # Cómo se ve cada aspecto, para la portada con IA.
 MUNDO = {"noche": "a deep navy night background with a subtle dot grid, one glowing orange bar among grey-blue ones, bold grotesque lettering",
          "papel": "a pale sage paper background, one plum bar among soft grey ones, a thin rule, bold serif lettering",
-         "vivo": "a flat warm yellow background, one royal blue bar among darker yellow ones, chunky black lettering"}
+         "vivo": "a flat warm yellow background, one royal blue bar among darker yellow ones, chunky black lettering",
+         "mundo": "a bright 3D miniature of a {lugar} seen from above, with rows of identical everyday objects and a giant golden number standing among them, chunky cream lettering"}
 
 
 def quietos(tramos: list, guion: list[str]) -> list[str]:
@@ -101,7 +104,8 @@ def quietos(tramos: list, guion: list[str]) -> list[str]:
         if forma in ("cifra", "tarjeta") and s > 9:
             fuera.append(f"momento {k + 1} («{mo['palabra']}»): la {forma} se quedaría unos {s:.0f} s quieta. "
                          "Hasta 8: pon otra forma en medio")
-        elif s < 1.6 and "g" in mo and mo is not momentos[-1]:
+        # Una cifra nueva en el mismo letrero se lee de un golpe.
+        elif s < (0.6 if mo.get("cambio") else 1.6) and "g" in mo and mo is not momentos[-1]:
             fuera.append(f"momento {k + 1} («{mo['palabra']}»): dura unos {s:.1f} s y no da tiempo a leerlo: júntalo con el siguiente")
     return fuera
 
@@ -121,7 +125,7 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
     if formato not in FORMATOS:
         errores.append(f"formato «{formato}»: va \"vertical\" u \"horizontal\"")
         formato = "vertical"
-    paises = mapa.paises() if any(isinstance(m, dict) and m.get("forma") == "mapa" for m in doc.get("momentos") or []) else {}
+    paises = mapa.paises() if any(isinstance(m, dict) and m.get("forma") in ("mapa", "relieve") for m in doc.get("momentos") or []) else {}
     tramos, malos = montaje.preparar(doc, tabs, paises, formato == "vertical")
     errores += malos
     guion = texto_guion(raiz)
@@ -133,9 +137,44 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
     idioma = doc.get("idioma", "es-419")
     if idioma in director.FIJOS:
         textos = [("el guion", guion)] + montaje.textos_de(doc, tramos)
-        errores += cifras.errores_de(textos, tabs, doc.get("cuentas") or [], idioma)
+        errores += cifras.errores_de(textos, tabs, doc.get("cuentas") or [], idioma, montaje.contadas(tramos))
     parar(errores)
+    if doc.get("aspecto") == "mundo":
+        parar(sin_estorbos(raiz, de_ensayo(doc, tramos, paises, formato, guion.split()), [tr[0]["palabra"] for tr in tramos]))
     return doc, tramos, paises, formato
+
+
+ESTORBOS = {"cara": "el subtítulo pasa por la cara de alguien", "manos": "el subtítulo pasa por las manos de alguien",
+            "cifra": "el subtítulo tapa una cifra", "titulo": "el título tapa una cifra", "repetido": "dos planos seguidos son el mismo encuadre",
+            "largo": "el mismo encuadre se queda más de tres segundos"}
+
+
+def sin_estorbos(raiz: Path, edicion: dict, palabras: list[str]) -> list[str]:
+    """Lo que se encima en las escenas del mundo, medido con sus cámaras (`estorbos.mjs`). Sin los módulos del proyecto, nada."""
+    if not edicion.get("mundo") or not (raiz / "node_modules").exists():
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        cual = Path(tmp) / "edicion.json"
+        guardar_json(cual, {k: edicion[k] for k in ("mundo", "ancho", "alto", "duracion")})
+        r = subprocess.run(["node", str(SKILL / "scripts" / "estorbos.mjs"), str(cual)], cwd=raiz, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        print(f"· Aviso: no se pudo medir lo que se encima: {r.stderr.strip()[-300:]}")
+        return []
+    tomas = edicion["mundo"]["tomas"]
+    return [f"momento de «{palabras[e['toma']]}», plano {e['plano'] + 1} de {len(tomas[e['toma']]['planos'])}: {ESTORBOS[e['que']]}"
+            + (": acorta lo que se dice ahí, o nombra otra fila o enfócala con otro momento" if e["que"] in ("largo", "repetido") else
+               f" (por {e['cuanto']} px): acorta su título, o cambia su `gesto` o su `forma`")
+            for e in json.loads(r.stdout)]
+
+
+def de_ensayo(doc: dict, tramos: list, paises: dict, formato: str, guion: list[str]) -> dict:
+    """La edición como saldría con una voz de velocidad normal, para medirla antes de tenerla."""
+    palabras = [{"word": p, "start": i * POR_PALABRA, "end": (i + 0.9) * POR_PALABRA} for i, p in enumerate(guion)]
+    segmentos = [{"start": 0.0, "end": len(guion) * POR_PALABRA, "text": " ".join(guion), "words": palabras}]
+    total = len(guion) * POR_PALABRA + RESPIRO
+    momentos = [mo for tr in tramos for mo in tr]
+    escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
+    return director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), *FORMATOS[formato], total, paises)[0]
 
 
 def buscar_voz(raiz: Path) -> Path | None:
@@ -204,6 +243,11 @@ def dibujar(raiz: Path, salida: Path, composicion: str, *mas: str) -> None:
                     "--color-space=bt709", *mas], cwd=raiz, check=True)
 
 
+def calidad(edicion: dict) -> tuple[str, ...]:
+    """Las opciones de `render.cjs` de un video del mundo: la escena en 3D va repartida entre varios navegadores."""
+    return ("--navegadores=auto",) if edicion.get("mundo") else ()
+
+
 def portada(raiz: Path, doc: dict, edicion: dict, ia: Path | None) -> Path:
     """`portada.png` (y su portada.json): la que hizo la IA si llegó, la que dejó el usuario, o la del estilo con sus datos."""
     png, ficha = raiz / "portada.png", raiz / "portada.json"
@@ -218,13 +262,13 @@ def portada(raiz: Path, doc: dict, edicion: dict, ia: Path | None) -> Path:
         return png  # la puso el usuario, o el agente a mano: se queda
     else:
         tmp = raiz / "out" / "_portada.mp4"
-        dibujar(raiz, tmp, "Portada", "--crf=4")
+        dibujar(raiz, tmp, "Portada", "--crf=4", *(["--navegadores=1"] if edicion.get("mundo") else []))
         ffmpeg("-i", str(tmp), "-frames:v", "1", "-update", "1", str(png))
         tmp.unlink(missing_ok=True)
     aspecto = doc.get("aspecto", "noche")
     guardar_json(ficha, {"version": 1, "de": "datos-animados", "propuesto": edicion["portada"]["titulo"],
                          "fuente": f"public/assets/datos/fonts/{letras.ARCHIVO[letras.TITULAR[aspecto]]}",
-                         "color": {"noche": "#f1f5fb", "papel": "#1c2320", "vivo": "#16130a"}[aspecto]})
+                         "color": {"noche": "#f1f5fb", "papel": "#1c2320", "vivo": "#16130a", "mundo": "#fffaf0"}[aspecto]})
     if vertical:
         subprocess.run(["node", str(BASE / "portada.mjs"), str(raiz / "out" / f"{nombre_de(raiz)}.mp4"), str(png)], check=True)
     return png
@@ -277,18 +321,21 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     if not voz:
         sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
     aspecto = doc.get("aspecto", "noche")
-    ia = pedir_portada(raiz, con, doc["portada_titulo"], f"flat data-visualization poster, {MUNDO[aspecto]}",
+    ia = pedir_portada(raiz, con, doc["portada_titulo"], ("" if aspecto == "mundo" else "flat data-visualization poster, ")
+                       + MUNDO[aspecto].replace("{lugar}", {"puerto": "harbor town", "ciudad": "city avenue", "campo": "countryside"}.get(doc.get("lugar"), "")),
                        tramos[0][0]["titulo"] or tramos[0][0].get("texto", ""), horizontal=ancho > alto,
                        idioma=doc.get("idioma", "es-419"))
     total = duracion(voz) + RESPIRO
     reloj.paso("transcripción…")
-    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), doc.get("corrige"), texto_guion(raiz), doc.get("idioma", "es-419"))
 
     reloj.paso("montaje…")
     momentos = [mo for tr in tramos for mo in tr]
     escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
     edicion, golpes = director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), ancho, alto, total, paises,
                                          pie="datos.pie" in (raiz / "src" / "Datos.tsx").read_text(encoding="utf-8"))
+    for aviso in sin_estorbos(raiz, edicion, [tr[0]["palabra"] for tr in tramos]):
+        print(f"  aviso: {aviso}")
     for e, mo in zip(escenas, momentos):
         if mo["g"]["forma"] in ("cifra", "tarjeta") and e["t1"] - e["t0"] > 10:
             print(f"  aviso: «{mo['palabra']}» se queda {e['t1'] - e['t0']:.0f} s en pantalla: otra forma en medio la haría más viva")
@@ -302,9 +349,8 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     reloj.paso("render…")
     comprobar_disco(raiz)
     mudo, final = out / f"_{nombre_de(raiz)}-video.mp4", out / f"{nombre_de(raiz)}.mp4"
-    dibujar(raiz, mudo, "Datos", "--concurrency=66%", "--crf=18", "--x264-preset=veryfast")
-    ffmpeg("-i", str(mudo), "-i", str(sonido), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-           "-ar", "48000", "-movflags", "+faststart", str(final))
+    dibujar(raiz, mudo, "Datos", *(calidad(edicion) or ("--concurrency=66%",)), "--crf=18", "--x264-preset=veryfast")
+    pegar(mudo, sonido, final)
     mudo.unlink()
 
     reloj.paso("portada…")

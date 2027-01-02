@@ -59,8 +59,8 @@ export function python(programa: string, ...args: string[]) {
   return JSON.parse(salida.trim().split(/\r?\n/).at(-1) ?? 'null')
 }
 
-/** Uno de los dos videos en una carpeta, sin tono ni dibujos. */
-export function video(cual: Cual) {
+/** Uno de los videos de prueba en una carpeta, sin tono ni dibujos. */
+export function video(cual: Cual | `gigantes/${string}`) {
   const casa = mkdtempSync(join(tmpdir(), 'hermit-dentro-'))
   const dir = join(casa, 'dentro-prueba')
   mkdirSync(dir)

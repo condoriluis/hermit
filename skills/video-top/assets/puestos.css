@@ -34,7 +34,6 @@
 .pst-medida { line-height: 1.1; }
 .pst-rotulo { line-height: 1.08; }
 .pst-antetitulo, .pst-fuente { opacity: 0.86; }
-.pst-ilustra { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 14px; }
 .pst-centro { text-align: center; }
 
 /* ---- el suelo -------------------------------------------------------------- */

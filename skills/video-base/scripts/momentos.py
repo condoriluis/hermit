@@ -19,7 +19,9 @@ import unicodedata
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import cancelar  # noqa: E402
 from disco import guardar_json  # noqa: E402
+from numeros import con_punto, unidades  # noqa: E402
 
 
 def normal(s: str) -> str:
@@ -82,7 +84,8 @@ def errores_mojibake(datos, de: str = "momentos.json") -> list[str]:
 
 
 def busca(lista: list[str], frase: str, vez: int = 1, desde: int = 0) -> int:
-    """Dónde empieza `frase` (la vez `vez`, contando desde `desde`) en la lista de palabras ya normalizadas, o -1."""
+    """Dónde empieza `frase` (la vez `vez`, contando desde `desde`) en la lista de palabras ya normalizadas, o -1. Una cifra
+    se encuentra también si en un lado va con letras y en el otro con números («74» y «setenta y cuatro»)."""
     b = palabras_de(frase)
     if not b:
         return -1
@@ -92,6 +95,29 @@ def busca(lista: list[str], frase: str, vez: int = 1, desde: int = 0) -> int:
             vistas += 1
             if vistas == vez:
                 return i
+    return _busca_cifra(lista[desde:], frase, vez, desde)
+
+
+def _busca_cifra(lista: list[str], frase: str, vez: int, desde: int) -> int:
+    # Ya normalizado, «4.5» es «45» y «25,000» es «25000»: la cifra con letras se compara por sus dígitos. Un millón va aparte,
+    # que «4.5 millones» es «45 millones».
+    def clave(q):
+        if not isinstance(q, tuple):
+            return q
+        escala = 10**6 if q[1] >= 10**6 else 1
+        return re.sub(r"\D", "", f"{q[1] / escala:.10g}"), escala, q[2]
+
+    for idioma in ("es-419", "en"):
+        b = [clave(q) for *_, q in unidades(frase.split(), idioma) if q]
+        if not any(isinstance(q, tuple) for q in b):
+            continue
+        van = [(i, clave(q)) for i, _, q in unidades(lista, idioma) if q]
+        vistas = 0
+        for k in range(len(van) - len(b) + 1):
+            if [q for _, q in van[k:k + len(b)]] == b:
+                vistas += 1
+                if vistas == vez:
+                    return desde + van[k][0]
     return -1
 
 
@@ -124,12 +150,13 @@ def anclar(momentos: list[dict], dichas: list[str], donde: str) -> tuple[list[in
 
 
 def leer(raiz: Path, nombre: str = "momentos.json") -> dict:
-    """momentos.json de la raíz del proyecto; si no está o no es JSON, para diciendo qué pasa."""
+    """momentos.json de la raíz del proyecto; si no está o no es JSON, para diciendo qué pasa. Sus decimales, con punto:
+    es lo que se ve en la pantalla."""
     archivo = raiz / nombre
     if not archivo.exists():
         sys.exit(f"✗ Falta {nombre} en la raíz del proyecto ({raiz}).")
     try:
-        return json.loads(archivo.read_text(encoding="utf-8"))
+        return con_punto(json.loads(archivo.read_text(encoding="utf-8")))
     except json.JSONDecodeError as e:
         sys.exit(f"✗ {nombre} no es JSON: {e}")
 
@@ -260,6 +287,7 @@ class Reloj:
 
     def __init__(self, raiz: Path):
         self.raiz, self.inicio, self.pasos, self.video = raiz, time.time(), [], None
+        cancelar.proyecto(raiz)
         atexit.register(self._cerrar)
 
     def paso(self, texto: str) -> None:
@@ -345,6 +373,23 @@ def texto_guion(raiz: Path) -> str:
             continue
         lineas.append(s)
     return " ".join(lineas)
+
+
+def palabras_tiempo(segmentos: list[dict], offset: float) -> list[tuple[float, float, str]]:
+    """Cada palabra con su tiempo: dentro del segmento se reparte por lo largo de cada una."""
+    salida = []
+    for s in segmentos:
+        palabras = [p for p in re.findall(r"\S+", s.get("text", "")) if p.strip()]
+        if not palabras:
+            continue
+        peso = [len(re.sub(r"[^\wáéíóúñü]", "", p.lower())) or 1 for p in palabras]
+        total = sum(peso)
+        t = s["start"] + offset
+        for p, w in zip(palabras, peso):
+            fin = t + (s["end"] - s["start"]) * w / total
+            salida.append((t, fin, p))
+            t = fin
+    return salida
 
 
 def segmentos_de(voz: Path, cache: Path, transcribir, reloj: Reloj | None = None) -> list[dict]:

@@ -7,7 +7,7 @@ import { type Cual, cambiar, conJson, leer, revisa, video } from './pruebas-por-
 
 /*
  * Lo que `hacer.py --revisa` no deja pasar en «Por dentro» (issue 704): datos sin fuente, cifras que no están en los hechos,
- * simplificaciones que no se avisan, consejos de salud, cuadros quietos y tratamientos que no enseñan nada.
+ * simplificaciones sin anotar, consejos de salud, cuadros quietos y tratamientos que no enseñan nada.
  */
 
 test('por dentro: los dos videos de prueba pasan la revisión, en los dos formatos', () => {
@@ -18,6 +18,18 @@ test('por dentro: los dos videos de prueba pasan la revisión, en los dos format
     } finally {
       v.borrar()
     }
+  }
+})
+
+test('por dentro: lo simplificado va a FUENTES.md y no hace falta avisarlo en el video', () => {
+  const v = video('candado')
+  try {
+    cambiar(v.dir, 'guion.md', 'Este modelo está simplificado, pero el truco', 'Este modelo es bonito, y el truco')
+    // Uno de antes, con las palabras con que lo avisaba.
+    conJson(v.dir, 'hechos.json', (x) => (x.simplificado[0].se_dice = 'este modelo está simplificado'))
+    assert.equal(revisa(v.dir, 'vertical').dice, '')
+  } finally {
+    v.borrar()
   }
 })
 
@@ -73,12 +85,6 @@ const RECHAZA: [string, Cual, (dir: string) => void, RegExp][] = [
     'candado',
     (d) => conJson(d, 'hechos.json', (x) => delete x.simplificado),
     /`simplificado` dice qué se simplificó/
-  ],
-  [
-    'una simplificación que el video no avisa',
-    'candado',
-    (d) => cambiar(d, 'guion.md', 'Este modelo está simplificado, pero el truco', 'Este modelo es bonito, y el truco'),
-    /el video no lo dice: «este modelo está simplificado»/
   ],
   [
     'un consejo en un video de salud',

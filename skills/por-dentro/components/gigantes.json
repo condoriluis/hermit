@@ -1,0 +1,117 @@
+{
+ "formas": {
+  "gancho": {"es": "Lo que asusta", "en": "The scary part"},
+  "entero": {"es": "El gigante entero", "en": "The whole giant"},
+  "regla": {"es": "Cuánto mide de verdad", "en": "Its real size"},
+  "carga": {"es": "El camino de la fuerza", "en": "Where the force goes"},
+  "corte": {"es": "Cortado", "en": "Cut open"},
+  "analogia": {"es": "Como algo de todos los días", "en": "Like something you know"},
+  "falla": {"es": "Si fuera al revés", "en": "If it were the other way"},
+  "detalle": {"es": "Un detalle de cerca", "en": "A close-up detail"},
+  "pregunta": {"es": "La pregunta", "en": "The question"}
+ },
+ "gigantes": {
+  "puente": {
+   "nombre": {"es": "Puente colgante", "en": "Suspension bridge"}, "color": "#dd4327", "mide": [3, 12], "valor": 8.4, "portada": {"vista": "autos", "t": 1.0},
+   "formas": {
+    "gancho": ["autos", "cara", "volante"],
+    "entero": ["entero", "calma"],
+    "regla": ["regla", "medida"],
+    "carga": ["hueco", "tirante", "cable", "torre", "roca"],
+    "corte": ["corte", "roca"],
+    "analogia": ["hamaca"],
+    "falla": ["palma", "quiebra", "torsion", "caida"],
+    "detalle": ["armadura", "junta", "dientes", "tirante"],
+    "pregunta": ["despedida", "calma"]
+   },
+   "vistas": {
+    "autos": {"nombre": {"es": "Atrapados en un auto", "en": "Stuck in a car"}, "dura": 2.6, "exagera": true, "ambiente": ["viento", 0.24], "golpes": [[0.05, "cruje", 0.16]]},
+    "cara": {"nombre": {"es": "La cara de quien va al lado", "en": "The passenger's face"}, "dura": 2, "exagera": true, "ambiente": ["viento", 0.2]},
+    "volante": {"nombre": {"es": "Desde los ojos de quien maneja", "en": "Through the driver's eyes"}, "dura": 2, "exagera": true, "ambiente": ["viento", 0.22], "golpes": [[0.1, "cruje", 0.14]]},
+    "entero": {"nombre": {"es": "El puente entero, desde el aire", "en": "The whole bridge from the air"}, "dura": 2.8, "exagera": true, "ambiente": ["viento", 0.16], "golpes": [[0, "retumba", 0.12]]},
+    "calma": {"nombre": {"es": "El puente al atardecer", "en": "The bridge at sunset"}, "dura": 2.6, "exagera": true, "ambiente": ["viento", 0.1], "como": "entero"},
+    "regla": {"nombre": {"es": "La regla, desde arriba", "en": "The ruler, from above"}, "dura": 3, "ambiente": ["viento", 0.14], "golpes": [[0.3, "cruje", 0.14], [1.4, "metal", 0.1]], "minimo": 1.8},
+    "medida": {"nombre": {"es": "La misma medida con autos", "en": "The same length in cars"}, "dura": 2.6, "ambiente": ["viento", 0.08], "golpes": [[0.28, "golpe", 0.14], [0.54, "golpe", 0.12]], "minimo": 1.3},
+    "hueco": {"nombre": {"es": "El hueco entre la torre y el camino", "en": "The gap between tower and road"}, "dura": 2.4, "ambiente": ["viento", 0.1]},
+    "tirante": {"nombre": {"es": "Un tirante, con sus hilos", "en": "A hanger and its strands"}, "dura": 2.4, "ambiente": ["viento", 0.08], "golpes": [[0.1, "zumba", 0.12]]},
+    "cable": {"nombre": {"es": "Por el cable, hacia la torre", "en": "Along the cable to the tower"}, "dura": 2.4, "ambiente": ["viento", 0.1], "golpes": [[0.05, "zumba", 0.12]]},
+    "torre": {"nombre": {"es": "La torre, de arriba abajo", "en": "Down the tower"}, "dura": 2.2, "ambiente": ["viento", 0.08], "golpes": [[0.05, "zumba", 0.13], [1.5, "retumba", 0.1]]},
+    "roca": {"nombre": {"es": "El suelo, cortado", "en": "The ground, cut open"}, "dura": 2.8, "golpes": [[0.05, "retumba", 0.14], [0.3, "zumba", 0.1]]},
+    "hamaca": {"nombre": {"es": "Una hamaca con el mismo vaivén", "en": "A hammock with the same sway"}, "dura": 2.6, "exagera": true, "ambiente": ["viento", 0.07]},
+    "corte": {"nombre": {"es": "El camino cortado, en la tormenta", "en": "The road cut open in a storm"}, "dura": 2.8, "exagera": true, "ambiente": ["tormenta", 0.2], "golpes": [[0.1, "cruje", 0.16], [0.9, "trueno", 0.16]]},
+    "palma": {"nombre": {"es": "El árbol seco y la palma", "en": "The dry tree and the palm"}, "dura": 1.8, "exagera": true, "ambiente": ["tormenta", 0.22]},
+    "quiebra": {"nombre": {"es": "Lo rígido se quiebra", "en": "The stiff one snaps"}, "dura": 1.8, "exagera": true, "ambiente": ["tormenta", 0.2], "golpes": [[0.22, "crac", 0.26]], "minimo": 1.1},
+    "torsion": {"nombre": {"es": "El puente de 1940 se tuerce", "en": "The 1940 bridge twists"}, "dura": 2.8, "pelicula": true, "ambiente": ["tormenta", 0.14], "golpes": [[0.1, "cruje", 0.2], [1.3, "cruje", 0.16]], "minimo": 1.6},
+    "caida": {"nombre": {"es": "El puente de 1940 se cae", "en": "The 1940 bridge falls"}, "dura": 1.9, "pelicula": true, "ambiente": ["tormenta", 0.12], "golpes": [[0.1, "derrumbe", 0.24]], "minimo": 1.2},
+    "armadura": {"nombre": {"es": "La armadura, por debajo", "en": "The truss from below"}, "dura": 2.7, "ambiente": ["viento", 0.08], "golpes": [[0.1, "zumba", 0.12]]},
+    "junta": {"nombre": {"es": "La rueda sobre la junta", "en": "The wheel over the joint"}, "dura": 2, "golpes": [[0.3, "tac", 0.24], [1.05, "tac", 0.24]]},
+    "dientes": {"nombre": {"es": "Los dientes de acero", "en": "The steel teeth"}, "dura": 3, "minimo": 2.2,
+     "estados": {"calor": {"dice": ["calor", "calienta", "heat", "hot", "warm"], "golpes": [[0.05, "desliza", 0.12]]}, "frio": {"dice": ["frio", "enfria", "cold", "cools"], "golpes": [[0.05, "desliza", 0.12]]}}},
+    "despedida": {"nombre": {"es": "Los mismos, ya más tranquilos", "en": "The same people, calmer now"}, "dura": 2.4, "exagera": true, "ambiente": ["viento", 0.14], "como": "autos"}
+   }
+  },
+  "ascensor": {
+   "nombre": {"es": "Ascensor", "en": "Elevator"}, "color": "#d8402c", "mide": [0.008, 0.03], "valor": 0.013, "portada": {"vista": "caida", "t": 1.1},
+   "formas": {
+    "gancho": ["caida", "revienta", "fondo"],
+    "entero": ["edificio", "noche"],
+    "regla": ["regla"],
+    "carga": ["contrapeso", "polea", "sogas", "una"],
+    "corte": ["cunas", "fondo"],
+    "analogia": ["puerta"],
+    "falla": ["vacio", "choque"],
+    "detalle": ["vigilante", "cunas", "revienta", "una"],
+    "pregunta": ["duda", "llegada", "noche"]
+   },
+   "vistas": {
+    "caida": {"nombre": {"es": "La cabina se queda sin cables", "en": "The car loses its cables"}, "dura": 2.6, "ambiente": ["hueco", 0.1], "golpes": [[0.42, "latigazo", 0.24], [0.72, "freno", 0.26]], "minimo": 1.5},
+    "revienta": {"nombre": {"es": "Un cable revienta", "en": "A cable snaps"}, "dura": 1.9, "ambiente": ["hueco", 0.1], "golpes": [[0.12, "cruje", 0.14], [0.55, "latigazo", 0.26]], "minimo": 1.1},
+    "fondo": {"nombre": {"es": "Desde el fondo del hueco", "en": "From the bottom of the shaft"}, "dura": 2.2, "ambiente": ["hueco", 0.12], "golpes": [[0.25, "silba", 0.14], [0.6, "freno", 0.24]], "minimo": 1.1},
+    "edificio": {"nombre": {"es": "El edificio, cortado", "en": "The building, cut open"}, "dura": 2.8, "ambiente": ["ciudad", 0.09], "golpes": [[0, "retumba", 0.1]]},
+    "noche": {"nombre": {"es": "El edificio de noche", "en": "The building at night"}, "dura": 3, "ambiente": ["ciudad", 0.08], "como": "edificio"},
+    "regla": {"nombre": {"es": "El grueso de un cable, con su regla", "en": "How thick a cable is, with its ruler"}, "dura": 3, "ambiente": ["hueco", 0.1], "golpes": [[0.45, "metal", 0.1], [1.2, "tac", 0.14]], "minimo": 1.8},
+    "contrapeso": {"nombre": {"es": "La cabina y su contrapeso", "en": "The car and its counterweight"}, "dura": 2.6, "ambiente": ["motor", 0.1]},
+    "polea": {"nombre": {"es": "La polea de arriba", "en": "The pulley at the top"}, "dura": 2.4, "ambiente": ["motor", 0.14]},
+    "sogas": {"nombre": {"es": "Seis cables, y basta uno", "en": "Six cables, and one is enough"}, "dura": 2.4, "ambiente": ["motor", 0.08], "golpes": [[0, "metal", 0.1], [0.3, "metal", 0.1], [0.6, "metal", 0.1], [0.9, "metal", 0.1], [1.2, "metal", 0.1], [1.5, "metal", 0.1]]},
+    "una": {"nombre": {"es": "Cinco cables se sueltan y uno aguanta", "en": "Five cables let go and one holds"}, "dura": 2.8, "ambiente": ["hueco", 0.1], "golpes": [[0.3, "latigazo", 0.2], [1.2, "metal", 0.14]], "minimo": 1.8},
+    "cunas": {"nombre": {"es": "Las cuñas muerden el riel", "en": "The wedges bite the rail"}, "dura": 2.8, "ambiente": ["hueco", 0.08], "golpes": [[0.1, "silba", 0.12], [0.46, "freno", 0.28]], "minimo": 1.4},
+    "puerta": {"nombre": {"es": "Una puerta con su cuña", "en": "A door and its wedge"}, "dura": 2.6, "golpes": [[0.05, "cruje", 0.1], [0.42, "tac", 0.22]]},
+    "vacio": {"nombre": {"es": "Vacía y sin freno", "en": "Empty and with no brake"}, "dura": 1.8, "ambiente": ["hueco", 0.12], "golpes": [[0.05, "silba", 0.2]], "como": "fondo"},
+    "choque": {"nombre": {"es": "El golpe contra el fondo", "en": "The crash at the bottom"}, "dura": 2, "golpes": [[0.26, "derrumbe", 0.28], [0.27, "golpe", 0.26]], "minimo": 1.1},
+    "vigilante": {"nombre": {"es": "La rueda que vigila la velocidad", "en": "The wheel that watches the speed"}, "dura": 2.6, "golpes": [[0.1, "gira", 0.14], [1.15, "freno", 0.2]], "minimo": 1.7},
+    "llegada": {"nombre": {"es": "Las puertas se abren", "en": "The doors open"}, "dura": 2.8, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6, "como": "duda"},
+    "duda": {"nombre": {"es": "¿Ascensor o escalera?", "en": "Elevator or stairs?"}, "dura": 3, "golpes": [[0.05, "timbre", 0.16], [0.15, "desliza", 0.12]], "minimo": 1.6}
+   }
+  },
+  "edificio": {
+   "nombre": {"es": "Edificio en un terremoto", "en": "Building in an earthquake"}, "color": "#dd4327", "mide": [0.2, 1.5], "valor": 0.6, "portada": {"vista": "calle", "t": 1.2},
+   "formas": {
+    "gancho": ["oficina", "calle", "avenida"],
+    "entero": ["avenida", "calma"],
+    "regla": ["foso", "zapatos"],
+    "carga": ["ondas", "pisos"],
+    "corte": ["aisladores", "ondas"],
+    "analogia": ["patineta"],
+    "falla": ["grietas", "derrumbe"],
+    "detalle": ["capas", "pendulo"],
+    "pregunta": ["calma", "avenida"]
+   },
+   "vistas": {
+    "oficina": {"nombre": {"es": "En un piso alto", "en": "On a high floor"}, "dura": 2.6, "exagera": true, "ambiente": ["temblor", 0.22], "golpes": [[0.1, "cruje", 0.14], [0.8, "traqueteo", 0.14]]},
+    "calle": {"nombre": {"es": "Desde la calle", "en": "From the street"}, "dura": 2.6, "exagera": true, "ambiente": ["temblor", 0.22], "golpes": [[0.2, "cruje", 0.14]]},
+    "avenida": {"nombre": {"es": "La torre entre la ciudad", "en": "The tower over the city"}, "dura": 2.7, "exagera": true, "ambiente": ["temblor", 0.18]},
+    "foso": {"nombre": {"es": "La regla en la junta", "en": "The ruler at the gap"}, "dura": 3, "ambiente": ["temblor", 0.1], "golpes": [[0.45, "desliza", 0.16], [1.3, "metal", 0.08]], "minimo": 1.8},
+    "zapatos": {"nombre": {"es": "La junta, medida a zapatos", "en": "The gap, measured in shoes"}, "dura": 2.6, "golpes": [[0.32, "tac", 0.16], [0.77, "tac", 0.16]], "minimo": 1.4},
+    "ondas": {"nombre": {"es": "La sacudida sube por la tierra", "en": "The shaking climbs through the ground"}, "dura": 2.7, "exagera": true, "ambiente": ["temblor", 0.26], "golpes": [[0.1, "retumba", 0.16]]},
+    "pisos": {"nombre": {"es": "El esqueleto, piso por piso", "en": "The frame, floor by floor"}, "dura": 2.4, "exagera": true, "ambiente": ["temblor", 0.16], "golpes": [[0.05, "zumba", 0.13]]},
+    "aisladores": {"nombre": {"es": "El suelo se mueve y el edificio no", "en": "The ground moves, the building doesn't"}, "dura": 2.8, "exagera": true, "ambiente": ["temblor", 0.22], "golpes": [[0.1, "desliza", 0.1]], "minimo": 1.4},
+    "patineta": {"nombre": {"es": "Como ir en patineta", "en": "Like riding a skateboard"}, "dura": 2.7, "exagera": true, "golpes": [[0.05, "gira", 0.12], [0.9, "gira", 0.1]]},
+    "grietas": {"nombre": {"es": "El de ladrillo se raja", "en": "The brick one cracks"}, "dura": 2, "exagera": true, "ambiente": ["temblor", 0.2], "golpes": [[0.1, "crac", 0.22], [0.6, "crac", 0.16]]},
+    "derrumbe": {"nombre": {"es": "El de ladrillo se cae", "en": "The brick one falls"}, "dura": 2.2, "exagera": true, "ambiente": ["temblor", 0.14], "golpes": [[0.2, "derrumbe", 0.28]], "minimo": 1.4},
+    "capas": {"nombre": {"es": "Un aislador por dentro", "en": "Inside an isolator"}, "dura": 2.7, "ambiente": ["temblor", 0.1], "golpes": [[0.1, "estira", 0.14], [1, "estira", 0.12]], "minimo": 1.3},
+    "pendulo": {"nombre": {"es": "La bola que frena el vaivén", "en": "The ball that slows the sway"}, "dura": 2.8, "exagera": true, "ambiente": ["viento", 0.08], "golpes": [[0.1, "cruje", 0.1]], "minimo": 1.3},
+    "calma": {"nombre": {"es": "Sigue de pie", "en": "Still standing"}, "dura": 2.8, "exagera": true, "ambiente": ["ciudad", 0.1], "como": "calle"}
+   }
+  }
+ }
+}

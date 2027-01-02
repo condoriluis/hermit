@@ -1,6 +1,6 @@
 ---
 name: datos-animados
-description: Hace un video de datos animados, vertical (TikTok, Reels, Shorts) u horizontal (YouTube): una cifra que sorprende contada con gráficas que se mueven (barras que se adelantan con los años, tamaños a escala, líneas con sus hechos, mapas por valor, dos contendientes cara a cara, un total partido), voz y subtítulos. Cada número sale de una tabla con su fuente. Úsala cuando pidan comparar países, ciudades, precios o marcas, ver cómo cambió algo con los años, un ranking animado o un video de estadísticas.
+description: Hace un video de datos animados, vertical (TikTok, Reels, Shorts) u horizontal (YouTube): una cifra que sorprende contada con gráficas que se mueven (barras que se adelantan con los años, tamaños a escala, líneas con sus hechos, mapas por valor, dos contendientes cara a cara, un total partido) o con cosas que se cuentan en un lugar en 3D (autos, casas, focos, gente), voz y subtítulos. Cada número sale de una tabla con su fuente. Úsala cuando pidan comparar países, ciudades, precios o marcas, ver cómo cambió algo con los años, un ranking animado o un video de estadísticas.
 ---
 
 # Datos animados
@@ -55,7 +55,7 @@ formas distintas** por video, y que la segunda responda a lo que la primera deja
 
 ## El aspecto
 
-Uno por video, por el tema (`aspecto` en `momentos.json`). Los tres se distinguen también sin ver bien los colores.
+Uno por video, por el tema (`aspecto` en `momentos.json`). Los tres primeros se distinguen también sin ver bien los colores.
 `--revisa` avisa si repites el aspecto, el orden de las formas o el arranque de uno de los últimos: cámbialo. Si el usuario
 pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true` en `momentos.json` y del aspecto no avisa.
 
@@ -64,6 +64,11 @@ pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true
 | `noche` | Azul de noche con una trama de puntos, naranja y azul | Tecnología, energía, ciudades, dinero, espacio |
 | `papel` | Papel claro, títulos con serifa, ciruela y azul | Historia, salud, sociedad, educación, ambiente |
 | `vivo` | Amarillo con letra gruesa, azul y rojo | Comida, deporte, cultura, curiosidades |
+| `mundo` | Una ciudad, un puerto o un campo en 3D, con tantas cosas como dice la cifra | Ciudades, tráfico, dinero, casa, energía, tecnología |
+
+**`mundo` es el recomendado para un reel de esos temas**: lee [`MUNDO.md`](MUNDO.md), que tiene sus formas.
+En él, **nunca dos tomas seguidas con la misma composición**. Lo del pie, abajo, es
+de los otros tres.
 
 Los subtítulos van en el pie, una franja lisa que está en todo el video y que nada cruza; en su borde avanza lo que va del
 video. En vertical el pie es lo que tapan las redes (de 1440 px hacia abajo) y el renglón del subtítulo: el resto, desde 220,

@@ -29,7 +29,7 @@ nunca «aquí vemos».
 - **Primero los hechos.** `mapa.json` se escribe antes que el guion, con la página de cada fuente abierta: nunca de memoria.
   Cada lugar, territorio, ruta, flujo, frente y hecho lleva su `fuente`. `--revisa` no deja
   pasar una cifra, un mes ni una cita entre comillas que no estén ahí.
-- **Las fronteras de otro tiempo son aproximadas** y el estilo lo dice en pantalla. Compara la que uses con otra fuente. La que
+- **Las fronteras de otro tiempo son aproximadas** y `FUENTES.md` lo dice. Compara la que uses con otra fuente. La que
   dibujas tú (`forma`) sale de un mapa publicado que citas, nunca a ojo.
 - **Una zona en disputa se cuenta como disputada.** Con las fronteras de hoy sale rayada y con su nombre. La voz dice quién la
   reclama y quién la controla, sin dar la razón a nadie. La lista no está completa ([`LEEME.md`](assets/fronteras/LEEME.md)):

@@ -100,8 +100,7 @@ export const en: Textos<typeof es> = {
   vozFallo: (porque) => `Voice: ${porque} (4 attempts; if it’s AI Studio’s daily quota, it will work tomorrow)`,
   escenaSinLinea: (escena, linea, tiene) => `${escena}: there’s no line ${linea} (it has ${tiene}).`,
   escenaSinClip: (escena, clip) => `${escena}: ${clip} is missing.`,
-  personajeSinVoz: (escena, quien, hay) =>
-    `${escena}: “${quien}” has no voice in voces/personajes.json (available: ${hay}).`,
+  personajeSinVoz: (escena, quien, hay) => `${escena}: “${quien}” has no voice chosen (these do: ${hay}).`,
 
   hiloEditando: 'The thread is editing the video right now.',
   nadaQueTranscribir: 'I found no video or clips to transcribe.',
@@ -150,6 +149,7 @@ export const en: Textos<typeof es> = {
     glitch: 'Glitch',
     cierres: 'Endings and achievements',
     objetos: 'Objects',
+    ambientes: 'Ambience',
     otros: 'Other'
   },
   sonidos: {
@@ -206,7 +206,29 @@ export const en: Textos<typeof es> = {
     pagina_pasar: 'Page turn',
     corte: 'Metal cut',
     moneda: 'Coin',
-    latido: 'Heartbeat'
+    latido: 'Heartbeat',
+    retumba: 'Rumble',
+    tac: 'Knock',
+    trueno: 'Thunder',
+    derrumbe: 'Collapse',
+    silba: 'Air whistle',
+    crac: 'Snap',
+    cruje: 'Creak',
+    metal: 'Metal',
+    latigazo: 'Whip crack',
+    freno: 'Brake',
+    zumba: 'Hum',
+    gira: 'Spin',
+    desliza: 'Rub',
+    estira: 'Rubber stretch',
+    traqueteo: 'Rattle',
+    timbre: 'Chime',
+    viento: 'Wind',
+    tormenta: 'Storm',
+    hueco: 'Air in a shaft',
+    ciudad: 'City',
+    motor: 'Engine',
+    temblor: 'Tremor'
   },
   pistaNoVale: 'Upload a real audio file (.mp3, .wav, .m4a, .ogg, .aac, or .flac) under 100 MB.',
 

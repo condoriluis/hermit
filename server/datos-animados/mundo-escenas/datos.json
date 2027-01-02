@@ -1,0 +1,94 @@
+{
+  "tablas": {
+    "quema": {
+      "titulo": "Luz que sale de quemar",
+      "unidad": "% de la electricidad",
+      "despues": " %",
+      "filas": [
+        {
+          "id": "MX",
+          "nombre": "México",
+          "valor": 74
+        },
+        {
+          "id": "AR",
+          "nombre": "Argentina",
+          "valor": 58
+        },
+        {
+          "id": "CL",
+          "nombre": "Chile",
+          "valor": 34
+        },
+        {
+          "id": "CO",
+          "nombre": "Colombia",
+          "valor": 23
+        },
+        {
+          "id": "UY",
+          "nombre": "Uruguay",
+          "valor": 2
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "mezcla": {
+      "titulo": "De dónde sale la luz",
+      "unidad": "% de la electricidad",
+      "despues": " %",
+      "filas": [
+        {
+          "id": "gas",
+          "nombre": "Gas y carbón",
+          "valor": 65
+        },
+        {
+          "id": "rio",
+          "nombre": "Ríos",
+          "valor": 8
+        },
+        {
+          "id": "viento",
+          "nombre": "Viento",
+          "valor": 6
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    },
+    "casa": {
+      "titulo": "Lo que gasta una casa",
+      "unidad": "% del recibo",
+      "despues": " %",
+      "filas": [
+        {
+          "id": "clima",
+          "nombre": "Clima",
+          "valor": 46
+        },
+        {
+          "id": "agua",
+          "nombre": "Agua caliente",
+          "valor": 27
+        },
+        {
+          "id": "cocina",
+          "nombre": "Cocina",
+          "valor": 21
+        },
+        {
+          "id": "tele",
+          "nombre": "Tele",
+          "valor": 6
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2026",
+      "inventado": true
+    }
+  }
+}

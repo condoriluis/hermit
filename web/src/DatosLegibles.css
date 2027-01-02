@@ -1,0 +1,62 @@
+/* Los datos de una etapa contados como escenas, tablas y fichas (`DatosLegibles.tsx`). Cabe en lo que mida su columna. */
+.legible { container-type: inline-size; display: flex; flex-direction: column; gap: 20px; font-size: var(--texto-14); line-height: 1.5; overflow-wrap: anywhere; }
+.legible p, .legible h3, .legible h4, .legible ul, .legible ol, .legible blockquote { margin: 0; }
+.legible-cabeza h3 { font-size: var(--texto-16); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.legible-cabeza p, .legible-detalle, .legible-vacio { color: var(--muted); font-size: var(--texto-13); }
+.legible-cabeza .legible-subtitulo { color: var(--text-2); font-size: var(--texto-14); }
+.legible-preparando { color: var(--accent); font-size: var(--texto-13); }
+.legible-parte { display: flex; flex-direction: column; gap: 10px; }
+.legible-parte h4 { font-size: var(--texto-14); font-weight: 650; }
+.legible-parte + .legible-parte > h4 { margin-top: 8px; font-size: var(--texto-16); }
+
+.legible-fichas { display: flex; flex-direction: column; padding: 0; list-style: none; }
+.legible-fichas > li { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+/* En un guion largo solo se dibujan las escenas que se ven. */
+.legible-fichas.numeradas > li { content-visibility: auto; contain-intrinsic-size: auto 110px; }
+.legible-numero { flex: none; width: 22px; color: var(--muted); font-size: var(--texto-13); font-variant-numeric: tabular-nums; text-align: right; }
+.legible-ficha { display: flex; flex: 1; min-width: 0; gap: 16px; justify-content: space-between; }
+.legible-cuerpo { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.legible-tipo { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--muted); font-size: var(--texto-13); }
+.legible-tipo b { color: var(--accent); font-weight: 550; }
+.legible-titulo { color: var(--text); font-weight: 600; }
+.legible-cuerpo blockquote { padding-left: 10px; border-left: 2px solid var(--line-fuerte); color: var(--text); }
+.legible-linea { color: var(--text-2); }
+.legible-linea > span { color: var(--muted); }
+.legible-linea ul { padding-left: 18px; list-style: disc; }
+.legible-fuentes { color: var(--muted); font-size: var(--texto-12); }
+.legible-fuentes a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-fuerte); text-underline-offset: 3px; }
+.legible-fuentes a:hover { color: var(--accent); }
+.legible-fuentes summary { cursor: pointer; width: fit-content; }
+.legible-fotos { display: grid; flex: none; grid-template-columns: repeat(auto-fit, 112px); align-content: start; gap: 6px; width: 112px; }
+.legible-fotos:empty { display: none; }
+.legible-fotos img { display: block; width: 112px; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); object-fit: cover; }
+.legible-fotos.dibujos { grid-template-columns: repeat(2, 84px); width: 174px; }
+.legible-fotos.dibujos img { width: 84px; }
+.legible-fotos img.recorte { object-fit: contain; }
+.legible-falta { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border: 1px dashed var(--line-fuerte); border-radius: 6px; color: var(--muted); font-size: var(--texto-12); text-align: center; }
+.legible-parrafos { white-space: pre-line; }
+
+.legible-tabla { display: flex; flex-direction: column; gap: 6px; }
+.legible-tabla + .legible-tabla { margin-top: 18px; }
+.legible-rueda { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radio); overflow-wrap: normal; }
+.legible-marco { position: relative; }
+/* Hay más a la derecha: el borde se funde en vez de partir un número. */
+.legible-marco::after { content: ''; position: absolute; inset: 1px 1px 1px auto; width: 56px; border-radius: 0 var(--radio) var(--radio) 0; background: linear-gradient(to right, transparent, var(--bg) 85%); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.legible-marco.sigue::after { opacity: 1; }
+.legible-mas { align-self: flex-start; }
+.legible-rueda:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legible-rueda table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.legible-rueda th, .legible-rueda td { padding: 7px 12px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.legible-rueda thead th { border-top: 0; color: var(--muted); font-size: var(--texto-12); font-weight: 500; }
+/* El nombre de la fila no se va al deslizar los años. */
+.legible-rueda th:first-child { position: sticky; left: 0; min-width: 104px; max-width: 240px; background: var(--bg); font-weight: 500; text-align: left; white-space: normal; }
+
+@container (width < 480px) {
+  .legible-fichas > li { gap: 8px; }
+  .legible-numero { width: 18px; }
+  .legible-ficha { flex-direction: column; gap: 8px; }
+  .legible-fotos { width: 100%; }
+  .legible-fotos.dibujos { grid-template-columns: repeat(auto-fit, 84px); width: 100%; }
+  .legible-rueda th, .legible-rueda td { padding-inline: 7px; }
+  .legible-rueda th:first-child { min-width: 92px; max-width: 120px; padding-left: 10px; }
+}

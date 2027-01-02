@@ -117,7 +117,7 @@ export const es = {
     `${escena}: no tiene la línea ${linea} (tiene ${tiene}).`,
   escenaSinClip: (escena: string, clip: string) => `${escena}: no está ${clip}.`,
   personajeSinVoz: (escena: string, quien: string, hay: string) =>
-    `${escena}: «${quien}» no tiene voz en voces/personajes.json (hay: ${hay}).`,
+    `${escena}: «${quien}» no tiene una voz elegida (la tienen: ${hay}).`,
 
   // server/recortes/rutas-subtitulos.ts
   hiloEditando: 'El hilo está editando el video ahora mismo.',
@@ -172,6 +172,7 @@ export const es = {
     glitch: 'Glitch',
     cierres: 'Cierres y logros',
     objetos: 'Objetos',
+    ambientes: 'Ambientes',
     otros: 'Otros'
   },
   /** Por cómo empieza el archivo del sonido. */
@@ -229,7 +230,29 @@ export const es = {
     pagina_pasar: 'Pasar página',
     corte: 'Corte de metal',
     moneda: 'Moneda',
-    latido: 'Latido'
+    latido: 'Latido',
+    retumba: 'Retumbo',
+    tac: 'Toc',
+    trueno: 'Trueno',
+    derrumbe: 'Derrumbe',
+    silba: 'Silbo de aire',
+    crac: 'Crujido seco',
+    cruje: 'Crujido',
+    metal: 'Metal',
+    latigazo: 'Latigazo',
+    freno: 'Freno',
+    zumba: 'Zumbido',
+    gira: 'Giro',
+    desliza: 'Roce',
+    estira: 'Goma que se estira',
+    traqueteo: 'Traqueteo',
+    timbre: 'Timbre',
+    viento: 'Viento',
+    tormenta: 'Tormenta',
+    hueco: 'Aire en un pozo',
+    ciudad: 'Ciudad',
+    motor: 'Motor',
+    temblor: 'Temblor'
   },
   // server/video-de-imagen.ts
   pistaNoVale: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.',

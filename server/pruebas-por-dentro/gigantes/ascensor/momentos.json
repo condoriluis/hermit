@@ -1,0 +1,129 @@
+{
+  "formato": "vertical",
+  "aspecto": "gigante",
+  "gigante": "ascensor",
+  "portada_titulo": "¿Y si se corta?",
+  "momentos": [
+    {
+      "palabra": "qué pasa",
+      "forma": "gancho",
+      "letrero": "¿Y si se corta?",
+      "pasos": [
+        {
+          "palabra": "es la caída",
+          "vista": "revienta"
+        },
+        {
+          "palabra": "pero no",
+          "vista": "fondo"
+        },
+        {
+          "palabra": "algo te",
+          "vista": "cunas",
+          "letrero": ["Algo", "te agarra"]
+        }
+      ]
+    },
+    {
+      "palabra": "cómo nunca",
+      "forma": "entero"
+    },
+    {
+      "palabra": "son varios",
+      "forma": "carga",
+      "hecho": "cables",
+      "vista": "sogas"
+    },
+    {
+      "palabra": "apenas",
+      "forma": "regla",
+      "hecho": "grueso"
+    },
+    {
+      "palabra": "uno solo",
+      "forma": "carga",
+      "hecho": "cables",
+      "vista": "una",
+      "letrero": ["Uno", "aguanta"],
+      "pasos": [
+        {
+          "palabra": "además un",
+          "vista": "contrapeso"
+        }
+      ]
+    },
+    {
+      "palabra": "y si se cortaran",
+      "forma": "gancho",
+      "vista": "revienta"
+    },
+    {
+      "palabra": "arriba una",
+      "forma": "detalle",
+      "hecho": "rueda",
+      "vista": "vigilante",
+      "letrero": ["Ella", "vigila"],
+      "pasos": [
+        {
+          "palabra": "si la cabina",
+          "vista": "fondo"
+        },
+        {
+          "palabra": "se traba",
+          "vista": "vigilante"
+        }
+      ]
+    },
+    {
+      "palabra": "muerden los",
+      "forma": "corte",
+      "hecho": "rueda",
+      "letrero": ["Muerde", "el riel"],
+      "vista": "cunas"
+    },
+    {
+      "palabra": "como la cuña",
+      "forma": "analogia",
+      "pasos": [
+        {
+          "palabra": "entre más",
+          "vista": "cunas"
+        }
+      ]
+    },
+    {
+      "palabra": "sin ese freno",
+      "forma": "falla",
+      "hecho": "rueda"
+    },
+    {
+      "palabra": "lo lleva",
+      "forma": "entero",
+      "vista": "noche",
+      "hecho": "prueba",
+      "pasos": [
+        {
+          "palabra": "se probó",
+          "vista": "revienta",
+          "letrero": "1854"
+        }
+      ]
+    },
+    {
+      "palabra": "el cable puede",
+      "forma": "pregunta",
+      "vista": "polea",
+      "pasos": [
+        {
+          "palabra": "el freno está",
+          "vista": "caida"
+        },
+        {
+          "palabra": "y tú subes",
+          "vista": "duda",
+          "letrero": "¿Subes?"
+        }
+      ]
+    }
+  ]
+}

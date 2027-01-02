@@ -177,6 +177,19 @@ export const en: Textos<typeof es> = {
   usaNavegador: ['Use the browser', 'Using the browser'],
   usaHerramienta: ['Use a tool', 'Using a tool'],
   yMas: (lista, n) => `${lista}, and ${n} more`,
+  unArchivo: {
+    datos: 'a data file',
+    imagen: 'an image',
+    video: 'a video',
+    audio: 'an audio file',
+    texto: 'a text',
+    instrucciones: 'the style’s instructions',
+    programa: 'a program',
+    pagina: 'a page',
+    subtitulos: 'some subtitles',
+    otro: 'a file'
+  },
+  laEscena: (n) => `scene ${n}`,
   campos: {
     command: 'Command',
     description: 'What for',
@@ -223,7 +236,10 @@ export const en: Textos<typeof es> = {
     tope: 'Credit limit',
     proyecto: 'Project',
     ruta: 'Video',
-    video: 'Video'
+    video: 'Video',
+    canal: 'Channel',
+    fields: 'Fills in',
+    questions: 'Question'
   },
   deAccion: {
     desde: 'from',
@@ -286,7 +302,7 @@ export const en: Textos<typeof es> = {
   clipDe: (escena) => `the clip ${escena}`,
   vozDeEscenas: (n) => `the voice for ${n} scenes`,
   escena: (escena) => `the scene ${escena}`,
-  escenas: (n) => `${n} scenes`,
+  escenas: (n) => `${n} ${plural(n, 'scene', 'scenes')}`,
   tambienOtroHilo: 'another thread was also working',
   pudoHermit: 'Hermit may have written at the same time',
   sigueEnMarcha: 'something is still running',

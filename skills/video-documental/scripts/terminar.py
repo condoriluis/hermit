@@ -27,6 +27,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 import cambiados  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
+from pico_audio import pegar  # noqa: E402
 
 
 def correr(cmd, cwd, fatal=True):
@@ -79,18 +80,14 @@ def main() -> None:
     tmp = out / f"_{final.name}"
     master = out / "_master.wav"
     dur = datos["duracion"] / datos["fps"]
-    # El pico, medido ya en AAC: los clics suben al codificarse. Con −2 casi siempre basta; si no, −3.
-    for pico in ((None,) if borrador else ("-2", "-3", "-4")):
-        if pico:
-            correr(["node", str(BASE / "masterizar.mjs"), str(sonido), str(master), "--pico", pico], v)
-        correr(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(render), "-i", str(master if pico else sonido), "-map", "0:v:0",
-                "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", str(tmp)], v)
-        if not pico:
-            break
-        mal = correr(["node", str(BASE / "comprobar.mjs"), str(tmp), "--duracion", f"{dur:.3f}", "--fps", "30",
-                      "--tamano", f"{datos['ancho']}x{datos['alto']}", "--lufs", "-14", "--pico", "-1", "--negro-ok"], v, fatal=pico == "-4")
-        if not mal:
-            break
+    if borrador:
+        pegar(render, sonido, tmp, "256k")
+    else:
+        # El pico a −2: los clics suben al comprimirse. Casi siempre basta; si no, `pegar` lo baja.
+        correr(["node", str(BASE / "masterizar.mjs"), str(sonido), str(master), "--pico", "-2"], v)
+        pegar(render, master, tmp, "256k", crudo=sonido)
+        correr(["node", str(BASE / "comprobar.mjs"), str(tmp), "--duracion", f"{dur:.3f}", "--fps", "30",
+                "--tamano", f"{datos['ancho']}x{datos['alto']}", "--lufs", "-14", "--pico", "-1", "--negro-ok"], v)
     poner(tmp, final)
     render.unlink(missing_ok=True)
     master.unlink(missing_ok=True)

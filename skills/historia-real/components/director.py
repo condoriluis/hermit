@@ -447,9 +447,8 @@ def documento(o: Toma, srcs: list[str], extra: dict) -> None:
 
     medio, _ = o.el("his-medio", d["medio"], 62 if not informe else 44, dentro, 1, fuente=fuente)
     fecha, _ = o.el("his-fecha-doc", d["fecha"], 40, dentro, 1, fuente=fuente)
-    pie, _ = o.el("his-pie-doc", "Texto original, compuesto aquí", 40, dentro, 1, fuente=fuente)
     hoja = (f'<div class="his-cabeza">{medio}{fecha}</div>' + (parrafo("his-titular", titular, base_t) if titular else "")
-            + (parrafo("his-parrafo", texto, base_x) if texto else "") + pie)
+            + (parrafo("his-parrafo", texto, base_x) if texto else ""))
     giro = -1.1 if o.k % 2 else 0.9
     sitio = (90, 190, 900, 1120) if o.v else (((300 if o.k % 2 else 340)), 30, 1280, 880)
     ih = o.c.uid("hoja")
@@ -494,12 +493,9 @@ def _original(o: Toma, src: str, extra: dict) -> None:
 
 
 def _rotulo(o: Toma, en_foto: bool, x: float, y: float, w: float, h: float, grande: int, abajo: bool, alinea: str | None = None) -> None:
-    """La fecha y el lugar de una imagen, o que solo ilustra."""
+    """La fecha y el lugar de una imagen. La que solo ilustra (`ilustra`) no los tiene."""
     d = o.d
     if d.get("ilustra"):
-        html, i = o.el("his-ilustra", "Imagen ilustrativa", 40, 520, 1)
-        o.bloque(html, x, y, w, h, 7, "texto", abajo=abajo, alinea=alinea)
-        o.suben([i], 0.2, y=14)
         return
     clase = f"his-rotulo-{o.letra['rotulo']}" if en_foto else "his-rotulo-suelo"
     fecha, i1 = o.el("his-fecha", d["fecha"], grande, w - 60, 1 if en_foto or o.v else 2, titulo=True)
@@ -529,8 +525,8 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
     o.suelo(detras=(fondo, hueco) if fondo else None)
     if forma == "copia":
         prop = extra["proporcion"](src)
-        if d.get("ilustra"):  # sola, en el medio
-            x, y, w, h = (90, 230, 900, 950) if o.v else (360, 60, 1200, 720)
+        if d.get("ilustra"):  # sola, en el medio, también donde iría la fecha
+            x, y, w, h = (90, 220, 900, 1070) if o.v else (360, 80, 1200, 790)
         else:
             x, y, w, h = (90, 220, 900, 760) if o.v else (120 if ida < 0 else 760, 80, 1040, 790)
         aw, ah = (w, w / prop) if w / prop <= h else (h * prop, h)
@@ -541,9 +537,7 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
         o.a_(f"#{ic}", f"y:-140,rotation:{7 * ida},scale:1.18,opacity:0", f"y:0,rotation:{1.6 * ida},scale:1,opacity:1", 0, 0.6)
         o.camara(f"#{i}", 1.03, 1.12)
         o.a_(f"#{capa}", "scale:1", "scale:1.035", 0, o.sale - o.t0, "none")
-        if d.get("ilustra"):
-            _rotulo(o, False, left, top + ah + 34, aw, 60, 120, False, "center")
-        elif o.v:
+        if o.v:
             _rotulo(o, False, 80, 1030, 840, 260, 120, False)
         else:
             _rotulo(o, False, 1230 if ida < 0 else 96, 200, 590, 560, 130, False, "flex-start")

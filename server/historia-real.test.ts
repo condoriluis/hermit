@@ -445,15 +445,18 @@ for (const formato of ['vertical', 'horizontal'] as const)
       const { doc, tratamientos, t } = armada(h.dir, formato)
       assert.deepEqual([doc.ancho, doc.alto], [ancho, alto])
       assert.deepEqual([...new Set(tratamientos)].sort(), [...TRATAMIENTOS].sort())
+      // Las imágenes que solo ilustran van solas, sin ninguna letra.
+      const { momentos } = JSON.parse(leer(h.dir, 'momentos.json')) as Datos
+      const solas = new Set(momentos.flatMap((m, k) => (m.ilustra ? [k] : [])))
       for (const [k, que] of tratamientos.entries()) {
         const f0 = Math.round(t[k][0] * 30)
         const suyas = [...doc.clips, ...doc.videos].filter((c) => c.z >= 10 + k * 10 && c.z < 20 + k * 10)
         const donde = `${que} (momento ${k + 1})`
-        assert.ok(suyas.length >= 2, `${donde}: sin capas`)
+        assert.ok(suyas.length >= (solas.has(k) ? 1 : 2), `${donde}: sin capas`)
         // Algo suyo entra en su palabra, no después.
         assert.equal(Math.min(...suyas.map((c) => c.f0)), f0, donde)
         const letras = suyas.filter((c) => c.pieza === 'texto' || c.pieza === 'tarjeta')
-        assert.ok(letras.length, `${donde}: sin letras`)
+        assert.equal(letras.length > 0, !solas.has(k), `${donde}: sus letras`)
         for (const c of letras) {
           assert.ok(c.editable, `${donde}: ${c.id} no se puede editar`)
           const s = sitio(c.style)
@@ -763,7 +766,7 @@ test('historia real: detrás de cada frase hay una foto en movimiento, la del ci
   }
 })
 
-test('historia real: ninguna letra baja de 40 px, tampoco la fuente ni «Imagen ilustrativa»', () => {
+test('historia real: ninguna letra baja de 40 px, tampoco la fuente', () => {
   const h = historia('larga')
   try {
     for (const formato of ['vertical', 'horizontal'] as const)
@@ -777,6 +780,38 @@ test('historia real: ninguna letra baja de 40 px, tampoco la fuente ni «Imagen 
   } finally {
     h.borrar()
   }
+})
+
+test('historia real: una imagen que solo ilustra no lleva letrero, y la copia queda en el medio', () => {
+  for (const forma of ['plena', 'copia'])
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const h = historia('larga', (dir) =>
+        conDatos(dir, (d) => {
+          for (const m of d.momentos.filter((x) => 'foto' in x || 'clip' in x)) {
+            delete m.fecha
+            delete m.lugar
+            m.ilustra = true
+            if ('foto' in m) m.forma = forma
+          }
+        })
+      )
+      try {
+        const { doc, tratamientos, t } = armada(h.dir, formato)
+        assert.doesNotMatch(JSON.stringify(doc), /ilustrativ|illustrative|his-ilustra/i)
+        const suyas = t.filter((_, k) => ['foto', 'clip'].includes(tratamientos[k]))
+        assert.ok(suyas.length >= 3)
+        for (const [t0, t1] of suyas)
+          for (const c of doc.clips.filter((x) => x.f0 >= t0 * 30 - 1 && x.f1 <= t1 * 30 + 1 && x.pieza === 'tarjeta'))
+            assert.deepEqual(piezasDeTexto(c.html), [], `${forma} ${formato} ${c.id}`)
+        const copias = doc.clips.flatMap((c) => [
+          ...c.html.matchAll(/class="his-copia"[^>]*left:(\d+)px;top:\d+px;width:(\d+)px/g)
+        ])
+        assert.equal(copias.length > 0, forma === 'copia')
+        for (const [, x, w] of copias) assert.ok(Math.abs(Number(x) + Number(w) / 2 - doc.ancho / 2) <= 1)
+      } finally {
+        h.borrar()
+      }
+    }
 })
 
 test('historia real: un lugar solo en el mapa lleva su país debajo, resaltado, y se puede decir otro o ninguno', () => {
@@ -1292,6 +1327,7 @@ def correr(*orden, cwd=None, **_):
 def dibujar(raiz, salida, composicion, cuadros=None):
     partes.append(composicion); Path(salida).write_bytes(b"x")
 remate.correr, remate.dibujar, remate.comprobar_disco = correr, dibujar, lambda _: None
+remate.pegar = lambda mudo, sonido, salida: Path(salida).write_bytes(b"x")
 remate.subprocess = types.SimpleNamespace(run=lambda *_, **__: types.SimpleNamespace(returncode=0, stdout="", stderr=""))
 with contextlib.redirect_stdout(io.StringIO()):
     remate.rematar(dir, "Crimen", "crimen-")
