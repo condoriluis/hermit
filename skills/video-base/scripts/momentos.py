@@ -19,6 +19,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import cancelar  # noqa: E402
 from disco import guardar_json  # noqa: E402
 
 
@@ -260,6 +261,7 @@ class Reloj:
 
     def __init__(self, raiz: Path):
         self.raiz, self.inicio, self.pasos, self.video = raiz, time.time(), [], None
+        cancelar.proyecto(raiz)
         atexit.register(self._cerrar)
 
     def paso(self, texto: str) -> None:

@@ -8,7 +8,8 @@ Siempre con -E -s -B -X utf8, las mismas banderas de la app: sin -B, Python rees
 entorno se dañó y vuelve a bajar 4 GB. Ya pasó dos veces.
 
 Con solo importarlo, un paquete de Python que falte (NumPy, Pillow…) sale en una línea que dice cuál es y dónde se instala,
-sin traza. Va antes de los `import` de esos paquetes: `import hermit  # noqa: E402,F401`.
+sin traza. Va antes de los `import` de esos paquetes: `import hermit  # noqa: E402,F401`. Y Ctrl+C corta todo lo que corre
+y lo dice en otra (`cancelar.py`).
 """
 
 import json
@@ -22,6 +23,9 @@ import unicodedata
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import cancelar  # noqa: E402
 
 if sys.platform == "win32":
     import msvcrt
@@ -47,7 +51,9 @@ FALTA_PAQUETE = 69
 
 
 def _sin_paquete(tipo, error, traza) -> None:
-    """Lo que nadie atrapó: si es un paquete que falta, dice cuál y dónde se instala; lo demás, con su traza."""
+    """Lo que nadie atrapó: un Ctrl+C y un paquete que falta, en un renglón; lo demás, con su traza."""
+    if issubclass(tipo, KeyboardInterrupt):
+        cancelar.salir()
     if isinstance(error, ModuleNotFoundError):
         nombre = PAQUETES.get((error.name or "").split(".")[0])
         if nombre:
@@ -258,7 +264,9 @@ def _aparte(script: Path, registro: Path | None = None) -> subprocess.Popen | No
     aparte = dict(close_fds=True, stdin=subprocess.DEVNULL, stdout=salida, stderr=salida)
     try:
         if sys.platform != "win32":
-            return subprocess.Popen([str(python_hermit()), *BANDERAS, str(script)], start_new_session=True, **aparte)
+            p = subprocess.Popen([str(python_hermit()), *BANDERAS, str(script)], start_new_session=True, **aparte)
+            cancelar.aparte(p)
+            return p
         base = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
             try:
