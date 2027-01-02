@@ -477,7 +477,7 @@ test('gigante: lo que se exagera sale en FUENTES.md, y en el video no', () =>
     )
     const fuentes = leer(dir, 'FUENTES.md')
     assert.match(fuentes, /se ve más grande y más rápido que el de verdad/)
-    assert.match(fuentes, /8,4 metros y ni uno más/)
+    assert.match(fuentes, /8\.4 metros y ni uno más/)
     const visto = armar(dir, 'vertical')
       .ed.clips.flatMap((c) => piezasDeTexto(c.html))
       .join(' ')

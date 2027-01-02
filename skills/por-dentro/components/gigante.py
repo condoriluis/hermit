@@ -166,7 +166,7 @@ def de_medida(valor: float, idioma: str) -> str:
     """Lo que mide, como se lee en su regla."""
     n = f"{valor:g}" if valor >= 1 else f"{valor * 100:g}"
     en = idioma == "en"
-    return f"{n if en else n.replace('.', ',')} {('METERS' if en else 'METROS') if valor >= 1 else ('CENTIMETERS' if en else 'CENTÍMETROS')}"
+    return f"{n} {('METERS' if en else 'METROS') if valor >= 1 else ('CENTIMETERS' if en else 'CENTÍMETROS')}"
 
 
 # ---- Qué se ve en cada palabra.
@@ -621,7 +621,7 @@ def componer(leido: dict, escenas: list[dict], subs: list, total: float) -> dire
     edicion = {"titulo": titulo, "fps": FPS, "ancho": mesa.ancho, "alto": mesa.alto, "duracion": fin, "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"),
                "clips": clips, "videos": [], "escenas": [{"nombre": f"{k + 1:02d} {FORMAS[mo['tipo']][en]}", "f0": a, "f1": b} for k, (mo, a, b) in enumerate(zip(leido["momentos"], empieza, empieza[1:]))],
                "audio": None, "aspecto": ASPECTO, "escenario": cual, "idioma": idioma,
-               "gigante": {"cual": cual, "color": leido["color"], "decimal": "." if idioma == "en" else ",", "planos": planos, "portada": {**p, "valor": leido["valor"]}},
+               "gigante": {"cual": cual, "color": leido["color"], "planos": planos, "portada": {**p, "valor": leido["valor"]}},
                "portada": {"f": 0, "v": portada_de(titulo, cual, True), "h": portada_de(titulo, cual, False)}}
     return director.Hecho(edicion, sorted(golpes), fallos)
 

@@ -21,6 +21,7 @@ from capitulos import VOZ, capitulos_mal, guion_mal, lista, rango, version_de, v
 from hechos import dichos, errores_de, errores_del_guion, leer_hechos, leer_imagenes, sin_dueno  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Por versión: cuánto se ve cada cosa, en segundos (lo que dura la historia lo dice `capitulos.py`). `pide` es la meta; pasado
@@ -262,7 +263,7 @@ def leer_momentos(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta momentos.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"momentos.json no es JSON: {e}"]
     if not isinstance(datos, dict):

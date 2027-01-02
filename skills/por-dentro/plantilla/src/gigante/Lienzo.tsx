@@ -9,9 +9,9 @@ import type { Cual, Plano } from "./plan.ts";
 
 /** Por software, el primer cuadro tarda: compila los materiales y hace los modelos. */
 const PACIENCIA = 180_000;
-type Props = { cual: Cual; color: string; decimal?: string; plano: Plano; /** Segundos de la vista. */ t: number; /** Segundos del video. */ T: number; ancho: number; alto: number; escala?: number };
+type Props = { cual: Cual; color: string; plano: Plano; /** Segundos de la vista. */ t: number; /** Segundos del video. */ T: number; ancho: number; alto: number; escala?: number };
 
-export const Lienzo: FC<Props> = ({ cual, color, decimal = ",", plano, t, T, ancho, alto, escala }) => {
+export const Lienzo: FC<Props> = ({ cual, color, plano, t, T, ancho, alto, escala }) => {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const [mundo, setMundo] = useState<Gigante | null>(null);
   // La espera se pide ya montado: detrás de un Suspense, React puede empezar este componente, dejarlo y empezar otro, y la
@@ -33,14 +33,13 @@ export const Lienzo: FC<Props> = ({ cual, color, decimal = ",", plano, t, T, anc
         if (!vivo || !lienzo.current) return;
         hecho = new (claseDe(cual))(lienzo.current, Math.round(ancho * k), Math.round(alto * k), new Font(new TTFLoader().parse(ttf)));
         hecho.color = color;
-        hecho.decimal = decimal;
         setMundo(hecho);
       });
     return () => {
       vivo = false;
       hecho?.r.dispose();
     };
-  }, [cual, color, decimal, ancho, alto, k]);
+  }, [cual, color, ancho, alto, k]);
   useLayoutEffect(() => {
     if (!mundo) return;
     mundo.dibuja(pon(mundo, cual, plano, t, T, ancho, alto), T + 3);

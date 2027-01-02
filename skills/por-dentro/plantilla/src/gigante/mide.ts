@@ -27,15 +27,15 @@ export function cae(d: number, valor: number): { y: number; frena: number; quiet
 }
 
 /** Cada cuánto lleva número una regla de `valor` metros, y cómo se dice: en metros o, si mide menos de uno, en centímetros. */
-export function marcas(valor: number, decimal = ","): { cada: number; dice: string[] } {
+export function marcas(valor: number): { cada: number; dice: string[] } {
   const cada = [0.005, 0.01, 0.1, 0.2, 0.5, 1, 2, 5, 10].find((c) => valor / c <= 4.3) ?? 20;
   const n = Math.floor(valor / cada + 1e-6);
-  return { cada, dice: [...Array(n + 1).keys()].map((i) => (valor < 1 ? String(Math.round(i * cada * 1000) / 10).replace(".", decimal) : String(Math.round(i * cada * 10) / 10).replace(".", decimal))) };
+  return { cada, dice: [...Array(n + 1).keys()].map((i) => (valor < 1 ? String(Math.round(i * cada * 1000) / 10) : String(Math.round(i * cada * 10) / 10))) };
 }
 /** Una regla de `valor` metros y `alto` de alto: cada número, en su raya; la letra, `k` veces la suya, de la que `ancho` dice lo que
  *  ocupa un texto; y lo que la tabla sobra por cada punta para que quepan el primero y el último. */
-export function tabla(valor: number, alto: number, ancho: (x: string) => number, decimal?: string) {
-  const { cada, dice } = marcas(valor, decimal);
+export function tabla(valor: number, alto: number, ancho: (x: string) => number) {
+  const { cada, dice } = marcas(valor);
   // entre una cifra y otra queda aire
   const k = Math.min(alto * 0.62, (cada * 0.54) / Math.max(...dice.map(ancho)));
   const numeros = dice.map((d, i) => ({ dice: d, x: i * cada }));

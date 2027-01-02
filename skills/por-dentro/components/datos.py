@@ -11,6 +11,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: hacer.py importa este
 from momentos import errores_mojibake, palabras_de  # noqa: E402
+from numeros import con_punto  # noqa: E402
 
 IDIOMAS = ("es-419", "en")
 FORMAS = ("prisma", "torno", "tubo", "cilindro", "esfera", "muelle", "rosca", "tornillo", "organo", "vasos", "valvula", "cuerdas", "grupo")
@@ -54,7 +55,7 @@ def es_numero(v) -> bool:
 
 def _json(raiz: Path, nombre: str, errores: list[str]) -> dict:
     try:
-        d = json.loads((raiz / nombre).read_text(encoding="utf-8-sig"))
+        d = con_punto(json.loads((raiz / nombre).read_text(encoding="utf-8-sig")))
     except OSError:
         errores.append("falta en la raíz del proyecto")
         return {}

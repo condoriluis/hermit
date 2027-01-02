@@ -44,6 +44,7 @@ from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, errores_mojibake, hoja, palabras_de, parar, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from segun_guion import corregir  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -113,7 +114,7 @@ def leer_material() -> tuple[dict, list[str]]:
             return {"fondo": "public/fondo.mp4"}, []
         return {}, ["falta material.json con {\"fondo\": \"<referencia>\"} o public/fondo.mp4"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except Exception as e:
         return {}, [f"material.json no es un JSON válido ({e})"]
     fondo = datos.get("fondo")
@@ -529,7 +530,7 @@ def leer_post_real(origen: str, errores: list[str]) -> dict | None:
         errores.append("falta post.json con los datos del hilo que te pasó el usuario: " + ", ".join(CAMPOS_POST))
         return None
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
         assert isinstance(datos, dict)
     except (ValueError, AssertionError):
         errores.append("post.json no es un objeto JSON válido")
@@ -553,7 +554,7 @@ def leer_escenas() -> tuple[dict, list[str]]:
         return {}, [*errores, f"falta escenas.json.{solo} cada parte de la historia lleva su propia escena, con su `palabra`, su "
                               f"`trato` ({', '.join(de_escenas.TRATOS)}) y lo suyo. Escríbelo en la raíz del proyecto, así:\n{EJEMPLO}"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, [*errores, f"escenas.json no es JSON: {e}"]
     if not isinstance(datos, dict):

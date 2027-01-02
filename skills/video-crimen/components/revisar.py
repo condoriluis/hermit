@@ -27,6 +27,7 @@ from monetizar import mal_escrito  # noqa: E402
 from mapas import ZONA_PLANTA, Planta  # noqa: E402
 from medidas import mide  # noqa: E402
 from momentos import anclar, errores_mojibake, palabras_de, roto  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from retratos import SILUETAS  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
@@ -690,7 +691,7 @@ def leer(proyecto: Path) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta expediente.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except ValueError as e:
         return {}, [f"expediente.json no es JSON: {e}"]
     return (datos, []) if isinstance(datos, dict) else ({}, ["expediente.json es un objeto con `aspecto`, `titulo` y `momentos`"])

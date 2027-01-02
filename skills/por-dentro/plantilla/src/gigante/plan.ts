@@ -30,7 +30,7 @@ export type Plano = {
   /** Como una película de entonces. */
   pelicula?: boolean;
 };
-export type Doc = { cual: Cual; color: string; decimal: string; planos: Plano[]; portada: { vista: string; t: number; valor?: number } };
+export type Doc = { cual: Cual; color: string; planos: Plano[]; portada: { vista: string; t: number; valor?: number } };
 
 export const planoEn = (planos: Plano[], f: number): Plano => planos.find((p) => f >= p.f0 && f < p.f1) ?? planos[planos.length - 1];
 

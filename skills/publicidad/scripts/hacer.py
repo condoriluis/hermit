@@ -79,6 +79,7 @@ from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from pico_audio import pegar  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from segun_guion import corregir  # noqa: E402
+from numeros import con_punto  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
@@ -111,7 +112,7 @@ def leer_marca() -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, []
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"marca.json no es JSON: {e}"]
     errores = errores_mojibake(datos, "marca.json")
@@ -166,7 +167,7 @@ def leer_publicidad(marca: dict) -> tuple[dict, list[str]]:
     if not archivo.exists():
         return {}, ["falta publicidad.json en la raíz del proyecto"]
     try:
-        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        datos = con_punto(json.loads(archivo.read_text(encoding="utf-8-sig")))
     except json.JSONDecodeError as e:
         return {}, [f"publicidad.json no es JSON: {e}"]
     if not isinstance(datos, dict):
