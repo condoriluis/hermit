@@ -1,1 +1,1 @@
-Hermit 0.8.1: abre fluido desde la primera vez, cinco estilos de video nuevos, «Video manual», imágenes, efectos y transiciones encima, subtítulos con más estilo, portada desde tu video y Hermit también en inglés
+Hermit 0.9.0: mundo 3D, cómic, gigantes por dentro y trucos que crecen; videos sin avisos en pantalla, etapas fáciles de leer y un sonido que se corrige solo
