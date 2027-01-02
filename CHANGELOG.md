@@ -1,9 +1,9 @@
 # Cambios
 
-Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.8.1`); cada spec
+Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la versión que se construye (`0.9.0`); cada spec
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta`.
 
-## Sin publicar
+## 0.9.0
 
 - **Video explicativo** estrena el aspecto «truco»: trucos del huerto, la cocina y la casa que pasan a la vista en 3D, con la
   tierra abierta para ver por qué funcionan (#842).
